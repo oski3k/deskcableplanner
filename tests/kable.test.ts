@@ -3,7 +3,8 @@ import { addDevice, connect, followNames, freeOutlets, guessCable, withoutStrip,
 import { mojeBiurko } from '../src/data/mojeBiurko';
 import { DEVICES } from '../src/data/presets';
 import { emptyProject, sampleProject, smallProject } from '../src/data/sample';
-import { inArea } from '../src/engine/devices';
+import { clash } from '../src/engine/arrange';
+import { footprint, inArea } from '../src/engine/devices';
 import { instructions } from '../src/engine/instructions';
 import { lengthIssues, shopLength } from '../src/engine/lengths';
 import { solve } from '../src/engine/solve';
@@ -27,7 +28,7 @@ describe('długości kabli', () => {
   it('komputer z monitorami na kablach 1,5 m i 3 m: oba sięgają, nadmiar dłuższego ma swój zwój', () => {
     const p = desk(), s = best(p), [a, b] = s.routes; expect(s.ok).toBe(true); expect(a.needed).toBeLessThanOrEqual(1500); expect(b.needed).toBeLessThanOrEqual(3000);
     expect(b.coil).toMatchObject({ spare: 3000 - b.needed }); expect(b.coil!.at).not.toBeNull(); expect(codes(s)).toContain('too-long');
-    const step = instructions(p, s, multiboard).find(q => q.cables[0] === b.id)!; expect(step.lines.some(l => l.pl.includes('nadmiaru') && l.pl.includes('zepnij opaską'))).toBe(true);
+    const step = instructions(p, s, multiboard).find(q => q.cables[0] === b.id)!; expect(step.lines.some(l => (l.pl.includes('nadmiaru') && l.pl.includes('zepnij opaską')) || l.pl.includes('na szpulę'))).toBe(true);
   });
   it('długość trasy to prawdziwa droga od gniazda do gniazda', () => { for (const r of best(sampleProject()).routes) expect(r.length).toBeCloseTo(r.channelLength + polyLen(r.startFree) + polyLen(r.endFree), 3); });
   it('za krótki kabel psuje układ, mówi ile brakuje i jaki kupić', () => {
@@ -81,7 +82,7 @@ describe('dodawanie kabla', () => {
     expect(connect(p, 'pl', { from: strip(p).id, to: m.id, cable: 'c13', owned: null })).toMatchObject({ ok: false });
   });
   it('pełna listwa odmawia, zamiast wpiąć dwa kable w jedno gniazdo', () => { let p = desk(); while (freeOutlets(p, strip(p)).length) { const l = addDevice(p, 'pl', 'lamp'), r = connect(l.project, 'pl', { from: strip(p).id, to: l.id, cable: 'flat', owned: null }); if (!r.ok) throw new Error(); p = r.project; } const l = addDevice(p, 'pl', 'lamp'), r = connect(l.project, 'pl', { from: strip(p).id, to: l.id, cable: 'flat', owned: null }); expect(r.ok).toBe(false); if (!r.ok) expect(r.text.pl).toContain('wolnego gniazda'); });
-  it('dwa monitory stają obok siebie, nie jeden na drugim', () => { const [a, b] = desk().devices.filter(d => d.template === 'monitor'); expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(a.w); expect(Math.min(a.x, b.x)).toBeGreaterThanOrEqual(0); expect(Math.max(a.x, b.x) + a.w).toBeLessThanOrEqual(1400); });
+  it('dwa monitory stają obok siebie, nie jeden na drugim', () => { const [a, b] = desk().devices.filter(d => d.template === 'monitor'); expect(clash(a, b)).toBe(false); for (const d of [a, b]) { expect(d.x).toBeGreaterThanOrEqual(0); expect(d.x + footprint(d).w).toBeLessThanOrEqual(1400); } });
   it('nazwy kabli idą za urządzeniami, własne zostają', () => {
     const p = desk(); p.cables[1].name = 'Mój kabel'; const m = p.devices.filter(d => d.template === 'monitor'), q = followNames(p, { ...p, devices: p.devices.map(d => (m.includes(d) ? { ...d, name: 'Ekran' } : d)) }); expect(q.cables[0].name).toBe('Komputer na podłodze → Ekran'); expect(q.cables[1].name).toBe('Mój kabel');
     const w = followNames(p, withoutStrip(p, 'pl').project); expect(w.cables.some(c => c.name.includes('Listwa'))).toBe(false);

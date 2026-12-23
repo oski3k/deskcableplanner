@@ -1,7 +1,7 @@
 /** Własny zestaw ikon: siatka 24, linia 1,75, bez zewnętrznej biblioteki. */
 const D = {
   undo: 'M8 5 4 9l4 4M4 9h10.5a5 5 0 0 1 0 10H11', redo: 'm16 5 4 4-4 4M20 9H9.5a5 5 0 0 0 0 10H13',
-  plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', fit: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4',
+  left: 'M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5', right: 'M20 5v5h-5M19.4 10A8 8 0 1 0 20 13.5', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', fit: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4',
   down: 'm6 9 6 6 6-6', next: 'm9 6 6 6-6 6', close: 'M6 6l12 12M18 6 6 18',
   ok: 'm5 12.5 4.5 4.5L19 7.5', error: 'M12 7v6M12 16.6v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', warn: 'M12 9.5v4.5M12 17.2v.1M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z', info: 'M12 11v6M12 7.4v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
   desk: 'M3 7h18M5 7v12M19 7v12M5 12h14', parts: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', cable: 'M7 3v4M11 3v4M5 7h8v3a4 4 0 0 1-8 0zM9 14v2a4 4 0 0 0 8 0V9a3 3 0 0 1 3-3', build: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 1.6-2M4 12l1 1 1.6-2M4 18l1 1 1.6-2',

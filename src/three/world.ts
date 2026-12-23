@@ -23,13 +23,17 @@ type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } }
 const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const m = (q as THREE.Mesh).material as Mat | undefined; if (m) f(m); });
 
 export class World {
-  readonly stage: Stage; private root: THREE.Group | null = null; private ctl: OrbitControls; private pose: Pose = { q: new THREE.Quaternion(0, 1, 0, 0), t: V(), h: 1000, fov: FLAT };
-  private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
+  readonly stage: Stage; private root: THREE.Group | null = null; private ctl!: OrbitControls; private pose: Pose = { q: new THREE.Quaternion(0, 1, 0, 0), t: V(), h: 1000, fov: FLAT };
+  private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private tall = 0; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
   /** wywoływane po każdej zmianie kadru w 3D */
   onOrbit: () => void = () => {};
-  constructor(canvas: HTMLCanvasElement) {
-    this.stage = new Stage(canvas); this.stage.cam.up.set(0, 0, -1); this.ctl = new OrbitControls(this.stage.cam, canvas); this.ctl.enabled = false; this.ctl.minDistance = 120; this.ctl.maxDistance = 9000; this.ctl.zoomSpeed = 0.8;
-    this.ctl.addEventListener('start', () => this.halt('pose')); this.ctl.addEventListener('change', () => { if (this.ctl.enabled) this.fromControls(); });
+  constructor(private canvas: HTMLCanvasElement) {
+    this.stage = new Stage(canvas); this.stage.cam.up.set(0, 0, 0); this.orbit(-1);
+  }
+  /** Obracanie myszą zapamiętuje oś „w górę” przy tworzeniu, więc zmiana strony blatu wymaga nowego sterowania. */
+  private orbit(up: 1 | -1) {
+    const { cam } = this.stage; if (cam.up.z === up) return; this.ctl?.dispose(); cam.up.set(0, 0, up); const c = this.ctl = new OrbitControls(cam, this.canvas); c.enabled = false; c.minDistance = 120; c.maxDistance = 9000; c.zoomSpeed = 0.8;
+    c.addEventListener('start', () => this.halt('pose')); c.addEventListener('change', () => { if (c.enabled && c === this.ctl) this.fromControls(); });
   }
   private run(k: string, stop: () => void) { this.halt(k); this.stops.set(k, stop); }
   private halt(k: string) { this.stops.get(k)?.(); this.stops.delete(k); }
@@ -60,7 +64,7 @@ export class World {
   flatView(q: Proj, f: Frame, turn: boolean, done?: () => void) { const p = this.flatPose(q, f); if (this.flat && !turn) { if (this.stops.has('pose') && !this.ctl.enabled) this.halt('pose'); this.ctl.enabled = false; this.apply(p); done?.(); return; } this.flat = true; this.fly(p, 900, Math.abs(this.pose.q.dot(p.q)) < 0.6 ? 1 : 0, done); }
   /** Ustawia kamerę tak, żeby cały prostopadłościan mieścił się w kadrze. */
   private fit(dir: THREE.Vector3, b: THREE.Box3, fov: number, margin: number): Pose {
-    const z = dir.clone().normalize(), x = V().crossVectors(V(0, 0, -1), z).normalize(), y = V().crossVectors(z, x), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), t = b.getCenter(V()), k = Math.tan(fov * Math.PI / 360), asp = this.stage.cam.aspect; let d = 1000;
+    const z = dir.clone().normalize(), x = V().crossVectors(this.stage.cam.up, z).normalize(), y = V().crossVectors(z, x), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), t = b.getCenter(V()), k = Math.tan(fov * Math.PI / 360), asp = this.stage.cam.aspect; let d = 1000;
     for (let i = 0; i < 6; i++) {
       d = 0; const P: THREE.Vector3[] = []; for (let c = 0; c < 8; c++) { const v = V(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z).sub(t); P.push(V(v.dot(x), v.dot(y), v.dot(z))); }
       for (const v of P) d = Math.max(d, v.z + Math.abs(v.x) / (k * asp * margin), v.z + Math.abs(v.y) / (k * margin));
@@ -69,9 +73,9 @@ export class World {
     return { q, t, h: 2 * d * k, fov };
   }
   /** Widok 3D. Bez `near` całe biurko położone blatem w dół, z `near` zbliżenie na wybrane miejsce. */
-  freeView(near: THREE.Box3 | null, done?: () => void) {
-    this.flat = false; const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
-    const p = near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
+  freeView(near: THREE.Box3 | null, done?: () => void, above = false) {
+    this.flat = false; this.orbit(above ? 1 : -1); const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
+    const p = above ? this.fit(V(0.2, -0.82, 0.54), new THREE.Box3(V(0, 0, 0), V(D.w, D.d, D.t + this.tall)), LENS, 0.94) : near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
     this.fly(p, 1000, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); done?.(); });
   }
   dolly(k: number) { const p = this.pose; this.fly({ ...p, h: Math.min(6000, Math.max(120, p.h * k)) }, 260, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); }); }
@@ -82,7 +86,7 @@ export class World {
   /** Podmienia model. `join`: 'all' składa wszystko, zbiór składa tylko podane części, null pokazuje od razu. */
   build(pr: Project, sol: Solution | null, pack: SystemPack, o: SceneOptions, join: 'all' | Set<string> | null) {
     this.halt('join'); if (this.root) { this.stage.scene.remove(this.root); disposeTree(this.root); }
-    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.stage.focus.set(D.width / 2, D.depth / 2, 0); this.stage.radius = Math.hypot(D.width, D.depth) / 2 + 80;
+    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0); this.stage.radius = Math.hypot(D.width, D.depth) / 2 + 80;
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
     this.veil(0); this.showLids(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
@@ -90,7 +94,13 @@ export class World {
     step(0); this.run('join', tween(1500, step));
   }
   /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
-  nudge(id: string, dx: number, dy: number) { this.root?.children.forEach(o => { const u = o.userData; if (u.device === id || u.obstacle === id) o.position.set(u.x + dx, u.y + dy, o.position.z); }); this.stage.draw(true); }
+  nudge(id: string, dx: number, dy: number, turn = 0) {
+    for (const o of [...(this.root?.children ?? [])]) {
+      const u = o.userData; if (u.device === id || u.obstacle === id) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
+      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); disposeTree(o); o.clear(); o.add(...n.children); o.traverse(q => { q.castShadow = q.receiveShadow = true; }); }
+    }
+    this.stage.draw(true);
+  }
   private lidShown(o: THREE.Object3D) { return this.lidK > 0.01 && !this.picked.cable && (!this.lidOnly || this.lidOnly.has(o.userData.id as string)); }
   private showLids() { this.root?.children.forEach(o => { if (!isLid(o)) return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); o.castShadow = this.lidK > 0.4; mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
   /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */

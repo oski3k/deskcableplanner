@@ -1,12 +1,12 @@
 import type { SystemPack } from '../systems/types';
-import { entry, portWorld, plugRect, type Placement } from './devices';
+import { clearLine, entry, plugRect, portWorld, topLead, type Placement } from './devices';
 import type { Grid } from './grid';
 import { floorZ } from './heights';
 import type { Cand } from './router';
 import { beside } from './drops';
 import { freePath } from './lengths';
-import type { Cable, CableRoute, Cutout, End, Issue, P3, Plug, Project, Rect } from './types';
-import { DX, DY, mm, segHits, T } from './util';
+import type { Cable, CableRoute, Cutout, End, Issue, P3, Plug, Project } from './types';
+import { mm, polyLen, T } from './util';
 
 export interface Lattice { mx: number; my: number; W: number; mid(n: number): [number, number] }
 export const lattice = (g: Grid, W: number): Lattice => {
@@ -36,36 +36,36 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
   if (!at) return { cands: [], issue: { level: 'error', code: 'no-device', refs, text: T(`„${dv.name}” nie ma miejsca pod biurkiem, więc „${c.name}” nie ma dokąd iść.`, `“${dv.name}” has no place under the desk, so “${c.name}” has nowhere to go.`) } };
   const w = portWorld(dv, port, at.rect, at.rot), plug = c.from === e || (c.from.device === e.device && c.from.port === e.port) ? c.plugA : c.plugB;
   const zc = channelZ(pack), out: Raw[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
-  const walls: Rect[] = [...pr.obstacles, ...[...pl.placed.values()].filter(q => q.id !== dv.id && pr.devices.find(d => d.id === q.id)!.zone === 'under').map(q => q.rect)];
-  const free = (x1: number, y1: number, x2: number, y2: number) => !walls.some(r => segHits(x1, y1, x2, y2, r));
+  const free = clearLine(pr, [...pl.placed.values()].flatMap(q => { const d = pr.devices.find(o => o.id === q.id)!; return d.zone === 'under' && d.id !== dv.id ? [{ d, at: q }] : []; }));
 
   if (dv.zone === 'under') {
     for (let n = 0; n < N; n++) {
       if (!avail[n]) continue;
-      const [x, y] = lat.mid(n), tip = entry(w, plug.l, x, y, half, g.p, at, free); if (!tip) continue;
-      out.push(w.dir !== null ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
+      const [x, y] = lat.mid(n), tip = entry(w, plug.l, x, y, half, g.p, dv, at, free); if (!tip) continue;
+      out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
         : { n, cost: Math.hypot(x - w.x, y - w.y) * LOOSE + plug.l, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - Math.min(plug.l, 30)], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Przy porcie „${port.name}” urządzenia „${dv.name}” nie ma wolnego pola siatki na początek kanału (wtyczka potrzebuje ${mm(plug.l)}).`, `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`), fix: T('Odsuń urządzenie od przeszkód, obróć je albo przywróć siatkę obok portu.', 'Move the device away from obstacles, rotate it, or restore the grid next to the port.') } };
   } else if (dv.zone === 'top') {
+    const head = topLead(pr, dv, w), [sx, sy] = head[head.length - 1], along = dv.arm ? polyLen(head) : 0;
     const t = pr.desk.thickness, either = (f: (p: Plug) => boolean) => f(c.plugA) || f(c.plugB);
     let tooSmall = false, any = false;
     for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
       any = true;
       if (!either(p => plugFits(p, q))) { tooSmall = true; continue; }
-      const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], run = Math.hypot(m[0] - w.x, m[1] - w.y);
+      const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], run = Math.hypot(m[0] - sx, m[1] - sy);
       for (let n = 0; n < N; n++) {
         if (!avail[n]) continue;
         const [x, y] = lat.mid(n), f = Math.hypot(x - m[0], y - m[1]);
         if (f > Math.max(q.w, q.d) / 2 + 110 || !free(m[0], m[1], x, y)) continue;
-        out.push({ n, cost: run * VISIBLE + t + f * LOOSE, path: [[w.x, w.y, t + w.z], [w.x, w.y, t + 5], [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
+        out.push({ n, cost: along + run * VISIBLE + t + f * LOOSE, path: [...head, [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
       }
     }
     if (either(p => rearOk(p, pr.desk.wallGap))) for (let i = 0; i < lat.mx; i++) for (let j = lat.my - 1, k = 0; j >= 0 && k < 4; j--, k++) {
       const n = j * lat.mx + i; if (!avail[n]) continue;
       const [x, y] = lat.mid(n), D = pr.desk.depth, yb = D + Math.min(pr.desk.wallGap / 2, 10);
       if (!free(x, D, x, y)) break;
-      out.push({ n, cost: Math.max(0, D - w.y) * 1.2 + Math.abs(x - w.x) * VISIBLE + t + (D - y) * LOOSE, path: [[w.x, w.y, t + w.z], [w.x, w.y, t + 5], [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
+      out.push({ n, cost: along + Math.max(0, D - sy) * 1.2 + Math.abs(x - sx) * VISIBLE + t + (D - y) * LOOSE, path: [...head, [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
       break;
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? T(`Wtyczka kabla „${c.name}” nie przejdzie przez żadną przelotkę, a za blatem jest za mało miejsca (${mm(pr.desk.wallGap)}).`, `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).`) : any ? T(`Przy przelotce nie ma wolnej siatki dla kabla „${c.name}”.`, `There is no free grid near the grommet for “${c.name}”.`) : T(`Kabel „${c.name}” nie ma jak zejść z blatu: brakuje przelotki, a szczelina za biurkiem ma ${mm(pr.desk.wallGap)}.`, `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`), fix: T(`Dodaj przelotkę albo odsuń biurko od ściany o co najmniej ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)}.`, `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.`) } };
@@ -101,10 +101,10 @@ export function directPath(pr: Project, pl: Placement, c: Cable): Direct | null 
   const u = portWorld(a, pa, A.rect, A.rot), v = portWorld(b, pb, B.rect, B.rot), both = a.zone !== 'top' && b.zone !== 'top';
   if (c.way === 'free' || both) { const path = freePath(pr, pl, c); if (path) return { path, why: both ? 'off' : 'chosen' }; }
   if (a.zone !== 'under' || b.zone !== 'under') return null;
-  const tip = (w: typeof u, l: number): [number, number] => w.dir === null ? [w.x, w.y] : [w.x + DX[w.dir] * l, w.y + DY[w.dir] * l];
+  const tip = (w: typeof u, l: number): [number, number] => w.u ? [w.x + w.u[0] * l, w.y + w.u[1] * l] : [w.x, w.y];
   const s = tip(u, c.plugA.l), e = tip(v, c.plugB.l);
   if (Math.hypot(s[0] - e[0], s[1] - e[1]) > 90) return null;
-  if ([...pr.obstacles, A.rect, B.rect].some(r => segHits(s[0], s[1], e[0], e[1], r))) return null;
+  if (!clearLine(pr, [{ d: a, at: A }, { d: b, at: B }])(s[0], s[1], e[0], e[1])) return null;
   return { path: [[u.x, u.y, u.z], [s[0], s[1], u.z], [e[0], e[1], v.z], [v.x, v.y, v.z]], why: 'near' };
 }
 export { plugRect };

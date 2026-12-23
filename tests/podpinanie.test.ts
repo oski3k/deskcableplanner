@@ -37,4 +37,11 @@ describe('podpinanie kabli', () => {
     expect(pairs(...((w): [Project, string[]] => [w.project, w.added])(autowire(desk('wall-power', 'laptop', 'psu'), 'pl')))).toEqual(['psu>laptop', 'wall-power>psu']);
     const w = autowire(desk('wall-power', 'laptop'), 'pl'); expect(w.added).toEqual([]); expect(w.notes[0].pl).toContain('zasilacza');
   });
+  it('zna nowe wzory: komputer na biurku, dźwięk, USB, sieć i tablet', () => {
+    const go = (...t: string[]) => { const w = autowire(desk('wall-power', 'strip', ...t), 'pl'); clean(w.project); expect(autowire(w.project, 'pl').added).toEqual([]); return { w, l: pairs(w.project, w.added) }; };
+    expect(go('pc-desk', 'monitor-arm', 'soundbar', 'webcam', 'hub').l).toEqual(['pc-desk>hub', 'pc-desk>monitor', 'pc-desk>soundbar', 'pc-desk>webcam', 'strip>monitor', 'strip>pc-desk', 'strip>soundbar', 'wall-power>strip']);
+    expect(go('router', 'switch', 'nas', 'pc-floor', 'console').l).toEqual(['router>switch', 'strip>console', 'strip>nas', 'strip>pc-floor', 'strip>router', 'strip>switch', 'switch>console', 'switch>nas', 'switch>pc-floor', 'wall-power>strip']);
+    expect(go('charger', 'tablet').l).toEqual(['charger>tablet', 'strip>charger', 'wall-power>strip']);
+    const q = go('tablet', 'keyboard', 'mouse', 'pc-desk'); expect(q.l).toEqual(['strip>pc-desk', 'wall-power>strip']); expect(q.w.notes.map(n => n.pl).join()).toContain('ładowarki');
+  });
 });

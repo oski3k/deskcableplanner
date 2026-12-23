@@ -2,13 +2,16 @@ import { useState, type ReactNode } from 'react';
 import { addDevice, connect, freeOutlets, guessCable, isMains, withOutlets, withoutStrip, withStrip } from '../data/connect';
 import { portsIn } from '../data/names';
 import { CABLES, DEVICES } from '../data/presets';
+import { facing, turned } from '../engine/arrange';
 import { inArea, placedNow } from '../engine/devices';
+import { quarter } from '../engine/shape';
 import type { Area, Device, Project, Rect } from '../engine/types';
 import { useSolution, useStore } from '../state/store';
 import { getSystem } from '../systems';
 import type { Text } from '../systems/types';
 import { Num, Pick, Row, Seg } from './fields';
 import { useT } from './i18n';
+import { Icon } from './icons';
 
 type Tx = (a: string, b: string) => string;
 const SIDES = ['left', 'center', 'right'] as const, DEPTHS = ['back', 'center', 'front'] as const;
@@ -28,16 +31,24 @@ function AreaPick({ value, set }: { value: Area; set: (a: Area) => void }) {
     <div role="group" aria-label={t('Rejon pod blatem', 'Area under the desk')}>{DEPTHS.flatMap(d => cols.map(s => { const a: Area = `${s}-${d}`; return <button key={a} type="button" aria-pressed={a === value} aria-label={areaName(a, t)} title={areaName(a, t)} onClick={() => set(a)} />; }))}</div>
     <small className="lr"><span>{below ? t('prawa', 'right') : t('lewa', 'left')}</span><span>{t('przód, tu siedzisz', 'front, you sit here')}</span><span>{below ? t('lewa', 'left') : t('prawa', 'right')}</span></small></div>;
 }
+/** Obrót: w uchwycie pod blatem i na ścianie co 90°, wszędzie indziej o dowolny kąt. */
+export function Turn({ d, now, put }: { d: Device; now: number; put: (q: Partial<Device>, tag: string) => void }) {
+  const { t } = useT(), pr = useStore(s => s.project), held = d.zone === 'under' && d.mount === 'holder';
+  if (held || d.zone === 'wall') return <><Seg label={t('Obrót', 'Rotation')} value={quarter(now)} set={v => put(turned(d, v), 'r')} options={[[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']]} />{held && <p className="note">{t('Drukowany uchwyt musi trafić w siatkę, więc obraca się co 90°. Dowolny kąt daje „Mocuję po swojemu”.', 'A printed holder has to line up with the grid, so it turns by 90°. “My own mounting” allows any angle.')}</p>}</>;
+  const me = facing(pr, d);
+  return <div className="turnf"><Num label={t('Obrót', 'Rotation')} unit="°" value={d.rot} min={-360} max={360} set={v => put(turned(d, v), 'r')} /><div className="kinds"><button aria-label={t('Obróć o 45° w lewo', 'Turn 45° left')} onClick={() => put(turned(d, d.rot + 45), 'r+')}><Icon n="left" size={16} />45°</button><button aria-label={t('Obróć o 45° w prawo', 'Turn 45° right')} onClick={() => put(turned(d, d.rot - 45), 'r-')}><Icon n="right" size={16} />45°</button>{d.zone === 'top' && <button aria-pressed={me === d.rot} onClick={() => put(turned(d, me), 'me')}>{t('Skieruj do mnie', 'Face me')}</button>}</div></div>;
+}
 /** Kto decyduje o miejscu urządzenia pod blatem. W kroku Układ zmiana od razu układa kable od nowa. */
 export function PlaceBox({ d }: { d: Device }) {
   const { t, len } = useT(), pr = useStore(s => s.project), sol = useSolution(), step = useStore(s => s.step), { place } = useStore.getState(), now = placedNow(d, sol), mode = d.pinned ? 'here' : d.area ? 'area' : 'any', near = getSystem(pr.system).pitch / 2, layout = step === 'layout';
   const pick = (m: typeof mode) => { if (m === mode) return; place(d.id, m === 'any' ? { pinned: false, area: null, anyRot: true } : m === 'area' ? { pinned: false, area: d.area ?? (now ? areaAt(pr, now.rect) : 'center-back') } : { pinned: true, ...(now ? { x: Math.round(now.rect.x), y: Math.round(now.rect.y), rot: now.rot } : {}) }); };
+  const turn = <Turn d={d} now={d.rot} put={(q, tag) => place(d.id, q, tag)} />;
   return <><Seg label={t('Miejsce', 'Position')} value={mode} set={pick} options={[['any', t('Dowolne', 'Anywhere')], ['area', t('W rejonie', 'In an area')], ['here', t('Na stałe', 'Fixed')]]} />
     {mode === 'any' && <p className="note">{t('Aplikacja wybierze miejsce, przy którym kable wyjdą najlepiej.', 'The app picks the place that suits the cables best.')}</p>}
     {mode === 'area' && <><AreaPick value={d.area!} set={a => place(d.id, { area: a })} /><p className="note">{t(`Wybrane: ${areaName(d.area!, t)}, patrząc od strony krzesła. Aplikacja nie wyjdzie poza ten rejon, chyba że sprzęt się w nim nie zmieści. Wtedy o tym powie.`, `Chosen: ${areaName(d.area!, t)}, as seen from your chair. The app stays inside this area unless the device does not fit. It will tell you if so.`)}</p></>}
-    {mode !== 'here' && <Pick label={t('Obrót', 'Rotation')} value={d.anyRot ? 'any' : String(d.rot)} set={v => place(d.id, v === 'any' ? { anyRot: true } : { anyRot: false, rot: Number(v) as Device['rot'] })} options={[['any', t('Dowolny', 'Any')], ['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']]} />}
+    {mode !== 'here' && <><Seg label={t('Kto wybiera obrót', 'Who picks the rotation')} value={d.anyRot ? 1 : 0} set={v => { if (v !== (d.anyRot ? 1 : 0)) place(d.id, v ? { anyRot: true } : { anyRot: false, rot: now?.rot ?? d.rot }); }} options={[[1, t('Aplikacja', 'The app')], [0, t('Ja', 'Me')]]} />{!d.anyRot && turn}</>}
     {mode === 'here' && <>{layout ? <p className="note">{t(`Od lewej ${len(d.x)}, od przodu ${len(d.y)}. Przeciągnij urządzenie na rysunku, żeby je przenieść.`, `${len(d.x)} from the left, ${len(d.y)} from the front. Drag the device on the drawing to move it.`)}</p> : <Row><Num label={t('Od lewej', 'From left')} value={d.x} min={-3000} set={v => place(d.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={d.y} min={-3000} set={v => place(d.id, { y: v }, 'y')} /></Row>}
-      <Seg label={t('Obrót', 'Rotation')} value={d.rot} set={v => place(d.id, { rot: v })} options={[[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']]} />
+      {turn}
       {d.mount === 'holder' && <p className="note">{t(`Aplikacja tego nie zmieni. Uchwyt trafia tylko w pola siatki, więc może się przesunąć najwyżej o ${len(near)}.`, `The app will not change this. The holder only fits grid cells, so it may shift by up to ${len(near)}.`)}</p>}</>}
   </>;
 }

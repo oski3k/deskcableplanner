@@ -5,13 +5,15 @@ import { cableTemplate, connect, freeOutlets, guessCable, isMains } from './conn
 type Lang = 'pl' | 'en';
 const T = (pl: string, en: string): Text => ({ pl, en });
 /** Od czego najpierw prowadzić obraz. Stacja przed laptopem, bo to ona ma wyjścia na monitory. */
-const SOURCES = ['pc-floor', 'pc-under', 'dock', 'laptop'], PCS = ['pc-floor', 'pc-under', 'laptop'];
+const SOURCES = ['pc-floor', 'pc-desk', 'pc-under', 'dock', 'laptop'], PCS = ['pc-floor', 'pc-desk', 'pc-under', 'laptop'];
+/** Klawiatury i myszy tu nie ma: często są bezprzewodowe, więc aplikacja nie zakłada kabla. */
+const USB = ['webcam', 'mic', 'printer'], SOUND = ['speaker', 'soundbar', 'headphones', 'subwoofer'];
 const joins = (c: Cable, a: string, b: string) => (c.from.device === a && c.to.device === b) || (c.from.device === b && c.to.device === a);
 
 /** added: nowe kable; moved: ile z nich zastąpiło kable od stacji bez komputera; notes: co aplikacja założyła albo czego zabrakło */
 export interface Wired { project: Project; added: string[]; moved: number; notes: Text[] }
 /**
- * Podpina to, co da się ustalić z listy sprzętu: zasilanie, obraz, stację z laptopem, dźwięk, hub i sieć.
+ * Podpina to, co da się ustalić z listy sprzętu: zasilanie, obraz, stację z laptopem, dźwięk, urządzenia USB i sieć.
  * `only` ogranicza pracę do kabli jednego urządzenia. Długości zostają nieznane, wpisuje je użytkownik.
  */
 export function autowire(p0: Project, lang: Lang, only?: string): Wired {
@@ -44,10 +46,12 @@ export function autowire(p0: Project, lang: Lang, only?: string): Wired {
 
   const pc = (kind: Port['kind'], dir: 'in' | 'out', name?: RegExp) => all(d => PCS.includes(d.template)).filter(id => free(id, kind, dir, name).length).sort((a, b) => rank(a) - rank(b));
   for (const h of all(d => d.template === 'hub')) { const s = pc('data', 'out', /USB/i).find(id => ours(id, h)); if (s && free(h, 'data', 'in').length) join(s, h); }
-  for (const h of all(d => d.template === 'speaker')) { const s = pc('audio', 'out').find(id => ours(id, h)); if (s && free(h, 'audio', 'in').length) join(s, h); }
-  const nets = (o: RegExp) => [...all(d => d.template === 'router'), ...all(d => d.template === 'wall-lan')].filter(id => free(id, 'data', 'out', o).length);
+  for (const u of all(d => USB.includes(d.template))) if (free(u, 'data', 'in').length) { const s = [...pc('data', 'out', /USB/i), ...all(d => d.template === 'hub').filter(id => free(id, 'data', 'out').length)].find(id => ours(id, u)); if (s) join(s, u); }
+  for (const h of SOUND.flatMap(k => all(d => d.template === k))) { const s = pc('audio', 'out').find(id => ours(id, h)); if (s && free(h, 'audio', 'in').length) join(s, h); }
+  const nets = (o: RegExp) => [...all(d => d.template === 'switch'), ...all(d => d.template === 'router'), ...all(d => d.template === 'wall-lan')].filter(id => free(id, 'data', 'out', o).length);
   for (const r of all(d => d.template === 'router')) { const w = all(d => d.template === 'wall-lan').find(id => ours(id, r) && free(id, 'data', 'out').length); if (w && free(r, 'data', 'in', /WAN/i).length) join(w, r); }
-  for (const c of pc('data', 'in', /LAN/i)) { const n = nets(/^LAN/i).find(id => ours(id, c)); if (n) join(n, c); }
+  for (const s of all(d => d.template === 'switch')) if (!p.cables.some(c => ['router', 'wall-lan'].some(k => all(d => d.template === k).some(o => joins(c, o, s))))) { const n = nets(/^LAN/i).find(id => dev(id).template !== 'switch' && ours(id, s)); if (n && free(s, 'data', 'in').length) join(n, s); }
+  for (const c of [...pc('data', 'in', /LAN/i), ...all(d => d.template === 'nas' || d.template === 'console').filter(id => free(id, 'data', 'in', /LAN/i).length)]) { const n = nets(/^LAN/i).find(id => ours(id, c)); if (n) join(n, c); }
 
   // prąd na końcu: listwa ze ściany, laptop z zasilacza, reszta z wolnych gniazd, najpierw na listwie
   const fed = (id: string) => p.cables.some(c => (c.kind === 'power' && c.to.device === id) || (dev(id).template === 'laptop' && ['charger', 'dock', 'psu'].some(k => all(d => d.template === k).some(s => joins(c, id, s)))));
@@ -60,8 +64,12 @@ export function autowire(p0: Project, lang: Lang, only?: string): Wired {
     const s = all(d => d.template === 'psu' || d.template === 'charger').find(id => free(id, 'power', 'out').length && !p.cables.some(c => c.from.device === id));
     if (s) { if (ours(l, s)) join(s, l); } else if (ours(l)) say(T(`„${dev(l).name}” potrzebuje zasilacza. Dodaj go w kroku Sprzęt i podepnij kable jeszcze raz.`, `“${dev(l).name}” needs a power brick. Add one in the Devices step, then connect the cables again.`));
   }
+  for (const l of all(d => d.template === 'tablet')) if (lacks(l)) {
+    const s = all(d => d.template === 'charger').find(id => free(id, 'power', 'out').length);
+    if (s) { if (ours(l, s)) join(s, l); } else if (ours(l)) say(T(`„${dev(l).name}” potrzebuje ładowarki USB. Dodaj ją w kroku Sprzęt i podepnij kable jeszcze raz.`, `“${dev(l).name}” needs a USB charger. Add one in the Devices step, then connect the cables again.`));
+  }
   // stacja, do której nic nie jest podłączone, nie potrzebuje prądu
-  for (const d of all(q => !q.strip && q.template !== 'laptop' && !isMains(q))) if (lacks(d) && !idle(d)) {
+  for (const d of all(q => !q.strip && q.template !== 'laptop' && q.template !== 'tablet' && !isMains(q))) if (lacks(d) && !idle(d)) {
     const mains = [...all(q => q.strip), ...all(q => !q.strip && isMains(q))], s = mains.find(id => freeOutlets(p, dev(id)).length);
     if (s) { if (ours(d, s)) join(s, d); } else if (ours(d)) say(mains.length ? T(`Zabrakło wolnego gniazda dla „${dev(d).name}”. Dodaj gniazda albo odepnij coś niepotrzebnego.`, `No free socket was left for “${dev(d).name}”. Add sockets or unplug something you do not need.`) : T('Na biurku nie ma listwy ani gniazdka, więc nie ma skąd wziąć prądu.', 'There is no power strip or outlet, so there is nowhere to take power from.'));
   }

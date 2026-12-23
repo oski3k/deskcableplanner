@@ -1,5 +1,5 @@
 import type { ChannelSpec, SystemPack } from '../systems/types';
-import type { BomRow, ChannelInst, DropInst, HolderInst, PlateInst } from './types';
+import type { BomRow, ChannelInst, DropInst, HolderInst, PlateInst, SpoolInst } from './types';
 import { T } from './util';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
@@ -7,17 +7,19 @@ export const channelKey = (s: ChannelSpec) => `K:${s.kind}:${s.w}:${s.h}:${s.len
 export const plateKey = (p: PlateInst) => `P:${p.spec.nx}x${p.spec.ny}:${Object.values(p.spec.borders).map(Number).join('')}${p.spec.custom ? ':' + p.teeth.map(t => `${t[0] - p.i}.${t[1] - p.j}`).join('_') : ''}`;
 export const holderKey = (h: HolderInst) => `U:${h.pair ? 'p' : 's'}:${JSON.stringify(h.spec)}`;
 
+export const spoolKey = (s: Pick<SpoolInst, 'spec'>) => `S:${s.spec.n}`;
 /** Z czego składa się jedno zejście: klucz pozycji i liczba sztuk. */
 export const dropParts = (q: DropInst, pack: SystemPack): [string, number][] => q.kind === 'sleeve' ? [[`Z:sleeve:${q.d}:${q.length}`, 1]] : [['Z:link', q.links], ['Z:top', 1], ['Z:foot', 1], ['Z:screw', pack.drop.chain.screws]];
 
 /** Lista powstaje z tych samych instancji, z których rysowany jest model 3D. */
-export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = []): BomRow[] {
+export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = []): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
   const one = T('Element', 'Part');
   for (const p of plates) add(plateKey(p), p.id, () => ({ group: 'plates', info: pack.plate.info(p.spec), mass: p.mass, prints: [{ label: one, size: pack.plate.size(p.spec) }], thumb: { plate: p.spec } }));
   for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: T('Podstawa', 'Base'), size: q.base }, { label: T('Pokrywa', 'Lid'), size: q.lid }], thumb: { channel: c.spec } }; });
   for (const h of holders) add(holderKey(h), h.id, () => ({ group: 'holders', info: pack.holder.info(h.spec, h.pair), mass: h.mass, prints: [{ label: one, size: pack.holder.size(h.spec) }], thumb: { holder: h.spec } }));
+  for (const s of spools) add(spoolKey(s), s.id, () => { const q = pack.spool!.prints(s.spec); return { group: 'spools', info: pack.spool!.info(s.spec), mass: s.mass, prints: [{ label: T('Podstawa', 'Base'), size: q.base }, { label: T('Pokrywa', 'Lid'), size: q.lid }], thumb: { spool: s.spec } }; });
   const C = pack.drop.chain, what: Record<string, (q: DropInst) => Omit<BomRow, 'key' | 'qty' | 'ids'>> = {
     link: () => ({ group: 'holders', info: C.link.info, mass: C.link.mass, prints: [{ label: one, size: C.link.size }], thumb: { drop: 'link' } }),
     top: () => ({ group: 'holders', info: C.top.info, mass: C.top.mass, prints: [{ label: one, size: C.top.size }], thumb: { drop: 'top' } }),
@@ -26,9 +28,9 @@ export function makeBom(pack: SystemPack, plates: PlateInst[], channels: Channel
     sleeve: q => ({ group: 'buy', info: pack.drop.sleeve(q.d, q.length), mass: 0, prints: [], thumb: { drop: 'sleeve' } }),
   };
   for (const q of drops) for (const [key, n] of dropParts(q, pack)) for (let i = 0; i < n; i++) add(key, q.id, () => what[key.split(':')[1]](q));
-  const snaps = [...channels, ...holders].reduce((s, c) => s + c.snaps.length, 0), screws = plates.reduce((s, p) => s + p.screws.length, 0);
+  const snaps = [...channels, ...holders, ...spools].reduce((s, c) => s + c.snaps.length, 0), screws = plates.reduce((s, p) => s + p.screws.length, 0);
   if (snaps) rows.set('snap', { key: 'snap', group: 'mounts', info: pack.snap.info, qty: snaps, ids: [], mass: pack.snap.mass, prints: [{ label: one, size: pack.snap.size }], thumb: { snap: true } });
   if (screws) rows.set('screw', { key: 'screw', group: 'buy', info: pack.screw.info, qty: screws, ids: [], mass: 0, prints: [], thumb: { screw: true } });
-  const order = ['plates', 'mounts', 'straight', 'joints', 'holders', 'buy'];
+  const order = ['plates', 'mounts', 'straight', 'joints', 'spools', 'holders', 'buy'];
   return [...rows.values()].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || b.qty * b.mass - a.qty * a.mass || (a.key < b.key ? -1 : 1));
 }

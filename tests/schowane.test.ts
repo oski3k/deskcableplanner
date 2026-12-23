@@ -7,6 +7,7 @@ import { threads } from '../src/engine/drops';
 import { instructions } from '../src/engine/instructions';
 import { solve } from '../src/engine/solve';
 import type { Project, Solution } from '../src/engine/types';
+import { segHits } from '../src/engine/util';
 import { validate } from '../src/engine/validate';
 import { multiboard as pack } from '../src/systems/multiboard';
 
@@ -19,14 +20,20 @@ const best = (p: Project): Solution => { const r = solve(p, undefined, 3); for (
 const p = sampleProject(), s = best(p);
 
 describe('zapas kabli w pudełkach', () => {
-  it('każdy zwój z przykładu jest schowany, a pudełko ma dwie połówki z listy części', () => {
+  it('każdy zwój z przykładu jest na szpuli albo w pudełku z dwóch połówek z listy części', () => {
     const coils = s.routes.filter(r => r.coil); expect(coils.length).toBeGreaterThan(3);
-    for (const r of coils) { expect(r.coil!.inside, r.id).toHaveLength(2); for (const id of r.coil!.inside!) expect(s.holders.find(h => h.id === id)!.cables).toContain(r.id); }
-    const box = s.holders.find(h => h.spec.shut)!, row = s.bom.find(r => r.ids.includes(box.id))!; expect(row.info.settings).toEqual(expect.arrayContaining([['frontCutout', 'false'], ['cordCutout', 'true']]));
+    for (const r of coils) { if (r.coil!.spool) { expect(s.spools.find(q => q.id === r.coil!.spool)!.cable).toBe(r.id); continue; } expect(r.coil!.inside, r.id).toHaveLength(2); for (const id of r.coil!.inside!) expect(s.holders.find(h => h.id === id)!.cables).toContain(r.id); }
+    const box = s.holders.find(h => h.cables)!, row = s.bom.find(r => r.ids.includes(box.id))!; expect(row.info.settings).toEqual(expect.arrayContaining([['frontCutout', String(!box.spec.shut)], ['cordCutout', 'true']]));
   });
   it('przewód listwy grzeje się w zwoju, więc nigdy nie trafia do zamkniętego pudełka', () => {
     for (const r of s.routes) { const c = p.cables.find(q => q.id === r.id)!; if (r.coil?.inside) for (const id of r.coil.inside) expect(s.holders.find(h => h.id === id)!.spec.shut).toBe(!runsHot(p, c)); }
     expect(runsHot(p, p.cables.find(c => c.id === 'k1')!)).toBe(true); expect(runsHot(p, p.cables.find(c => c.id === 'k7')!)).toBe(false);
+  });
+  it('luźny kabel nie idzie do pudełka w poprzek ramy', () => {
+    for (const v of solve(p, undefined, 3).solutions) for (const r of v.routes) if (r.coil?.inside) {
+      const [x, y] = r.coil.at!, from = [...r.startFree, ...r.endFree].filter(q => q[2] < 0 && q[2] > -120).sort((m, n) => Math.hypot(m[0] - x, m[1] - y) - Math.hypot(n[0] - x, n[1] - y))[0];
+      for (const o of p.obstacles) expect(segHits(from[0], from[1], x, y, o), `${v.id} ${r.id} przez ${o.id}`).toBe(false);
+    }
   });
   it('kontrola wykrywa zepsute pudełko', () => {
     const spoil: ((t: Solution) => void)[] = [t => { t.holders.pop(); }, t => { t.routes.find(r => r.coil?.inside)!.coil!.r += 60; }, t => { t.holders.filter(h => h.cables).forEach(h => { h.spec = { ...h.spec, shut: true }; }); }];

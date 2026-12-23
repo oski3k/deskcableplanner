@@ -1,8 +1,9 @@
 import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { placedNow, portWorld } from '../engine/devices';
-import { buildGrid, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
+import { buildGrid, gridKey, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
 import { cableShapes } from '../engine/paths';
-import type { Cell, P3, Project, Rect, Solution } from '../engine/types';
+import { bounds, outline, toDesk, type Pt } from '../engine/shape';
+import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import type { Proj } from './projection';
 
@@ -17,6 +18,7 @@ export interface DrawingProps {
   ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null; from?: string | null;
   /** desk: wymiary blatu; mesh: pola siatki do edycji; ports, rats: łączenie kabli; names: podpisy urządzeń; marks: obrysy i numery części; ghosts: sprzęt z drugiej strony blatu */
   desk?: boolean; mesh?: boolean; ports?: boolean; rats?: boolean; names?: boolean; marks?: boolean; ghosts?: boolean; ruler?: boolean;
+  /** wybrany sprzęt można obracać uchwytem */ spin?: boolean; /** kąt pokazywany w trakcie obracania */ angle?: string | null; /** części sprzętu, które na siebie wchodzą */ bad?: Pt[][]; /** gdzie siedzi osoba przy biurku */ seat?: { x: number; y: number } | null;
   inch?: boolean; t: (a: string, b: string) => string; len: (mm: number) => string; children?: ReactNode;
 }
 const f1 = (v: number) => v.toFixed(1);
@@ -59,10 +61,19 @@ function Ruler({ q, k, pr, pack, inch, t }: { q: Proj; k: number; pr: Project; p
     <text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>{t('przód, tu siedzisz', 'front, you sit here')}</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></g>;
 }
 
+/** Obrys sprzętu po obrocie. */
+const Body = ({ d, a, q, r }: { d: Device; a: PlacedDevice; q: Proj; r: number }) => (a.rot % 90 ? <path d={line(outline(d, a.rect, a.rot), q) + 'z'} /> : <rect {...q.r(a.rect)} rx={r} />);
+/** Wybrany sprzęt: znacznik przodu i uchwyt obrotu za plecami. */
+function Turn({ d, a, q, k, label, handle }: { d: Device; a: PlacedDevice; q: Proj; k: number; label: string | null; handle: boolean }) {
+  const at = (x: number, y: number) => q.p(...toDesk(d, a.rect, a.rot, x, y)), s = Math.min(9 * k, d.w * 0.2), f = [at(d.w / 2 - s, 5 * k + s), at(d.w / 2, 5 * k), at(d.w / 2 + s, 5 * k + s)], b = at(d.w / 2, d.d), h = at(d.w / 2, d.d + 34 * k), l = at(d.w / 2, d.d + 66 * k), n = f.map(p => p.map(f1).join(' ')).join('L');
+  return <g className="turn"><path className="front case" d={`M${n}`} /><path className="front" d={`M${n}`} />{handle && <><path className="stem" d={`M${b.map(f1).join(' ')}L${h.map(f1).join(' ')}`} /><g data-h={`spin:${d.id}`} className="spin" transform={`translate(${f1(h[0])} ${f1(h[1])}) scale(${k})`}><circle className="grab" r={22} /><circle className="knob" r={13} /><path d="M5.6 -2.6A6.2 6.2 0 1 0 6.1 1.4M6.4 -6.2v3.9h-3.9" /></g></>}{label && <Chip x={l[0]} y={l[1]} s={label} k={k} dark mono={false} />}</g>;
+}
+
 export function Drawing(p: DrawingProps) {
-  const { pr, pack, sol, q, k, t, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
+  const { pr, pack, sol, q, k, t, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
   const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.devices, pack]);
   const chans = useMemo(() => sol?.channels.map(c => { const n = c.cells.length, s = c.cells.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]), near = c.spec.kind === 'I' ? [s[0] / n, s[1] / n] : [c.at[0] + (c.spec.w - 1) / 2, c.at[1] + (c.spec.w - 1) / 2]; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: q.p(g.ox + (near[0] + 0.5) * g.p, g.oy + (near[1] + 0.5) * g.p) }; }) ?? [], [sol, g, q]);
+  const reels = useMemo(() => sol?.spools.map(c => { const l = blob(c.cells, g, q), x = c.cells.map(v => v[0]), y = c.cells.map(v => v[1]); return { c, fill: l, line: edges(c.cells, g, q), at: q.p(g.ox + (Math.min(...x) + Math.max(...x) + 1) / 2 * g.p, g.oy + (Math.min(...y) + Math.max(...y) + 1) / 2 * g.p) }; }) ?? [], [sol, g, q]);
   const devs = pr.devices.flatMap(d => { const a = placedNow(d, sol); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
   // Kabel widać od spodu, dopóki nie przejdzie przez blat; z góry odwrotnie.
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
@@ -79,18 +90,19 @@ export function Drawing(p: DrawingProps) {
     {sol?.plates.map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }); return <rect key={x.id} data-h={`part:${x.id}`} className={photo ? 'hit' : 'plate'} {...r} />; })}
     {D.cutouts.map(c => { const r = q.r(c); return <g key={c.id} data-h={`cutout:${c.id}`} className={photo ? 'hit' : 'cut'}>{c.round ? <ellipse cx={r.x + r.width / 2} cy={r.y + r.height / 2} rx={r.width / 2} ry={r.height / 2} /> : <rect {...r} rx={3} />}</g>; })}
     {q.bottom && pr.obstacles.map(o => <rect key={o.id} data-h={`obstacle:${o.id}`} className={photo ? 'hit' : 'obs'} {...q.r(o)}><title>{o.name}</title></rect>)}
-    {q.bottom && chans.map(({ c, fill, line: l }) => <g key={c.id} data-h={`part:${c.id}`} className={photo ? 'hit chan' : 'chan flat'}><path d={fill} />{!photo && <path className="line" d={l} />}</g>)}
+    {q.bottom && [...chans, ...reels].map(({ c, fill, line: l }) => <g key={c.id} data-h={`part:${c.id}`} className={photo ? 'hit chan' : 'chan flat'}><path d={fill} />{!photo && <path className="line" d={l} />}</g>)}
     {(p.ink && p.cable ? [...wires].sort((a, b) => Number(a.id === p.cable) - Number(b.id === p.cable)) : wires).map(w => { const l = parts(w.l).filter(x => x.on).map(x => line(x.p, q)).join(''); return <g key={w.id} data-h={`cable:${w.id}`} className="wire">{!photo && <path d={l} stroke={w.c.color} strokeWidth={5} opacity={p.cable && p.cable !== w.id ? 0.25 : 1} />}{p.ink && p.cable === w.id && <><path d={l} stroke="#fff" strokeWidth={7 * k} /><path d={l} stroke={w.c.color} strokeWidth={3.6 * k} /></>}<path className="grab" d={l}><title>{w.c.name}</title></path></g>; })}
-    {devs.filter(x => seen(x.d.zone)).map(({ d, r }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><rect {...r} rx={4} /><title>{d.name}</title></g>)}
-    {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, r }) => <g key={d.id} className="ghost-dev"><rect {...r} rx={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
+    {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{d.name}</title></g>)}
+    {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
+    {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
 
     {p.marks && <g className="marks-g">
       {sol?.plates.filter(x => ids.has(x.id)).map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), i = 1.5 * k; return <g key={x.id}><rect className="frame" x={r.x + i} y={r.y + i} width={r.width - 2 * i} height={r.height - 2 * i} rx={3 * k} />{x.screws.map(([a, b]) => { const c = q.p(g.ox + a * g.p, g.oy + b * g.p); return <circle key={`${a},${b}`} className="ring" cx={c[0]} cy={c[1]} r={(q.turn ? 4 : 6) * k} />; })}</g>; })}
-      {chans.filter(x => ids.has(x.c.id)).map(x => <path key={x.c.id} className="frame dark" d={x.line} />)}
+      {[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => <path key={x.c.id} className="frame dark" d={x.line} />)}
       {sol?.holders.filter(h => ids.has(h.id)).map(h => <rect key={h.id} className="frame dark" {...q.r(h.rect)} />)}
       {sol?.drops.filter(d => ids.has(d.id)).map(d => <rect key={d.id} className="frame dark" {...q.r(d.rect)} />)}
       {sol?.plates.filter(x => ids.has(x.id)).map(x => mark(x.id, q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p })))}
-      {(() => { const l = [...chans.filter(x => ids.has(x.c.id)).map(x => ({ id: x.c.id, x: x.at[0], y: x.at[1] })), ...[...(sol?.holders ?? []), ...(sol?.drops ?? [])].filter(h => ids.has(h.id)).map(h => { const r = q.r(h.rect); return { id: h.id, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })].map(o => ({ ...o, dy: 0 })); l.forEach((o, i) => { while (l.slice(0, i).some(b => Math.abs(b.x - o.x) < 34 * k && Math.abs(b.y + b.dy - o.y - o.dy) < 21 * k)) o.dy += 21 * k; }); return l.map(o => <Chip key={o.id} x={o.x} y={o.y + o.dy} s={o.id} k={k} size={12} />); })()}
+      {(() => { const l = [...[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => ({ id: x.c.id, x: x.at[0], y: x.at[1] })), ...[...(sol?.holders ?? []), ...(sol?.drops ?? [])].filter(h => ids.has(h.id)).map(h => { const r = q.r(h.rect); return { id: h.id, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })].map(o => ({ ...o, dy: 0 })); l.forEach((o, i) => { while (l.slice(0, i).some(b => Math.abs(b.x - o.x) < 34 * k && Math.abs(b.y + b.dy - o.y - o.dy) < 21 * k)) o.dy += 21 * k; }); return l.map(o => <Chip key={o.id} x={o.x} y={o.y + o.dy} s={o.id} k={k} size={12} />); })()}
     </g>}
     {tag && !p.rats && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
     {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: x.d.name, wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
@@ -102,7 +114,14 @@ export function Drawing(p: DrawingProps) {
       {hole.length > 1 && <Dim q={q} k={k} a={[hole[0].x + hole[0].w / 2, hole[0].y - 28 * k]} b={[hole[hole.length - 1].x + hole[hole.length - 1].w / 2, hole[0].y - 28 * k]} s={len(hole[hole.length - 1].x + hole[hole.length - 1].w / 2 - hole[0].x - hole[0].w / 2)} />}
       {hole.map(c => { const s = q.p(c.x + c.w / 2, c.y + c.d / 2); return c.w / k > (p.inch ? 44 : 34) && <text key={c.id} className="num on-dark" x={s[0]} y={s[1]} fontSize={11.5 * k}>{`⌀ ${p.inch ? len(c.w).replace(' in', '″') : Math.round(c.w)}`}</text>; })}
     </g>}
-    {target && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, my = target.y + target.d / 2, gap = 16 * k, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
+    {p.seat && (() => { const [x, y] = q.p(p.seat.x, p.seat.y); return <g data-h="seat" className="seat"><circle className="grab" cx={x} cy={y} r={24 * k} /><g transform={`translate(${f1(x)} ${f1(y)}) scale(${k})`}><path d="M-15 10a15 15 0 0 1 30 0" /><circle r={7} cy={-3} /></g><text className="end" x={x + 24 * k} y={y} fontSize={12.5 * k}>{t('Tu siedzisz', 'You sit here')}</text></g>; })()}
+    {target && dev && dev.a.rot % 90 !== 0 && !p.rats && (() => {
+      const { d, a } = dev, P = (x: number, y: number) => toDesk(d, a.rect, a.rot, x, y), si = Math.abs(Math.sin(a.rot * Math.PI / 180)), gap = (18 + 16 * si) * k, gx = (18 + 16 * (1 - si)) * k, o = outline(d, a.rect, a.rot), b = bounds(o), left = o.reduce((m, v) => (v[0] < m[0] ? v : m)), low = o.reduce((m, v) => (v[1] < m[1] ? v : m)), frame = line(outline(d, a.rect, a.rot, 5 * k), q) + 'z';
+      return <g className="dims" key={d.id}><g className="corners"><path d={frame} /><path d={frame} /></g>{W / k > 420 && <><Dim q={q} k={k} a={P(0, -gap)} b={P(d.w, -gap)} s={len(d.w)} /><Dim q={q} k={k} a={P(d.w + gx, 0)} b={P(d.w + gx, d.d)} s={len(d.d)} /></>}
+        {b.x > 20 * k && <Dim q={q} k={k} a={[0, left[1]]} b={[b.x - 8 * k, left[1]]} s={len(b.x)} />}{b.y > 50 * k && <Dim q={q} k={k} a={[low[0], 0]} b={[low[0], b.y - gap - 13 * k]} s={len(b.y)} />}</g>;
+    })()}
+    {dev && seen(dev.d.zone) && !p.rats && <Turn d={dev.d} a={dev.a} q={q} k={k} label={p.angle ?? (dev.a.rot % 90 ? `${Math.round(dev.a.rot)}°` : null)} handle={!!p.spin} />}
+    {target && !(dev && dev.a.rot % 90) && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, my = target.y + target.d / 2, gap = 16 * k, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
       {'id' in target && !isObstacle && pr.avoid.some(z => z.id === (target as { id?: string }).id) ? null : <Corners r={r} k={k} />}
       {/* na małym rysunku (telefon) zostają tylko odległości, bo wymiary sprzętu by je zasłoniły */}
       {W / k > 420 && <><Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} /></>}

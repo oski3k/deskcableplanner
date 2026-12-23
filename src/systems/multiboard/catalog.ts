@@ -62,6 +62,11 @@ export const catalog: CatalogEntry[] = [
   uw('transition', t('Transition Channel', 'Transition Channel'), 'catalog', t('Od 3 pól; dwie szerokości i wysokości', 'From 3 cells; two widths and heights'), snapMount),
   uw('mitre', t('Mitered Channel (Top)', 'Mitered Channel (Top)'), 'catalog', t('Parametryczny', 'Parametric'), t('Sama pokrywa', 'Lid only')),
   uw('deskedge', t('Desk Edge Channel (w przygotowaniu)', 'Desk Edge Channel (in progress)'), 'announced', t('nieustalone', 'not settled'), t('nieustalone', 'not settled'), []),
+  ...([[3, 'Underware Cable Spool', 'uw-spool', D.spoolMass3], [6, 'Underware Cable Spool [3x6]', 'uw-spool-36', D.spoolMass6]] as const).map(([n, name, source, mass]): CatalogEntry => ({
+    id: `spool-${n}`, group: G.chan, name: t(name, name), source, use: 'used', lengths: t(`3 × ${n} pól`, `3 × ${n} cells`), capacity: t('Autor nie podaje; planer szacuje z wymiarów', 'Not stated by the author; the planner estimates it from the dimensions'), mounting: t('Threaded Snap Connector, jak kanały', 'Threaded Snap Connector, like the channels'), printing: t('Podpory są w pliku autora', 'Supports are included in the author’s file'),
+    dims: [L('Głębokość w polach', 'Depth in cells', D.spoolDepth), L('Wysokość', 'Height', D.spoolHeight), L('Ścianka', 'Wall', D.spoolWall), L('Rdzeń, promień', 'Core radius', D.spoolCore), L('Wypełnienie kablem', 'Cable fill', D.spoolFill), L('Masa [g]', 'Mass [g]', mass)],
+    note: t('Na nadmiar kabla. Wysokość oceniona ze zdjęć, więc zmierz swój wydruk.', 'For spare cable. The height is estimated from photos, so measure your print.'),
+  })),
   {
     id: 'holder', group: G.hold, name: t('Item Holder', 'Item Holder'), source: 'uw-code', use: 'used', lengths: t('Wymiar wnętrza co 0,1 mm', 'Inner size in 0.1 mm steps'), capacity: t('Jedno urządzenie', 'One device'),
     mounting: t('Threaded Snap co 25 mm, wyśrodkowane na tylnej ściance', 'Threaded Snaps every 25 mm, centred on the back'), printing: t('Pionowo, dnem na stole', 'Upright, closed end on the bed'), dims: [L('Tylna ścianka', 'Back wall', D.holderBack)],
