@@ -19,7 +19,7 @@ export const PORT_COLORS = { power: '#e4572e', data: '#2f8fd0', video: '#9a62cf'
 
 export interface DrawingProps {
   pr: Project; pack: SystemPack; sol: Solution | null; bottom: boolean; ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null;
-  mode: 'edit' | 'result'; ports?: boolean; rats?: boolean; labels?: boolean; mounts?: boolean; dimOthers?: boolean; paper?: boolean; hide?: string | null; t: (a: string, b: string) => string; children?: ReactNode;
+  mode: 'edit' | 'result'; ports?: boolean; rats?: boolean; labels?: boolean; mounts?: boolean; dimOthers?: boolean; paper?: boolean; hide?: string | null; from?: string | null; t: (a: string, b: string) => string; children?: ReactNode;
 }
 const path = (p: P3[], q: Proj) => p.map((a, i) => `${i ? 'L' : 'M'}${q.x(a[0]).toFixed(1)} ${q.y(a[1]).toFixed(1)}`).join('');
 
@@ -52,14 +52,13 @@ export function Drawing(p: DrawingProps) {
       {a.holder && res && a.holder.parts.map((x, i) => <rect key={i} className="holder" {...q.r(x.rect)} rx={3} />)}
       <rect className="body" {...r} rx={5} />
       {d.zone === 'wall' ? <text className="wall-t" x={r.x + r.width / 2} y={r.y - fs * 0.7} fontSize={fs * 0.9}>{d.name}</text> : s2 > 5 && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={s2} transform={vert ? `rotate(-90 ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}>{d.name}</text>}
-      {p.ports && d.ports.map(o => { const w = portWorld(d, o, a.rect, a.rot); return <circle key={o.id} data-h={`port:${d.id}:${o.id}`} className="port" cx={q.x(w.x)} cy={q.y(w.y)} r={9} fill={PORT_COLORS[o.kind]}><title>{`${d.name}: ${o.name}`}</title></circle>; })}
     </g>;
   };
   return <>
     <path className="mat" d={deskPath} data-h="desk" />
     <GridLayer g={g} q={q} sol={res} />
     {res && res.plates.map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), on = ids.has(x.id); return <g key={x.id} data-h={`part:${x.id}`} className={`plate${on ? ' on' : ''}`}><rect {...r} />{p.labels && <text x={r.x + 8} y={r.y + fs * 0.95} fontSize={fs * 0.8}>{x.id}</text>}</g>; })}
-    {p.mounts && res?.plates.filter(x => !ids.size || ids.has(x.id)).flatMap(x => x.screws.map(([i, j]) => <circle key={`${x.id}${i},${j}`} className="screw" cx={q.x(g.ox + i * g.p)} cy={q.y(g.oy + j * g.p)} r={4.5} />))}
+    {p.mounts && res?.plates.filter(x => ids.has(x.id)).flatMap(x => x.screws.map(([i, j]) => <circle key={`${x.id}${i},${j}`} className="screw" cx={q.x(g.ox + i * g.p)} cy={q.y(g.oy + j * g.p)} r={4.5} />))}
     {D.cutouts.map(c => { const r = q.r(c); return <g key={c.id} data-h={`cutout:${c.id}`} className={`cut${p.other === c.id ? ' on' : ''}`}>{c.round ? <ellipse cx={r.x + r.width / 2} cy={r.y + r.height / 2} rx={r.width / 2} ry={r.height / 2} /> : <rect {...r} rx={3} />}</g>; })}
     {pr.obstacles.map(o => { const r = q.r(o), v = r.height > r.width * 1.6, s = Math.min(fs, (v ? r.height : r.width) / Math.max(4, o.name.length) * 1.7, (v ? r.width : r.height) * 0.7); return <g key={o.id} data-h={`obstacle:${o.id}`} className={`obs${p.other === o.id ? ' on' : ''}`}><rect {...r} rx={2} /><text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={s} transform={v ? `rotate(-90 ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}>{o.name}</text></g>; })}
     {devs.filter(x => (under ? x.d.zone !== 'under' : x.d.zone === 'under')).map(deviceEl)}
@@ -70,6 +69,7 @@ export function Drawing(p: DrawingProps) {
     {p.labels && shapes.map(({ c, at }) => <text key={c.id} className={`tag${ids.has(c.id) ? ' on' : ''}`} x={at[0]} y={at[1]} fontSize={fs * 0.74}>{c.id}</text>)}
     {p.mode === 'edit' && pr.avoid.map(z => <rect key={z.id} data-h={`avoid:${z.id}`} className={`avoid${p.other === z.id ? ' on' : ''}`} {...q.r(z)} />)}
     {p.rats && pr.cables.map(c => { const e = [c.from, c.to].map(x => { const d = pr.devices.find(y => y.id === x.device), a = d && deviceNow(d, sol), o = d?.ports.find(y => y.id === x.port); return d && a && o ? portWorld(d, o, a.rect, a.rot) : null; }); if (!e[0] || !e[1]) return null; const on = p.cable === c.id, m: [number, number][] = [[e[0].x, e[0].y], ...c.via.map(([i, j]): [number, number] => [g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p]), [e[1].x, e[1].y]]; return <g key={c.id} data-h={`cable:${c.id}`} className={`rat${on ? ' on' : ''}${p.cable && !on ? ' dim' : ''}`} stroke={c.color}><path className="hit" d={path(m.map(x => [x[0], x[1], 0]), q)} /><path d={path(m.map(x => [x[0], x[1], 0]), q)} />{on && c.via.map(([i, j]) => <circle key={`${i},${j}`} cx={q.x(g.ox + (i + 0.5) * g.p)} cy={q.y(g.oy + (j + 0.5) * g.p)} r={10} fill={c.color} />)}</g>; })}
+    {p.ports && devs.map(({ d, a }) => <g key={d.id}>{d.ports.map(o => { const w = portWorld(d, o, a.rect, a.rot); return <circle key={o.id} data-h={`port:${d.id}:${o.id}`} className={`port${p.from === `${d.id}:${o.id}` ? ' from' : ''}`} cx={q.x(w.x)} cy={q.y(w.y)} r={9} fill={PORT_COLORS[o.kind]}><title>{`${d.name}: ${o.name}`}</title></circle>; })}</g>)}
     <g className="ruler" fontSize={fs * 0.8}>
       {ticks(D.width).map(v => <g key={v}><path d={`M${q.x(v)} ${D.depth + 6}v${v % tick ? 5 : 11}`} />{v % tick === 0 && <text x={q.x(v)} y={D.depth + 20 + fs * 0.6}>{v}</text>}</g>)}
       {ticks(D.depth).map(v => <g key={v}><path d={`M-6 ${q.y(v)}h${v % tick ? -5 : -11}`} />{v % tick === 0 && <text x={-22} y={q.y(v)} style={{ textAnchor: 'end' }}>{v}</text>}</g>)}

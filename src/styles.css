@@ -134,7 +134,7 @@ dialog { border: 0; border-radius: 14px; padding: 0; max-width: 620px; width: ca
 .dev.z-top:not(.behind) .body { fill: rgb(243 239 226 / .9); } .dev.z-floor .body { fill: rgb(20 40 34 / .35); stroke: #e8dcb4; stroke-dasharray: 4 6; } .dev.z-floor text { fill: #f0e8cd; } .dev.z-wall .body { fill: #f3efe2; }
 .dev.auto .body { stroke-dasharray: 9 5; } .dev.on .body { stroke: var(--mark); stroke-width: 7; stroke-dasharray: none; }
 .dev .wall-t { fill: #24322c; }
-.port { stroke: #fff; stroke-width: 2.5; cursor: pointer; } .port:hover { stroke: var(--mark); stroke-width: 6; }
+.port { stroke: #fff; stroke-width: 2.5; cursor: pointer; } .port:hover, .port.from { stroke: var(--mark); stroke-width: 6; }
 .chan .fill { fill: #e9ece2; opacity: .93; } .chan .line { fill: none; stroke: #0f2f28; stroke-width: 2.6; stroke-linecap: square; } .chan.dim { opacity: .4; } .chan.on .fill { fill: var(--mark); opacity: 1; } .chan.on .line { stroke-width: 4; } .chan.locked .line { stroke: #b3321a; stroke-dasharray: 9 5; } .chan.k-I { cursor: move; } .chan { cursor: pointer; }
 .wire path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .wire { cursor: pointer; } .wire .free { stroke-dasharray: 3 9; } .wire .halo { stroke: var(--mark); stroke-width: 13; opacity: .75; } .wire.dim { opacity: .13; }
 .tag { fill: #10231d; stroke: #eef1e8; stroke-width: 5; paint-order: stroke; stroke-linejoin: round; } .tag.on { stroke: var(--mark); }

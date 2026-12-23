@@ -73,8 +73,10 @@ export default function Plan() {
       if (canMove(h[0])) { const r: Rect | undefined = h[0] === 'device' ? deviceNow(pr.devices.find(d => d.id === h[1])!, sol)?.rect : h[0] === 'cutout' ? pr.desk.cutouts.find(c => c.id === h[1]) : h[0] === 'obstacle' ? pr.obstacles.find(c => c.id === h[1]) : pr.avoid.find(c => c.id === h[1]); if (r) setDrag({ k: 'move', t: h[0], id: h[1], dx: x - r.x, dy: y - r.y }); }
       return;
     }
-    if (h[0] === 'cable') { set({ sel: { t: 'cable', id: h[1] } }); return; }
-    if (h[0] === 'part') { set({ sel: { t: 'parts', ids: [h[1]] } }); const c = sol?.channels.find(o => o.id === h[1]), run = c && sol && runOf(sol, c); if (run && window.innerWidth >= 760) setDrag({ k: 'run', run, a: [x, y], by: 0 }); else setDrag({ k: 'pan', x: e.clientX, y: e.clientY, b: vb }); return; }
+    if (h[0] === 'cable' || h[0] === 'part') {
+      set({ sel: h[0] === 'cable' ? { t: 'cable', id: h[1] } : { t: 'parts', ids: [h[1]] } });
+      const under = cellAt(g, x, y), c = res ? sol?.channels.find(o => (h[0] === 'part' ? o.id === h[1] : under && o.cells.some(n => n[0] === under[0] && n[1] === under[1]))) : undefined, run = c && sol && runOf(sol, c); if (run && window.innerWidth >= 760) setDrag({ k: 'run', run, a: [x, y], by: 0 }); else setDrag({ k: 'pan', x: e.clientX, y: e.clientY, b: vb }); return;
+    }
     set({ sel: null }); setDrag({ k: 'pan', x: e.clientX, y: e.clientY, b: vb });
   };
   const move = (e: PE) => {
@@ -108,7 +110,7 @@ export default function Plan() {
   return <div className="plan">
     <svg ref={svg} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" className={`tool-${tool} step-${step}${drag ? ' dragging' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? t('Rysunek biurka od spodu', 'Desk drawing from below') : t('Rysunek biurka z góry', 'Desk drawing from above')}>
       <defs><pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" className="h0" /><rect width="5" height="12" className="h1" /></pattern></defs>
-      <Drawing pr={pr} pack={pack} sol={stale && step === 'result' ? null : sol} bottom={bottom} mode={res ? 'result' : 'edit'} ids={parts} cable={sel?.t === 'cable' ? sel.id : null} device={sel?.t === 'device' ? sel.id : null} other={other} ports={step === 'cables' || (step === 'devices' && sel?.t === 'device')} rats={step === 'cables'} labels={res} mounts={res && (tab === 'assembly' || parts.size > 0)} t={t}>
+      <Drawing pr={pr} pack={pack} sol={stale && step === 'result' ? null : sol} bottom={bottom} mode={res ? 'result' : 'edit'} ids={parts} cable={sel?.t === 'cable' ? sel.id : null} device={sel?.t === 'device' ? sel.id : null} other={other} from={from?.join(':')} ports={step === 'cables' || (step === 'devices' && sel?.t === 'device')} rats={step === 'cables'} labels={res} mounts={res && (tab === 'assembly' || parts.size > 0)} t={t}>
         {ghost.map((r, i) => <rect key={i} className="ghost" {...r} />)}{rect && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...rect} />}
       </Drawing>
     </svg>

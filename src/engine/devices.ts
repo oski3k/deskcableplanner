@@ -151,7 +151,7 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
       for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
         const [cx, cy] = cellMid(g, i, j), p = at(d, rot, cx, cy);
         if (problem(d, p)) continue;
-        let s = seed ? rand() * 90 : 0;
+        let s = seed ? rand() * (seed % 2 ? 90 : 220) : 0;
         for (const { c, a, port } of anchors) {
           if (!port) continue;
           const w = portWorld(d, port, p.rect, rot);
@@ -162,6 +162,8 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
             else markCells(g, r, k => { if (g.s[k] !== OK || used[k]) s += 150; }, 2);
           }
         }
+        // korytarz na kanały wokół urządzenia
+        markCells(g, grow(p.outer, g.p * 2), k => { if (used[k] || plug[k]) s += 9; else if (g.s[k] !== OK) s += 2; });
         // z dala od kolan
         s += Math.max(0, pr.desk.depth * 0.45 - (p.rect.y + p.rect.d / 2)) * 0.8;
         if (s < bs) { bs = s; best = p; }

@@ -25,15 +25,14 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     T('Odłącz wszystko od prądu. Zdejmij rzeczy z blatu, a jeśli możesz, połóż biurko blatem w dół.', 'Unplug everything. Clear the desk and, if you can, lay it upside down.'),
     T('Rysunki pokazują biurko od spodu: przednia krawędź jest na dole, a lewa strona biurka po prawej stronie rysunku.', 'The drawings show the desk from below: the front edge is at the bottom and the left side of the desk is on the right of the drawing.'),
     T('Podpisz wydruki numerami z listy: P to płytki, K kanały, U uchwyty.', 'Label the prints with the numbers from the list: P plates, K channels, U holders.')] });
-  const bands = new Map<number, typeof s.plates>(); for (const p of s.plates) bands.set(p.j, [...(bands.get(p.j) ?? []), p]);
   let first = true;
-  for (const [j, ps] of [...bands].sort((a, b) => b[0] - a[0])) for (let k = 0; k < ps.length; k += 6) {
-    const part = ps.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
+  for (let k = 0; k < s.plates.length; k += 6) {
+    const part = s.plates.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
     const lines: Text[] = [];
     if (first) lines.push(T(`Zacznij od ${p.id}. Jej lewy tylny róg wypada ${mm(x0)} od lewej i ${mm(pr.desk.depth - y1)} od tylnej krawędzi biurka. Narysuj ołówkiem linię bazową.`, `Start with ${p.id}. Its left rear corner sits ${mm(x0)} from the left and ${mm(pr.desk.depth - y1)} from the rear desk edge. Draw a pencil reference line.`));
     lines.push(T(`Przyłóż ${list(part.map(q => q.id))} w miejscach z rysunku. Zaczepy wchodzą w sąsiednią płytkę.`, `Hold ${list(part.map(q => q.id))} in the positions shown. The teeth lock into the next plate.`));
     lines.push(T(`Nawierć płytko i wkręć ${n} wkrętów w zaznaczone małe otwory. Nie dokręcaj na siłę.`, `Drill shallow pilot holes and drive ${n} screws into the marked small holes. Do not overtighten.`));
-    out.push({ id: `plates-${j}-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: T(`Płytki ${part[0].id}–${part[part.length - 1].id}`, `Plates ${part[0].id}–${part[part.length - 1].id}`), lines }); first = false;
+    out.push({ id: `plates-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: part.length > 1 ? T(`Płytki ${part[0].id}–${part[part.length - 1].id}`, `Plates ${part[0].id}–${part[part.length - 1].id}`) : T(`Płytka ${part[0].id}`, `Plate ${part[0].id}`), lines }); first = false;
   }
   for (const d of s.devices) {
     const q = dev.get(d.id)!; if (q.zone !== 'under') continue;
