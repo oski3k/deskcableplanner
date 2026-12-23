@@ -6,16 +6,16 @@ import type { WorkerOut } from '../engine/worker';
 import type { Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
 
-export type StepId = 'desk' | 'grid' | 'devices' | 'cables' | 'rules' | 'printer' | 'result';
+export type StepId = 'desk' | 'devices' | 'cables' | 'layout' | 'parts' | 'assembly';
 export type View = 'top' | 'bottom' | '3d';
 export type Sel = { t: 'device' | 'cable' | 'obstacle' | 'cutout' | 'avoid'; id: string } | { t: 'parts'; ids: string[]; key?: string } | null;
-export type Tool = 'select' | 'erase' | 'restore' | 'erase-rect' | 'restore-rect' | 'via' | 'avoid';
+export type Tool = 'select' | 'erase' | 'restore' | 'erase-rect' | 'restore-rect' | 'via' | 'avoid' | 'link';
 export type Lang = 'pl' | 'en'; export type Unit = 'mm' | 'in';
-export type Tab = 'summary' | 'parts' | 'cables' | 'beds' | 'assembly' | 'issues';
 
 interface State {
   project: Project; past: Project[]; future: Project[]; tag: string; tagAt: number;
-  step: StepId; view: View; sel: Sel; tool: Tool; tab: Tab; stepId: string | null;
+  step: StepId; view: View; sel: Sel; tool: Tool; stepId: string | null;
+  /** czy w kroku Biurko widać siatkę do edycji */ mesh: boolean;
   lang: Lang; unit: Unit; lids: boolean; msg: { pl: string; en: string } | null;
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; load(p: Project): void;
@@ -35,7 +35,7 @@ export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.l
 const lang0: Lang = (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en');
 export const useStore = create<State>((set, get) => ({
   project: saved ?? namesIn(lang0, sampleProject()), past: [], future: [], tag: '', tagAt: 0,
-  step: 'result', view: 'bottom', sel: null, tool: 'select', tab: 'summary', stepId: null,
+  step: 'layout', view: 'bottom', sel: null, tool: 'select', stepId: null, mesh: false,
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
@@ -51,7 +51,8 @@ export const useStore = create<State>((set, get) => ({
   solve() {
     get().cancel(); const p = get().project, sig = signature(p);
     worker = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
-    set({ running: true, progress: 0, step: 'result', sel: null, stepId: null, tool: 'select' });
+    const { step, view } = get(), stay = step === 'layout' || step === 'parts' || step === 'assembly';
+    set({ running: true, progress: 0, step: stay ? step : 'layout', view: stay ? view : 'bottom', sel: null, tool: 'select' });
     const stop = () => { worker?.terminate(); worker = null; };
     worker.onmessage = (e: MessageEvent<WorkerOut>) => {
       if (e.data.type === 'progress') set({ progress: e.data.value });

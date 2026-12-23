@@ -14,8 +14,8 @@
     "zestaw-probny": "vite-node scripts/zestaw-probny.ts"
   },
   "dependencies": {
-    "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/geist": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",

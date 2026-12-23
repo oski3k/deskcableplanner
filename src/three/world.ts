@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { Project, Solution } from '../engine/types';
+import type { SystemPack } from '../systems/types';
+import { inOut, out, tween } from '../ui/motion';
+import type { Proj } from '../ui/projection';
+import { CUT } from './materials';
+import { buildScene, disposeTree, type SceneOptions } from './model';
+import { Stage } from './stage';
+
+interface Pose { q: THREE.Quaternion; t: THREE.Vector3; h: number; fov: number }
+export interface Frame { x: number; y: number; w: number; h: number }
+export interface Pick { cable?: string | null; device?: string | null; ids?: Set<string>; key?: string | null; strength?: number }
+/** Rysunek 2D to ten sam model z tak długim obiektywem, że perspektywa znika. */
+const FLAT = 0.6, LENS = 24.5;
+/** Kolejność składania: opóźnienie (0..1) i odległość w mm, z której część nadjeżdża. */
+const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cable: [0.42, 0] };
+const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
+type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } } };
+const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const m = (q as THREE.Mesh).material as Mat | undefined; if (m) f(m); });
+
+export class World {
+  readonly stage: Stage; private root: THREE.Group | null = null; private ctl: OrbitControls; private pose: Pose = { q: new THREE.Quaternion(0, 1, 0, 0), t: V(), h: 1000, fov: FLAT };
+  private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
+  /** wywoływane po każdej zmianie kadru w 3D */
+  onOrbit: () => void = () => {};
+  constructor(canvas: HTMLCanvasElement) {
+    this.stage = new Stage(canvas); this.stage.cam.up.set(0, 0, -1); this.ctl = new OrbitControls(this.stage.cam, canvas); this.ctl.enabled = false; this.ctl.minDistance = 120; this.ctl.maxDistance = 9000; this.ctl.zoomSpeed = 0.8;
+    this.ctl.addEventListener('start', () => this.halt('pose')); this.ctl.addEventListener('change', () => { if (this.ctl.enabled) this.fromControls(); });
+  }
+  private run(k: string, stop: () => void) { this.halt(k); this.stops.set(k, stop); }
+  private halt(k: string) { this.stops.get(k)?.(); this.stops.delete(k); }
+  size(w: number, h: number, ratio: number) { this.stage.size(w * ratio, h * ratio); this.apply(this.pose); }
+
+  /* ---- kamera ---- */
+  private apply(p: Pose, controls = false) {
+    this.pose = p; const { cam } = this.stage, d = p.h / 2 / Math.tan(p.fov * Math.PI / 360), z = V(0, 0, 1).applyQuaternion(p.q), D = this.desk;
+    if (!controls) { cam.quaternion.copy(p.q); cam.position.copy(p.t).addScaledVector(z, d); }
+    cam.fov = p.fov; const deep = Math.hypot(D.w, D.d) + 900; cam.near = Math.max(5, d - deep); cam.far = d + deep; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const s = smooth(-0.12, 0.35, z.z), free = this.flat ? 0 : Math.min(1, Math.log(p.fov / FLAT) / Math.log(LENS / FLAT)), st = this.stage, turned = s !== this.side;
+    if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
+    const top = s > 0.02 ? D.t + 20 + s * 1500 : D.t + 30, back = free > 0.5 && s < 0.5 ? D.d + 30 : 1e5, low = free > 0.5 ? -170 : -1e5, cut = CUT.uTop.value !== top || CUT.uBack.value !== back; CUT.uTop.value = top; CUT.uBack.value = back; CUT.uLow.value = low;
+    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, s); o.visible = s > 0.03; } if (u.zone === 'wall') o.visible = free < 0.5; });
+    const r = p.h / 2 * Math.hypot(1, cam.aspect) * 1.1 + 80; st.close = r < st.radius * 0.8 ? { at: p.t.clone().setZ(0), r } : null;
+    st.draw(turned || cut);
+  }
+  private fromControls() { const { cam } = this.stage; this.apply({ q: cam.quaternion.clone(), t: this.ctl.target.clone(), h: 2 * cam.position.distanceTo(this.ctl.target) * Math.tan(cam.fov * Math.PI / 360), fov: cam.fov }, true); this.onOrbit(); }
+  private fly(to: Pose, ms: number, bulge: number, done?: () => void) {
+    const a = this.pose; this.ctl.enabled = false; const l = (x: number, y: number, k: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * k);
+    this.run('pose', tween(ms, k => { const e = inOut(k); this.apply({ q: a.q.clone().slerp(to.q, e), t: a.t.clone().lerp(to.t, e), h: l(a.h, to.h, e) * (1 + 0.16 * bulge * Math.sin(Math.PI * e)), fov: l(a.fov, to.fov, e) + bulge * 22 * Math.sin(Math.PI * e) }); }, done));
+  }
+  private flatPose(q: Proj, f: Frame): Pose {
+    const o = q.u(0, 0), a = q.u(1, 0), b = q.u(0, -1), c = q.u(f.x + f.w / 2, f.y + f.h / 2), x = V(a[0] - o[0], a[1] - o[1]), y = V(b[0] - o[0], b[1] - o[1]);
+    return { q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y))), t: V(c[0], c[1]), h: f.h, fov: FLAT };
+  }
+  /** Rysunek od spodu lub z góry. `turn` obraca blat w przestrzeni, bez niego kadr zmienia się od razu. */
+  flatView(q: Proj, f: Frame, turn: boolean, done?: () => void) { const p = this.flatPose(q, f); if (this.flat && !turn) { if (this.stops.has('pose') && !this.ctl.enabled) this.halt('pose'); this.ctl.enabled = false; this.apply(p); done?.(); return; } this.flat = true; this.fly(p, 900, Math.abs(this.pose.q.dot(p.q)) < 0.6 ? 1 : 0, done); }
+  /** Ustawia kamerę tak, żeby cały prostopadłościan mieścił się w kadrze. */
+  private fit(dir: THREE.Vector3, b: THREE.Box3, fov: number, margin: number): Pose {
+    const z = dir.clone().normalize(), x = V().crossVectors(V(0, 0, -1), z).normalize(), y = V().crossVectors(z, x), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), t = b.getCenter(V()), k = Math.tan(fov * Math.PI / 360), asp = this.stage.cam.aspect; let d = 1000;
+    for (let i = 0; i < 6; i++) {
+      d = 0; const P: THREE.Vector3[] = []; for (let c = 0; c < 8; c++) { const v = V(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z).sub(t); P.push(V(v.dot(x), v.dot(y), v.dot(z))); }
+      for (const v of P) d = Math.max(d, v.z + Math.abs(v.x) / (k * asp * margin), v.z + Math.abs(v.y) / (k * margin));
+      const sx = P.map(v => v.x / (d - v.z)), sy = P.map(v => v.y / (d - v.z)); t.addScaledVector(x, (Math.max(...sx) + Math.min(...sx)) / 2 * d).addScaledVector(y, (Math.max(...sy) + Math.min(...sy)) / 2 * d);
+    }
+    return { q, t, h: 2 * d * k, fov };
+  }
+  /** Widok 3D. Bez `near` całe biurko położone blatem w dół, z `near` zbliżenie na wybrane miejsce. */
+  freeView(near: THREE.Box3 | null, done?: () => void) {
+    this.flat = false; const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
+    const p = near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
+    this.fly(p, 1000, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); done?.(); });
+  }
+  dolly(k: number) { const p = this.pose; this.fly({ ...p, h: Math.min(6000, Math.max(120, p.h * k)) }, 260, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); }); }
+  /** Obszar urządzenia, kabla lub części, do zbliżenia. */
+  boxOf(p: Pick): THREE.Box3 | null { const b = new THREE.Box3(); this.root?.children.forEach(o => { const u = o.userData; if ((p.cable && u.cable === p.cable) || (p.device && u.device === p.device) || (u.id && p.ids?.has(u.id))) b.expandByObject(o); }); if (b.isEmpty()) return null; const D = this.desk; b.min.set(Math.max(0, b.min.x), Math.max(0, b.min.y), -60); b.max.set(Math.min(D.w, b.max.x), Math.min(D.d, b.max.y), 0); return b.min.x < b.max.x && b.min.y < b.max.y ? b : null; }
+
+  /* ---- scena ---- */
+  /** Podmienia model. `join`: 'all' składa wszystko, zbiór składa tylko podane części, null pokazuje od razu. */
+  build(pr: Project, sol: Solution | null, pack: SystemPack, o: SceneOptions, join: 'all' | Set<string> | null) {
+    this.halt('join'); if (this.root) { this.stage.scene.remove(this.root); disposeTree(this.root); }
+    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.stage.focus.set(D.width / 2, D.depth / 2, 0); this.stage.radius = Math.hypot(D.width, D.depth) / 2 + 80;
+    const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
+    root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
+    this.veil(0); this.showLids(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
+    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = q.userData.kind === 'lid'; q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)); } } this.stage.draw(true); };
+    step(0); this.run('join', tween(1500, step));
+  }
+  /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
+  nudge(id: string, dx: number, dy: number) { this.root?.children.forEach(o => { const u = o.userData; if (u.device === id || u.obstacle === id) o.position.set(u.x + dx, u.y + dy, o.position.z); }); this.stage.draw(true); }
+  private lidShown(o: THREE.Object3D) { return this.lidK > 0.01 && !this.picked.cable && (!this.lidOnly || this.lidOnly.has(o.userData.id as string)); }
+  private showLids() { this.root?.children.forEach(o => { if (o.userData.kind !== 'lid') return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); o.castShadow = this.lidK > 0.4; mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
+  /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */
+  lids(on: boolean, only: Set<string> | null = null) { this.lidOnly = only; if (on === this.lidsOn) { this.showLids(); this.stage.draw(true); return; } this.lidsOn = on; const a = this.lidK, b = on ? 1 : 0; this.run('lids', tween(480, k => { this.lidK = a + (b - a) * inOut(k); this.showLids(); this.stage.draw(true); })); }
+
+  /** Zaznaczenie: wszystko poza wybraną częścią blaknie do koloru strony. */
+  select(p: Pick) { this.picked = p; this.showLids(); this.veil(280); }
+  private veil(ms: number) {
+    const p = this.picked, any = !!(p.cable || p.device || p.key || p.ids?.size), k = any ? p.strength ?? 0.62 : 0, fade: { v: { value: number }; a: number; b: number }[] = [];
+    this.root?.children.forEach(o => {
+      const u = o.userData, im = o as THREE.InstancedMesh, has = (id: string) => !!p.ids?.has(id); let on = !!((u.id && has(u.id)) || (u.cable && u.cable === p.cable) || (u.device && (u.device === p.device || has(u.device))) || (u.obstacle && has(u.obstacle)));
+      if (im.isInstancedMesh) { const a = im.geometry.getAttribute('aV') as THREE.InstancedBufferAttribute, all = (p.key === 'snap' && u.kind === 'snaps') || (p.key === 'screw' && (u.kind === 'screws' || u.kind === 'slots')); (u.ids as string[]).forEach((id, i) => a.setX(i, all || has(id) ? 1 : 0)); a.needsUpdate = true; on = false; }
+      mats(o, m => { const v = m.userData.veil; if (v) fade.push({ v, a: v.value, b: on ? 0 : k }); });
+    });
+    const set = (e: number) => { for (const f of fade) f.v.value = f.a + (f.b - f.a) * e; }; if (!ms) { set(1); return; }
+    this.run('veil', tween(ms, t => { set(out(t)); this.stage.draw(true); }));
+  }
+  /** Co jest pod kursorem w 3D. */
+  pick(x: number, y: number): Record<string, unknown> | null {
+    if (!this.root) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.stage.cam); const hit = ray.intersectObject(this.root, true).find(h => { for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
+    let o: THREE.Object3D | null = hit.object; while (o && !o.userData.kind) o = o.parent; const u = o?.userData; return u ? { ...u, id: u.ids && hit.instanceId !== undefined ? u.ids[hit.instanceId] : u.id } : null;
+  }
+  dispose() { [...this.stops.keys()].forEach(k => this.halt(k)); this.ctl.dispose(); if (this.root) disposeTree(this.root); this.stage.dispose(); }
+}

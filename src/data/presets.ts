@@ -42,8 +42,8 @@ export const CABLES: CableTemplate[] = [
   { id: 'audio', name: t('Audio 3,5 mm', 'Audio 3.5 mm'), kind: 'audio', diameter: 3.5, minBend: 14, plugA: { w: 9, h: 9, l: 30 }, plugB: { w: 9, h: 9, l: 30 } },
 ];
 export const KIND_COLORS: Record<CableKind, string[]> = {
-  power: ['#d9482b', '#e8743b', '#b8341f', '#f0934e', '#c95a4a'], data: ['#1f7fc4', '#3aa0d8', '#155f9c', '#5bb4e0', '#2b6fb3'],
-  video: ['#8a4fc0', '#a86fd6', '#6c37a0', '#bd8be3'], audio: ['#c79a12', '#e0b52e', '#a37c08'],
+  power: ['#d8381c', '#e4683a', '#b02a14', '#ea8a4a', '#8f2a1c'], data: ['#1467cf', '#3d8ae0', '#0f4f9e', '#5aa3ea', '#2a5f8f'],
+  video: ['#6a3fd0', '#8b62e0', '#4f2ca6', '#a584ea'], audio: ['#b98a00', '#d3a520', '#8f6b00'],
 };
 export function newCable(tp: CableTemplate, id: string, lang: 'pl' | 'en', n: number): Omit<Cable, 'from' | 'to'> {
   const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, color: c[n % c.length], via: [] };

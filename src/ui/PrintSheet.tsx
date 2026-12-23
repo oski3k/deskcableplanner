@@ -1,27 +1,38 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '../config/brand';
-import { instructions, type Step } from '../engine/instructions';
+import { instructions } from '../engine/instructions';
 import type { Solution } from '../engine/types';
 import { useStore } from '../state/store';
 import { getSystem } from '../systems';
 import { Drawing } from './Drawing';
 import { useT } from './i18n';
-import { BedList, GROUPS, PHASES, Thumb, kg } from './Result';
+import { Mark } from './icons';
+import { projection } from './projection';
+import { BedList, inOrder, kg, Needs, rest, SECTIONS, Thumb } from './Result';
 
-/** Wersja do druku lub zapisu jako PDF. Korzysta z tego samego rysunku co ekran. */
-export default function PrintSheet({ sol }: { sol: Solution }) {
-  const { t, msg, len, long } = useT(), pr = useStore(s => s.project), pack = getSystem(pr.system), steps = useMemo(() => instructions(pr, sol, pack), [sol, pr]), ph = PHASES(t);
-  const plan = (ids: string[], cable: string | null, labels = true) => <svg className="pplan" viewBox={`-90 -60 ${pr.desk.width + 140} ${pr.desk.depth + 150}`}><Drawing pr={pr} pack={pack} sol={sol} bottom mode="result" ids={new Set(ids)} cable={cable} labels={labels} mounts={ids.length > 0} t={t} /></svg>;
-  const phases = steps.reduce<{ p: Step['phase']; s: { s: Step; n: number }[] }[]>((a, s, i) => { const l = a[a.length - 1]; if (l?.p === s.phase) l.s.push({ s, n: i + 1 }); else a.push({ p: s.phase, s: [{ s, n: i + 1 }] }); return a; }, []);
+const NONE = new Set<string>();
+/** Wersja do druku lub zapisu jako PDF: te same zdjęcia modelu i ten sam rysunek co na ekranie, na białym papierze. */
+export default function PrintSheet({ sol, step }: { sol: Solution; step: (k: number) => void }) {
+  const { t, msg, len, long, unit } = useT(), pr = useStore(s => s.project), pack = getSystem(pr.system), steps = useMemo(() => instructions(pr, sol, pack), [sol, pr]), q = useMemo(() => projection(pr, true), [pr]), [img, setImg] = useState<Map<string, string>>(new Map());
+  const wall = pr.devices.some(d => d.zone === 'wall'), f = { x: -10, y: wall ? -Math.max(100, pr.desk.wallGap + 60) : -70, w: pr.desk.width + 20, h: 0 }; f.h = pr.desk.depth + 10 - f.y; const k = f.w / 640;
+  useEffect(() => {
+    let on = true;
+    void (async () => {
+      const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {} }, ...steps.flatMap((s, i) => (s.ids.length || s.cables.length ? [{ id: s.id, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []))], got = new Map<string, string>();
+      for (const r of sol.bom) await m.thumb(r, pack);
+      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, f, jobs[i].id === 'all' ? 1800 : 1300, steps.find(s => s.id === jobs[i].id)?.phase === 'lids'); if (u) got.set(jobs[i].id, u); if (on) step((i + 1) / jobs.length); }
+      if (!on) return; setImg(got); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
+    })();
+    return () => { on = false; };
+  }, []);
+  const plan = (id: string, ids: Set<string>, cable: string | null, names = false) => <div className={names ? 'pplan cover' : 'pplan'} style={{ aspectRatio: `${f.w} / ${f.h}` }}>{img.get(id) && <img src={img.get(id)} alt="" />}<svg viewBox={`${f.x} ${f.y} ${f.w} ${f.h}`}><Drawing pr={pr} pack={pack} sol={sol} q={q} k={k} photo={!!img.get(id)} ink ids={ids} cable={cable} marks={ids.size > 0} names={names} inch={unit === 'in'} t={t} len={len} /></svg></div>;
+  const brand = <span className="pb"><Mark /><strong>{BRAND.name}</strong></span>, foot = t('Patrzysz od spodu: lewa i prawa strona są zamienione. Narzędzie nieoficjalne, niezwiązane z MultiBuild.', 'You are looking from below: left and right are swapped. Unofficial tool, not affiliated with MultiBuild.');
   return <div className="sheet">
-    <header><h1>{pr.name}</h1><p>{BRAND.name} · {t(sol.title)} · {len(pr.desk.width)} × {len(pr.desk.depth)} · {pr.printer.name}</p></header>
-    <h2>{t('Widok od spodu', 'View from below')}</h2>{plan([], null)}
-    <h2>{t('Lista części', 'Part list')}</h2>
-    {GROUPS(t).map(([g, n]) => { const l = sol.bom.filter(r => r.group === g); return l.length ? <section key={g}><h3>{n}</h3><table className="bom"><tbody>{l.map(r => <tr key={r.key}><td className="tick">☐ ☐</td><td><Thumb row={r} pack={pack} /></td><td><b>{t(r.info.name)}</b><br />{r.info.size}{r.ids.length ? `: ${r.ids.join(', ')}` : ''}<br /><small>{r.info.settings.map(([a, b]) => `${a}: ${b}`).join(' · ')}</small></td><td>{r.qty}×</td><td>{r.mass ? `~${kg(r.mass * r.qty)}` : ''}</td></tr>)}</tbody></table></section> : null; })}
-    <p className="note">{t('Kratki: wydrukowane, zamontowane. Masy to szacunek.', 'Boxes: printed, mounted. Masses are estimates.')}</p>
-    <h2>{t('Kable', 'Cables')}</h2><table className="bom"><tbody>{pr.cables.map(c => { const r = sol.routes.find(q => q.id === c.id); return <tr key={c.id}><td>{c.name}</td><td>{r ? len(r.needed) : t('brak drogi', 'no route')}</td><td>{c.owned === null ? '' : `${t('masz', 'you have')} ${len(c.owned)}${r && c.owned < r.needed ? `, ${t('za krótki', 'too short')}` : ''}`}</td></tr>; })}</tbody></table><p>{t('Razem', 'Total')}: {long(sol.metrics.cableLength)}</p>
-    <h2>{t('Stoły drukarki', 'Print beds')}</h2><BedList sol={sol} small />
-    <h2>{t('Montaż', 'Assembly')}</h2>{phases.map(({ p, s }) => <section key={p} className="phase"><h3>{ph[p]}</h3>{p !== 'prepare' && p !== 'check' && p !== 'cables' && plan(s.flatMap(q => q.s.ids), null)}<ol>{s.map(({ s: q, n }) => <li key={q.id} value={n}><b>{t(q.title)}</b>{p === 'cables' && plan([], q.cables[0], false)}{q.lines.map((l, i) => <p key={i}>{msg(l)}</p>)}</li>)}</ol></section>)}
-    <footer>{t('Nieoficjalne narzędzie, niezwiązane z MultiBuild. Underware: Hands on Katie i BlackjackDuck, CC BY-NC-SA 4.0. Płytki: MultiBuild, MultiBuild License.', 'Unofficial tool, not affiliated with MultiBuild. Underware: Hands on Katie and BlackjackDuck, CC BY-NC-SA 4.0. Plates: MultiBuild, MultiBuild License.')}</footer>
+    <section><header>{brand}<span className="mono">{len(pr.desk.width)} × {len(pr.desk.depth)}</span></header><h1>{pr.name}</h1>{plan('all', NONE, null, true)}<p className="foot">{foot}</p>
+      <dl className="facts"><div><dt>{t('Układ', 'Layout')}</dt><dd>{t(sol.title)}</dd></div><div><dt>{t('Kable razem', 'Cables, total')}</dt><dd>{long(sol.metrics.cableLength)}</dd></div><div><dt>{t('Wydruki', 'Prints')}</dt><dd>{sol.metrics.parts}</dd></div><div><dt>{t('Filament, około', 'Filament, approx.')}</dt><dd>{kg(sol.metrics.filament)}</dd></div><div><dt>{t('Drukarka', 'Printer')}</dt><dd>{pr.printer.name}</dd></div></dl></section>
+    <section className="page-b"><header>{brand}<span>{t('Lista części', 'Part list')}</span></header>{SECTIONS(t).map(([gs, n]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); return l.length ? <div key={n}><h2>{n}</h2><table><tbody>{l.map(r => { const nm = t(r.info.name); return <tr key={r.key}><td className="th"><Thumb row={r} pack={pack} /></td><td className="qt mono">{r.qty}×</td><td><b>{nm}</b><small>{[rest(r, nm), r.ids.join(', ')].filter(Boolean).join('  ')}</small>{r.info.settings.length > 0 && <small className="set">{r.info.settings.map(([a, b]) => `${a}: ${b}`).join(' · ')}</small>}</td><td className="mono ms">{r.mass ? kg(r.mass * r.qty) : ''}</td><td className="tick"><i />{t('druk', 'printed')}<br /><i />{t('montaż', 'mounted')}</td></tr>; })}</tbody></table></div> : null; })}<p className="foot">{t('Masa podana razem za wszystkie sztuki, to szacunek z wymiarów. Obrazki to nasze modele poglądowe.', 'Mass is for all pieces together, estimated from dimensions. Pictures are our own simplified models.')}</p></section>
+    <section className="page-b"><header>{brand}<span>{t('Kable i stoły drukarki', 'Cables and print beds')}</span></header><h2>{t('Kable', 'Cables')}</h2><table className="cab"><tbody>{pr.cables.map(c => { const r = sol.routes.find(x => x.id === c.id); return <tr key={c.id}><td><i className="dash" style={{ background: c.color }} />{c.name}</td><td className="mono">{r ? len(r.needed) : t('brak drogi', 'no route')}</td><td>{c.owned === null ? '' : `${t('masz', 'you have')} ${len(c.owned)}${r && c.owned < r.needed ? `, ${t('za krótki', 'too short')}` : ''}`}</td></tr>; })}</tbody></table><h2>{t('Stoły drukarki', 'Print beds')}</h2><BedList sol={sol} plain /></section>
+    {steps.map((s, i) => <section key={s.id} className={i ? 'pstep' : 'pstep first'}><header>{brand}<span className="mono">{t(`Krok ${i + 1} z ${steps.length}`, `Step ${i + 1} of ${steps.length}`)}</span></header><h1>{t(s.title)}</h1>{(s.ids.length > 0 || s.cables.length > 0) && plan(s.id, s.cables.length ? NONE : new Set(s.ids), s.cables[0] ?? null)}<Needs s={s} sol={sol} pack={pack} /><ol>{s.lines.map((l, n) => <li key={n}>{msg(l)}</li>)}</ol>{(s.ids.length > 0 || s.cables.length > 0) && <p className="foot">{foot}</p>}</section>)}
+    <p className="foot">{t('Underware: Hands on Katie i BlackjackDuck, CC BY-NC-SA 4.0. Płytki: MultiBuild, MultiBuild License.', 'Underware: Hands on Katie and BlackjackDuck, CC BY-NC-SA 4.0. Plates: MultiBuild, MultiBuild License.')}</p>
   </div>;
 }

@@ -1,0 +1,37 @@
+/* Rysunek leży na zdjęciu modelu. Rozmiary kresek podajemy w pikselach ekranu, bo nie rosną przy powiększaniu. */
+.viewer { height: 100%; display: flex; flex-direction: column; padding: 0 40px 16px 0; position: relative; }
+.stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; -webkit-mask-image: linear-gradient(to top, transparent, #000 18px); mask-image: linear-gradient(to top, transparent, #000 18px); }
+.stage canvas, .stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage canvas { opacity: 0; transition: opacity .5s var(--ease); outline: none; } .ready canvas { opacity: 1; }
+.free canvas { cursor: grab; filter: drop-shadow(0 30px 28px rgba(52, 36, 20, .28)); } .free canvas:active { cursor: grabbing; }
+.under { pointer-events: none; filter: drop-shadow(0 26px 24px rgba(52, 36, 20, .3)) drop-shadow(0 4px 9px rgba(52, 36, 20, .16)); transition: opacity .2s; } .under path { fill: #a87a4b; stroke-linejoin: round; } .free .under, .moving .under { opacity: 0; transition-duration: .08s; }
+.over { user-select: none; -webkit-user-select: none; font-family: var(--sans); transition: opacity .3s var(--ease); cursor: grab; } .over.dragging { cursor: grabbing; } .moving .over { opacity: 0; transition-duration: .08s; } .free .over { opacity: 0; visibility: hidden; pointer-events: none; }
+.over path, .over rect, .over circle, .over ellipse, .pplan path, .pplan rect, .pplan circle, .pplan ellipse { vector-effect: non-scaling-stroke; }
+.over text, .pplan text { text-anchor: middle; dominant-baseline: central; fill: var(--ink); font-weight: 500; pointer-events: none; } .over text.num, .pplan text.num { font-family: var(--mono); } text.start { text-anchor: end !important; } text.end { text-anchor: start !important; }
+.pplan svg { font-family: var(--sans); }
+.tool-erase, .tool-restore, .tool-erase-rect, .tool-restore-rect, .tool-avoid, .tool-via { cursor: crosshair; }
+.hit, .hit *, .ground { fill: transparent; stroke: none; } .chan, .wire, .step-devices .hit, .step-desk .hit { cursor: pointer; } .step-devices .hit:active, .step-desk .hit:active { cursor: grabbing; }
+.wire path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .wire .grab, .rat .grab { stroke: transparent; stroke-width: 14px; fill: none; transition: stroke var(--t1); } .wire .grab { mix-blend-mode: soft-light; } .step-layout .wire:hover .grab { stroke: rgba(255, 255, 255, .8); }
+.step-layout .chan:hover path { fill: rgba(22, 22, 22, .1); } .step-devices .hit:hover rect, .step-desk .hit:hover rect, .step-desk .hit:hover ellipse { fill: rgba(255, 255, 255, .16); }
+
+.chip rect { fill: #fff; } .chip.dark rect { fill: var(--ink); } .chip.dark text { fill: #fff; } .chip { pointer-events: none; }
+.dim path { fill: none; stroke: var(--ink); stroke-width: 1.4px; } .dims { animation: fade .3s var(--ease); pointer-events: none; } text.on-dark { fill: #fff !important; }
+.corners path { fill: none; stroke: #fff; stroke-width: 4.5px; } .corners path + path { stroke: var(--ink); stroke-width: 2.2px; }
+.names { pointer-events: none; animation: fade .4s .1s var(--ease) backwards; } .names path { fill: none; stroke: var(--ink); stroke-width: 1.1px; } .names text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; } .names circle { fill: var(--ink); }
+.ruler { pointer-events: none; } .ruler path { fill: none; stroke: #8a8a85; stroke-width: 1px; } .ruler text { fill: var(--soft); font-weight: 400; }
+.marks-g { pointer-events: none; animation: fade .35s var(--ease); } .frame { fill: rgba(255, 255, 255, .1); stroke: #fff; stroke-width: 2.6px; } .frame.dark { fill: none; stroke: var(--ink); stroke-width: 2px; } .ring { fill: none; stroke: #fff; stroke-width: 2px; }
+.cell { fill: rgba(27, 28, 30, .5); } .cell-off { fill: rgba(243, 243, 241, .34); pointer-events: none; }
+.ghost-dev { pointer-events: none; } .ghost-dev rect { fill: rgba(255, 255, 255, .1); stroke: #fff; stroke-width: 1.4px; stroke-dasharray: 5 4; } .ghost-dev text { fill: #fff !important; paint-order: stroke; stroke: rgba(22, 22, 22, .55); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.avoid { fill: rgba(243, 243, 241, .5); stroke: var(--ink); stroke-width: 1.4px; stroke-dasharray: 5 4; cursor: pointer; } .avoid.on { stroke-dasharray: none; stroke-width: 2px; }
+.rat path { fill: none; stroke-width: 2.6px; stroke-linecap: round; } .rat .case { stroke: #fff; stroke-width: 5.5px; opacity: .85; } .rat .grab { stroke-width: 14px; } .rat.on path:not(.grab):not(.case) { stroke-width: 4.5px; } .rat.on .case { stroke-width: 8.5px; opacity: 1; } .rat.dim { opacity: .3; } .rat { cursor: pointer; transition: opacity var(--t2); } .rat circle { stroke: #fff; stroke-width: 2px; }
+.port { cursor: pointer; } .port circle { stroke: #fff; stroke-width: 2px; transition: r var(--t1); } .port .grab { fill: transparent; stroke: none; } .port:hover .grab { fill: rgba(255, 255, 255, .5); } .port.from .grab { fill: none; stroke: var(--ink); stroke-width: 2.5px; }
+.shift { fill: rgba(255, 255, 255, .75); stroke: var(--ink); stroke-width: 1px; } .band { fill: rgba(255, 255, 255, .22); stroke: var(--ink); stroke-width: 1.6px; }
+/* bez WebGL: prosty rysunek */
+.mat { fill: #cfa574; } .plate { fill: transparent; stroke: rgba(255, 255, 255, .3); } .flat path { fill: #f3f2ef; } .flat .line { fill: none; stroke: #6b6b66; } .obs { fill: #33353a; } .cut { fill: #17181b; } .dev rect { fill: #2a2b2e; } .plain canvas { display: none; }
+
+.hint { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); padding: 8px 14px; border-radius: var(--r); background: var(--ink); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; animation: fade var(--t2); }
+.viewbar { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; padding-left: 42px; } .viewbar > div:first-child { display: flex; gap: 22px; } .viewbar [role=group] button { min-height: 44px; color: var(--soft); transition: color var(--t1); } .viewbar [role=group] button:hover, .viewbar [aria-pressed=true] { color: var(--ink) !important; } .viewbar [aria-pressed=true] { font-weight: 600; }
+.zoom { display: flex; } .zoom button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); transition: color var(--t1); } .zoom button:hover { color: var(--ink); }
+.full .viewer { padding: 0 40px 16px; } .full .viewbar { padding-left: 0; } .bleed .viewer { flex-direction: column-reverse; padding: 0 0 0 24px; } .bleed .viewbar { padding-left: 18px; } .bleed .viewbar { padding-right: 40px; } .bleed .free canvas { filter: none; }
+.phone .viewer { padding: 0; } .phone .viewbar { padding: 0 20px; gap: 10px; } .phone .viewbar > div:first-child { gap: 16px; } .phone .zoom { display: none; } .phone .hint { white-space: normal; width: 90%; text-align: center; }
+.busyline { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }

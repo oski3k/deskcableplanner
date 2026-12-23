@@ -1,16 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { cable as mkCable } from '../data/sample';
 import { KIND_COLORS } from '../data/presets';
-import { buildGrid, cellAt } from '../engine/grid';
-import { DX, DY } from '../engine/util';
+import { placedNow } from '../engine/devices';
+import { buildGrid, cellAt, OK } from '../engine/grid';
+import { instructions } from '../engine/instructions';
 import type { Cable, Cell, ChannelInst, Project, Rect, Solution } from '../engine/types';
-import { newId, useSolution, useStale, useStore } from '../state/store';
+import { newId, useSolution, useStale, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
-import { deviceNow, Drawing, projection } from './Drawing';
+import type { SceneOptions } from '../three/model';
+import type { Pick, World } from '../three/world';
+import { deskPath, Drawing } from './Drawing';
+import { Switch } from './fields';
 import { useT } from './i18n';
+import { Icon } from './icons';
+import { out, tween } from './motion';
+import { projection } from './projection';
 
-type Drag = { k: 'pan'; x: number; y: number; b: Box } | { k: 'move'; t: 'device' | 'cutout' | 'obstacle' | 'avoid'; id: string; dx: number; dy: number } | { k: 'cells'; on: boolean; done: Set<string> } | { k: 'rect'; a: [number, number]; b: [number, number]; act: 'erase' | 'restore' | 'avoid' } | { k: 'run'; run: Run; a: [number, number]; by: number } | null;
-interface Box { x: number; y: number; w: number; h: number }
+/** Kadr rysunku: środek w mm i liczba milimetrów na piksel. */
+interface Cam { x: number; y: number; k: number }
+type Drag = { k: 'pan'; x: number; y: number; c: Cam } | { k: 'move'; t: 'device' | 'cutout' | 'obstacle' | 'avoid'; id: string; dx: number; dy: number; x0: number; y0: number } | { k: 'cells'; on: boolean; done: Set<string> } | { k: 'rect'; a: [number, number]; b: [number, number]; act: 'erase' | 'restore' | 'avoid' } | { k: 'run'; run: Run; a: [number, number]; by: number } | null;
 interface Run { cables: string[]; cells: Cell[]; d: number }
 
 /** Prosty odcinek, do którego należy kanał, bez skrajnych pól: na nich muszą zmieścić się zakręty. */
@@ -28,25 +36,70 @@ function runOf(s: Solution, c: ChannelInst): Run | null {
   return best.cables.length ? best : null;
 }
 const snap = (v: number) => Math.round(v / 5) * 5;
+const NONE = new Set<string>();
 
-export default function Plan() {
-  const { t, len } = useT(), svg = useRef<SVGSVGElement>(null);
-  const pr = useStore(s => s.project), step = useStore(s => s.step), view = useStore(s => s.view), sel = useStore(s => s.sel), tool = useStore(s => s.tool), tab = useStore(s => s.tab), sol = useSolution(), stale = useStale(), { set, edit } = useStore.getState();
-  const pack = getSystem(pr.system), bottom = view === 'bottom', q = useMemo(() => projection(pr, bottom), [pr.desk.width, pr.desk.depth, bottom]), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, pack]);
-  const res = step === 'result' && !stale, [box, setBox] = useState<Box | null>(null), [drag, setDrag] = useState<Drag>(null), [aspect, setAspect] = useState(1.6), [from, setFrom] = useState<[string, string] | null>(null);
-  const touches = useRef(new Map<number, [number, number]>()), pinch = useRef<{ d: number; b: Box } | null>(null);
-  const back = pr.devices.some(d => d.zone === 'wall') ? Math.max(70, pr.desk.wallGap + 50) : 50, fit: Box = { x: -90, y: -back, w: pr.desk.width + 140, h: pr.desk.depth + back + 90 };
-  useEffect(() => { const ro = new ResizeObserver(([e]) => { const { width, height } = e.contentRect; if (width && height) setAspect(width / height); }); ro.observe(svg.current!); return () => ro.disconnect(); }, []);
-  useEffect(() => setBox(null), [pr.desk.width, pr.desk.depth, bottom]);
-  useEffect(() => { if (step !== 'cables') setFrom(null); }, [step]);
-  const full = ((b: Box): Box => (b.w / b.h < aspect ? { x: b.x - (b.h * aspect - b.w) / 2, y: b.y, w: b.h * aspect, h: b.h } : { x: b.x, y: b.y - (b.w / aspect - b.h) / 2, w: b.w, h: b.w / aspect }))(fit), vb = box ?? full;
-  const at = (e: { clientX: number; clientY: number }): [number, number] => { const m = svg.current!.getScreenCTM()!.inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return [q.ux(p.x), q.uy(p.y)]; };
-  const zoom = (k: number, cx: number, cy: number, b = vb) => { const w = Math.min(full.w * 2, Math.max(150, b.w * k)), f = w / b.w; setBox({ x: cx - (cx - b.x) * f, y: cy - (cy - b.y) * f, w, h: b.h * f }); };
-  useEffect(() => { const el = svg.current!, f = (e: WheelEvent) => { e.preventDefault(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(el.getScreenCTM()!.inverse()); zoom(Math.exp(Math.max(-80, Math.min(80, e.deltaY)) * 0.003), p.x, p.y); }; el.addEventListener('wheel', f, { passive: false }); return () => el.removeEventListener('wheel', f); });
+/** Rysunek i model to ten sam obraz: od spodu, z góry i w 3D zmienia się tylko kamera. Napisy i wymiary leżą nad nim. */
+export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar?: boolean }) {
+  const { t, len, unit } = useT(), box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), canvas = useRef<HTMLCanvasElement>(null);
+  const pr = useStore(s => s.project), step = useStore(s => s.step), view = useStore(s => s.view), sel = useStore(s => s.sel), tool = useStore(s => s.tool), mesh = useStore(s => s.mesh), lids = useStore(s => s.lids), stepId = useStore(s => s.stepId), running = useStore(s => s.running), sol = useSolution(), stale = useStale(), { set, edit } = useStore.getState();
+  const pack = getSystem(pr.system), three = view === '3d', [flat, setFlat] = useState<View>(view === '3d' ? 'bottom' : view), bottom = flat === 'bottom';
+  if (!three && flat !== view) setFlat(view);
+  const q = useMemo(() => projection(pr, bottom, turn), [pr.desk.width, pr.desk.depth, bottom, turn]), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, pack]);
+  const live = !!sol && !stale && step !== 'desk' && !(step === 'cables' && tool === 'link'), build = step === 'assembly' && live, [world, setWorld] = useState<World | null>(null), [failed, setFailed] = useState(false), [sz, setSz] = useState<[number, number] | null>(null), [cam, setCam] = useState<Cam | null>(null), [drag, setDrag] = useState<Drag>(null), [from, setFrom] = useState<[string, string] | null>(null), [moving, setMoving] = useState(false);
+  const touches = useRef(new Map<number, [number, number]>()), pinch = useRef<{ d: number; c: Cam } | null>(null), gliding = useRef(() => {});
 
-  const paint = (x: number, y: number, dr: Extract<Drag, { k: 'cells' }>) => { const c = cellAt(g, x, y); if (!c) return; const k = `${c[0]},${c[1]}`; if (dr.done.has(k)) return; dr.done.add(k); edit(p => ({ ...p, removed: dr.on ? p.removed.filter(r => r !== k) : p.removed.includes(k) ? p.removed : [...p.removed, k] }), 'paint'); };
-  const list = (p: Project, k: 'device' | 'cutout' | 'obstacle' | 'avoid', id: string, f: <T extends { x: number; y: number }>(o: T) => T): Project => k === 'device' ? { ...p, devices: p.devices.map(o => (o.id === id ? f(o) : o)) } : k === 'cutout' ? { ...p, desk: { ...p.desk, cutouts: p.desk.cutouts.map(o => (o.id === id ? f(o) : o)) } } : k === 'obstacle' ? { ...p, obstacles: p.obstacles.map(o => (o.id === id ? f(o) : o)) } : { ...p, avoid: p.avoid.map(o => (o.id === id ? f(o) : o)) };
-  const canMove = (k: string) => (k === 'cutout' && step === 'desk') || (k === 'obstacle' && step === 'grid') || (k === 'device' && step === 'devices') || (k === 'avoid' && step === 'cables');
+  // Kroki montażu: na blacie jest tylko to, co już zamontowano.
+  const steps = useMemo(() => (build && sol ? instructions(pr, sol, pack) : []), [build, sol, pr.desk, pr.devices, pr.cables]), n = Math.max(0, steps.findIndex(s => s.id === stepId)), cur = steps[n];
+  const focus = useMemo(() => {
+    if (!turn || !build || !cur || !sol) return null; const has = new Set(cur.ids), l: Rect[] = [...sol.plates.filter(p => has.has(p.id)).map(p => ({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p })), ...sol.holders.filter(o => has.has(o.id)).map(o => o.rect), ...sol.channels.filter(o => has.has(o.id)).flatMap(o => o.cells.map(v => ({ x: g.ox + v[0] * g.p, y: g.oy + v[1] * g.p, w: g.p, d: g.p })))].map(r => { const o = q.r(r); return { x: o.x, y: o.y, w: o.width, d: o.height }; });
+    if (!l.length) return { x: 0, w: q.W }; const x = Math.min(...l.map(r => r.x)); return { x, w: Math.max(...l.map(r => r.x + r.w)) - x };
+  }, [turn, build, cur, sol, q, g]);
+
+  /* ---- kadr ---- */
+  const [w, h] = sz ?? [1000, 600], ruler = !turn && w > 520, M = turn ? { l: 14, r: 14, t: 14, b: 14 } : ruler ? { l: 42, r: 64, t: 62, b: 66 } : { l: 36, r: 24, t: 44, b: 40 };
+  const fit = useMemo((): Cam => { const k = Math.max(q.W / Math.max(60, w - M.l - M.r), q.H / Math.max(60, h - M.t - M.b)); return { x: q.W / 2 + (M.r - M.l) / 2 * k, y: q.H / 2 + (M.b - M.t) / 2 * k, k }; }, [q, w, h, ruler]);
+  // Telefon, montaż: blat na całą wysokość, a w poziomie kadr trzyma się części z bieżącego kroku.
+  const crop = useMemo((): Cam | null => {
+    if (!turn || !focus) return null; const f = fit, k0 = Math.min(f.k, Math.max(q.H / Math.max(60, h - 28), focus.w / Math.max(60, w - 24))), half = (w / 2 - 10) * k0, mid = focus.x + focus.w / 2, lo = half, hi = q.W - half;
+    return { x: lo > hi ? q.W / 2 : Math.min(hi, Math.max(lo, mid)), y: q.H / 2, k: k0 };
+  }, [turn, focus, fit, w, h, q]);
+  const c = cam ?? crop ?? fit, k = c.k, frame = { x: c.x - w * k / 2, y: c.y - h * k / 2, w: w * k, h: h * k }, vb = `${frame.x} ${frame.y} ${frame.w} ${frame.h}`;
+  useEffect(() => { const ro = new ResizeObserver(([e]) => { const { width, height } = e.contentRect; if (width > 20 && height > 20) setSz([Math.round(width), Math.round(height)]); }); ro.observe(box.current!); return () => ro.disconnect(); }, []);
+  useEffect(() => setCam(null), [q, step]);
+  useEffect(() => () => gliding.current(), []);
+  const glide = (to: Cam | null) => { const a = c, b = to ?? fit; gliding.current(); gliding.current = tween(280, e => { const p = out(e), m = (u: number, v: number) => u + (v - u) * p; setCam({ x: m(a.x, b.x), y: m(a.y, b.y), k: m(a.k, b.k) }); }, () => { if (!to) setCam(null); }); };
+  const scaled = (f: number, px: number, py: number, o: Cam): Cam => { const n = Math.min(fit.k * 1.6, Math.max(0.12, o.k * f)), s = n / o.k; return { x: px - (px - o.x) * s, y: py - (py - o.y) * s, k: n }; };
+  const zoom = (f: number) => { if (three && world) world.dolly(f); else glide(scaled(f, c.x, c.y, c)); };
+  const mm = (e: { clientX: number; clientY: number }): [number, number] => { const r = svg.current!.getBoundingClientRect(); return [frame.x + (e.clientX - r.left) * k, frame.y + (e.clientY - r.top) * k]; }, at = (e: { clientX: number; clientY: number }) => q.u(...mm(e));
+  useEffect(() => { const el = svg.current!, f = (e: WheelEvent) => { e.preventDefault(); gliding.current(); const [x, y] = mm(e); setCam(scaled(Math.exp(Math.max(-80, Math.min(80, e.deltaY)) * 0.003), x, y, c)); }; el.addEventListener('wheel', f, { passive: false }); return () => el.removeEventListener('wheel', f); });
+
+  /* ---- model ---- */
+  useEffect(() => { let on = true, made: World | null = null; import('../three/world').then(m => { if (!on) return; made = new m.World(canvas.current!); setWorld(made); }).catch(() => { if (on) setFailed(true); }); return () => { on = false; made?.dispose(); }; }, []);
+  useLayoutEffect(() => { if (world && sz) world.size(sz[0], sz[1], Math.min(2, devicePixelRatio || 1)); }, [world, sz]);
+  const opt = useMemo((): SceneOptions => { if (step === 'desk') return { gear: false, ...(mesh ? { board: okCells(g) } : {}) }; if (!live) return { board: okCells(g), at: sol }; if (!build) return {}; const past = steps.slice(0, n + 1); return { ids: new Set(past.flatMap(s => s.ids)), cables: new Set(past.flatMap(s => s.cables)) }; }, [step, mesh, live, build, g, steps, n]);
+  const shape = JSON.stringify([pr.desk, pr.obstacles.map(o => ({ ...o, name: '' })), pr.devices.map(d => ({ ...d, name: '', ports: d.ports.map(o => ({ ...o, name: '' })) })), pr.cables.map(o => [o.id, o.from, o.to, live ? o.color + o.diameter : ''])]), before = useRef<{ sol: Solution | null; n: number; opt: SceneOptions | null }>({ sol: null, n: -1, opt: null }), busy = drag?.k === 'move';
+  useLayoutEffect(() => {
+    if (!world || busy) return; const b = before.current, fresh = live && b.sol !== sol, next = build && cur && n === b.n + 1; before.current = { sol: live ? sol : b.sol, n: build ? n : -1, opt };
+    world.build(pr, live ? sol : null, pack, opt, next ? new Set([...cur.ids, ...cur.cables]) : fresh && !build ? 'all' : null);
+  }, [world, shape, opt, live ? sol : null, busy]);
+  const lidStep = steps.findIndex(s => s.phase === 'lids'), lidsOn = build ? lidStep >= 0 && n >= lidStep : lids && live;
+  useEffect(() => { world?.lids(lidsOn); }, [world, lidsOn, opt]);
+  const parts = useMemo(() => (build ? new Set(cur && !cur.cables.length ? cur.ids : []) : sel?.t === 'parts' ? new Set(sel.key && !sel.ids.length ? sol?.bom.find(b => b.key === sel.key)?.ids ?? [] : sel.ids) : NONE), [build, cur, sel, sol]);
+  const cable = build ? cur?.cables[0] ?? null : live && sel?.t === 'cable' && (step === 'layout' || step === 'cables') ? sel.id : null;
+  const picked = useMemo((): Pick => (cable ? { cable, strength: three ? 0.36 : 0.44 } : build || step !== 'layout' ? {} : sel?.t === 'parts' ? { ids: parts, key: sel.key ?? null, strength: 0.4 } : {}), [cable, build, step, sel, parts, three]);
+  useEffect(() => { world?.select(picked); }, [world, picked, shape, opt, live ? sol : null]);
+
+  /* ---- kamera ---- */
+  const last = useRef({ view: '', size: '' }), near = step === 'cables' && live;
+  useLayoutEffect(() => {
+    if (!world || !sz) return; const key = three ? `3d${near ? `:${cable ?? ''}` : ''}` : view, first = last.current.view === '', change = last.current.view !== key, grown = last.current.size !== String(sz); last.current = { view: key, size: String(sz) };
+    if (three) { if (!change && !grown) return; setMoving(true); const s = pr.devices.find(d => d.strip && d.zone === 'under') ?? pr.devices.find(d => d.zone === 'under'); world.freeView(near ? world.boxOf(cable ? { cable } : { device: s?.id ?? null }) : null, () => setMoving(false)); return; }
+    if (change && !first) { setMoving(true); world.flatView(q, frame, true, () => setMoving(false)); } else world.flatView(q, frame, moving, () => setMoving(false));
+  }, [world, sz, vb, view, q, near, cable, shape]);
+
+  const paint = (x: number, y: number, dr: Extract<Drag, { k: 'cells' }>) => { const o = cellAt(g, x, y); if (!o) return; const v = `${o[0]},${o[1]}`; if (dr.done.has(v)) return; dr.done.add(v); edit(p => ({ ...p, removed: dr.on ? p.removed.filter(r => r !== v) : p.removed.includes(v) ? p.removed : [...p.removed, v] }), 'paint'); };
+  const list = (p: Project, t0: 'device' | 'cutout' | 'obstacle' | 'avoid', id: string, f: <T extends { x: number; y: number }>(o: T) => T): Project => t0 === 'device' ? { ...p, devices: p.devices.map(o => (o.id === id ? f(o) : o)) } : t0 === 'cutout' ? { ...p, desk: { ...p.desk, cutouts: p.desk.cutouts.map(o => (o.id === id ? f(o) : o)) } } : t0 === 'obstacle' ? { ...p, obstacles: p.obstacles.map(o => (o.id === id ? f(o) : o)) } : { ...p, avoid: p.avoid.map(o => (o.id === id ? f(o) : o)) };
+  const canMove = (o: string) => ((o === 'cutout' || o === 'obstacle') && step === 'desk') || (o === 'device' && step === 'devices') || (o === 'avoid' && step === 'cables');
 
   const connect = (dev: string, port: string) => {
     if (!from) { setFrom([dev, port]); return; }
@@ -59,63 +112,73 @@ export default function Plan() {
     edit(p => ({ ...p, cables: [...p.cables, cc] })); set({ sel: { t: 'cable', id } }); setFrom(null);
   };
 
+  useEffect(() => { if (step !== 'cables' || three) setFrom(null); }, [step, three]);
   const down = (e: PE) => {
-    if (e.button > 1) return; const s = svg.current!; try { s.setPointerCapture(e.pointerId); } catch { /* wskaźnik już zwolniony */ }
+    if (e.button > 1) return; gliding.current(); const s = svg.current!; try { s.setPointerCapture(e.pointerId); } catch { /* wskaźnik już zwolniony */ }
     touches.current.set(e.pointerId, [e.clientX, e.clientY]);
-    if (touches.current.size === 2) { const [a, b] = [...touches.current.values()]; pinch.current = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), b: vb }; setDrag(null); return; }
-    const [x, y] = at(e), h = (e.target as Element).closest('[data-h]')?.getAttribute('data-h')?.split(':') ?? [''];
-    if (step === 'grid' && tool !== 'select') { if (tool === 'erase' || tool === 'restore') { const d = { k: 'cells' as const, on: tool === 'restore', done: new Set<string>() }; setDrag(d); paint(x, y, d); } else setDrag({ k: 'rect', a: [x, y], b: [x, y], act: tool === 'erase-rect' ? 'erase' : 'restore' }); return; }
+    if (touches.current.size === 2) { const [a, b] = [...touches.current.values()]; pinch.current = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c }; setDrag(null); return; }
+    const [x, y] = at(e), o = (e.target as Element).closest('[data-h]')?.getAttribute('data-h')?.split(':') ?? [''], pan = (): Drag => ({ k: 'pan', x: e.clientX, y: e.clientY, c });
+    if (step === 'desk' && mesh && tool !== 'select') { if (tool === 'erase' || tool === 'restore') { const d = { k: 'cells' as const, on: tool === 'restore', done: new Set<string>() }; setDrag(d); paint(x, y, d); } else setDrag({ k: 'rect', a: [x, y], b: [x, y], act: tool === 'erase-rect' ? 'erase' : 'restore' }); return; }
     if (step === 'cables' && tool === 'avoid') { setDrag({ k: 'rect', a: [x, y], b: [x, y], act: 'avoid' }); return; }
-    if (step === 'cables' && tool === 'via' && sel?.t === 'cable') { const c = cellAt(g, x, y); if (c) edit(p => ({ ...p, cables: p.cables.map(o => (o.id !== sel.id ? o : { ...o, via: o.via.some(v => v[0] === c[0] && v[1] === c[1]) ? o.via.filter(v => v[0] !== c[0] || v[1] !== c[1]) : [...o.via, c] })) })); return; }
-    if (h[0] === 'port') { connect(h[1], h[2]); return; }
-    if (h[0] === 'device' || h[0] === 'cutout' || h[0] === 'obstacle' || h[0] === 'avoid') {
-      set({ sel: { t: h[0], id: h[1] } });
-      if (canMove(h[0])) { const r: Rect | undefined = h[0] === 'device' ? deviceNow(pr.devices.find(d => d.id === h[1])!, sol)?.rect : h[0] === 'cutout' ? pr.desk.cutouts.find(c => c.id === h[1]) : h[0] === 'obstacle' ? pr.obstacles.find(c => c.id === h[1]) : pr.avoid.find(c => c.id === h[1]); if (r) setDrag({ k: 'move', t: h[0], id: h[1], dx: x - r.x, dy: y - r.y }); }
+    if (step === 'cables' && tool === 'via' && sel?.t === 'cable') { const v = cellAt(g, x, y); if (v) edit(p => ({ ...p, cables: p.cables.map(b => (b.id !== sel.id ? b : { ...b, via: b.via.some(u => u[0] === v[0] && u[1] === v[1]) ? b.via.filter(u => u[0] !== v[0] || u[1] !== v[1]) : [...b.via, v] })) })); return; }
+    if (o[0] === 'port') { connect(o[1], o[2]); return; }
+    if (build) { setDrag(pan()); return; }
+    if (o[0] === 'device' || o[0] === 'cutout' || o[0] === 'obstacle' || o[0] === 'avoid') {
+      if (step === 'layout' && o[0] !== 'device') { set({ sel: null }); setDrag(pan()); return; }
+      set({ sel: { t: o[0], id: o[1] } });
+      if (canMove(o[0])) { const r: Rect | undefined = o[0] === 'device' ? placedNow(pr.devices.find(d => d.id === o[1])!, sol)?.rect : o[0] === 'cutout' ? pr.desk.cutouts.find(b => b.id === o[1]) : o[0] === 'obstacle' ? pr.obstacles.find(b => b.id === o[1]) : pr.avoid.find(b => b.id === o[1]); if (r) setDrag({ k: 'move', t: o[0], id: o[1], dx: x - r.x, dy: y - r.y, x0: r.x, y0: r.y }); }
       return;
     }
-    if (h[0] === 'cable' || h[0] === 'part') {
-      set({ sel: h[0] === 'cable' ? { t: 'cable', id: h[1] } : { t: 'parts', ids: [h[1]] } });
-      const under = cellAt(g, x, y), c = res ? sol?.channels.find(o => (h[0] === 'part' ? o.id === h[1] : under && o.cells.some(n => n[0] === under[0] && n[1] === under[1]))) : undefined, run = c && sol && runOf(sol, c); if (run && window.innerWidth >= 760) setDrag({ k: 'run', run, a: [x, y], by: 0 }); else setDrag({ k: 'pan', x: e.clientX, y: e.clientY, b: vb }); return;
+    if ((o[0] === 'cable' || o[0] === 'part') && step !== 'devices') {
+      const plate = o[0] === 'part' && !!sol?.plates.some(b => b.id === o[1]); set({ sel: o[0] === 'cable' ? { t: 'cable', id: o[1] } : plate && sel ? null : { t: 'parts', ids: [o[1]] } });
+      const under = cellAt(g, x, y), ch = step === 'layout' && live ? sol?.channels.find(b => (o[0] === 'part' ? b.id === o[1] : under && b.cells.some(v => v[0] === under[0] && v[1] === under[1]))) : undefined, run = ch && sol && runOf(sol, ch); setDrag(run && !turn ? { k: 'run', run, a: [x, y], by: 0 } : pan()); return;
     }
-    set({ sel: null }); setDrag({ k: 'pan', x: e.clientX, y: e.clientY, b: vb });
+    set({ sel: null }); setDrag(pan());
   };
   const move = (e: PE) => {
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pinch.current && touches.current.size === 2) { const [a, b] = [...touches.current.values()], c = pinch.current, r = svg.current!.getBoundingClientRect(), mx = ((a[0] + b[0]) / 2 - r.left) / r.width, my = ((a[1] + b[1]) / 2 - r.top) / r.height; zoom(c.d / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), c.b.x + mx * c.b.w, c.b.y + my * c.b.h, c.b); return; }
+    if (pinch.current && touches.current.size === 2) { const [a, b] = [...touches.current.values()], p = pinch.current, r = svg.current!.getBoundingClientRect(), mx = (a[0] + b[0]) / 2 - r.left - r.width / 2, my = (a[1] + b[1]) / 2 - r.top - r.height / 2; setCam(scaled(p.d / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), p.c.x + mx * p.c.k, p.c.y + my * p.c.k, p.c)); return; }
     if (!drag) return; const [x, y] = at(e);
-    if (drag.k === 'pan') { const r = svg.current!.getBoundingClientRect(), k = drag.b.w / r.width; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) setBox({ ...drag.b, x: drag.b.x - (e.clientX - drag.x) * k, y: drag.b.y - (e.clientY - drag.y) * k }); }
+    if (drag.k === 'pan') { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) setCam({ ...drag.c, x: drag.c.x - (e.clientX - drag.x) * k, y: drag.c.y - (e.clientY - drag.y) * k }); }
     else if (drag.k === 'cells') paint(x, y, drag);
     else if (drag.k === 'rect') setDrag({ ...drag, b: [x, y] });
-    else if (drag.k === 'run') { const w = sol?.width ?? 1, m = drag.run.d === 0 ? y - drag.a[1] : x - drag.a[0]; setDrag({ ...drag, by: Math.round(m / (g.p * w)) * w }); }
-    else { const nx = snap(x - drag.dx), ny = snap(y - drag.dy), rot = deviceNow(pr.devices.find(d => d.id === drag.id) ?? pr.devices[0], sol)?.rot; edit(p => list(p, drag.t, drag.id, o => (o.x === nx && o.y === ny ? o : { ...o, x: nx, y: ny, ...(drag.t === 'device' ? { pinned: true, ...(rot !== undefined ? { rot } : {}) } : {}) })), `move${drag.id}`); }
+    else if (drag.k === 'run') { const u = sol?.width ?? 1, m = drag.run.d === 0 ? y - drag.a[1] : x - drag.a[0]; setDrag({ ...drag, by: Math.round(m / (g.p * u)) * u }); }
+    else { const nx = snap(x - drag.dx), ny = snap(y - drag.dy), rot = drag.t === 'device' ? placedNow(pr.devices.find(d => d.id === drag.id)!, sol)?.rot : undefined; world?.nudge(drag.id, nx - drag.x0, ny - drag.y0); edit(p => list(p, drag.t, drag.id, o => (o.x === nx && o.y === ny ? o : { ...o, x: nx, y: ny, ...(drag.t === 'device' ? { pinned: true, ...(rot !== undefined ? { rot } : {}) } : {}) })), `move${drag.id}`); }
   };
   const up = (e: PE) => {
     touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null;
     if (drag?.k === 'rect') {
       const r = { x: Math.min(drag.a[0], drag.b[0]), y: Math.min(drag.a[1], drag.b[1]), w: Math.abs(drag.a[0] - drag.b[0]), d: Math.abs(drag.a[1] - drag.b[1]) };
       if (drag.act === 'avoid') { if (r.w > 10 && r.d > 10) { const id = newId('z', pr.avoid); edit(p => ({ ...p, avoid: [...p.avoid, { id, name: t('Obszar', 'Area') + ` ${p.avoid.length + 1}`, cables: [], x: snap(r.x), y: snap(r.y), w: snap(r.w), d: snap(r.d) }] })); set({ sel: { t: 'avoid', id }, tool: 'select' }); } }
-      else { const hit: string[] = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const X = g.ox + (i + 0.5) * g.p, Y = g.oy + (j + 0.5) * g.p; if (X > r.x && X < r.x + r.w && Y > r.y && Y < r.y + r.d) hit.push(`${i},${j}`); } const H = new Set(hit); edit(p => ({ ...p, removed: drag.act === 'erase' ? [...new Set([...p.removed, ...hit])] : p.removed.filter(k => !H.has(k)) })); }
+      else { const hit: string[] = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const X = g.ox + (i + 0.5) * g.p, Y = g.oy + (j + 0.5) * g.p; if (X > r.x && X < r.x + r.w && Y > r.y && Y < r.y + r.d) hit.push(`${i},${j}`); } const H = new Set(hit); edit(p => ({ ...p, removed: drag.act === 'erase' ? [...new Set([...p.removed, ...hit])] : p.removed.filter(v => !H.has(v)) })); }
     }
     if (drag?.k === 'run' && drag.by) { const { run, by } = drag; useStore.getState().addLock({ kind: 'run', cables: run.cables, cells: shift(run, by), w: sol?.width ?? 1 }); useStore.getState().solve(); }
     setDrag(null);
   };
   const shift = (r: Run, by: number): Cell[] => r.cells.map(([i, j]) => (r.d === 0 ? [i, j + by] : [i + by, j]));
+  // W 3D klik wybiera kabel lub część, a przeciągnięcie obraca model.
+  const press = useRef<[number, number]>([0, 0]), tap = (e: PE) => { if (!three || build || !world || Math.hypot(e.clientX - press.current[0], e.clientY - press.current[1]) > 4) return; const r = canvas.current!.getBoundingClientRect(), u = world.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); set({ sel: u?.cable ? { t: 'cable', id: String(u.cable) } : u?.id && u.kind !== 'plates' && u.kind !== 'nodes' && step === 'layout' ? { t: 'parts', ids: [String(u.id)] } : null }); };
 
-  const parts = useMemo(() => new Set(sel?.t === 'parts' ? (sel.key && !sel.ids.length ? sol?.bom.find(b => b.key === sel.key)?.ids ?? [] : sel.ids) : []), [sel, sol]);
-  const ghost = drag?.k === 'run' && drag.by ? shift(drag.run, drag.by).map(([i, j]) => q.r({ x: g.ox + i * g.p, y: g.oy + j * g.p, w: g.p * (sol?.width ?? 1), d: g.p * (sol?.width ?? 1) })) : [];
-  const rect = drag?.k === 'rect' ? q.r({ x: Math.min(drag.a[0], drag.b[0]), y: Math.min(drag.a[1], drag.b[1]), w: Math.abs(drag.a[0] - drag.b[0]), d: Math.abs(drag.a[1] - drag.b[1]) }) : null;
+  const cellBox = ([i, j]: Cell, s = 1) => q.r({ x: g.ox + i * g.p, y: g.oy + j * g.p, w: g.p * s, d: g.p * s }), ghost = drag?.k === 'run' && drag.by ? shift(drag.run, drag.by).map(v => cellBox(v, sol?.width ?? 1)) : [];
+  const band = drag?.k === 'rect' ? q.r({ x: Math.min(drag.a[0], drag.b[0]), y: Math.min(drag.a[1], drag.b[1]), w: Math.abs(drag.a[0] - drag.b[0]), d: Math.abs(drag.a[1] - drag.b[1]) }) : null;
   const fp = from && (() => { const d = pr.devices.find(o => o.id === from[0]); return d ? `${d.name}: ${d.ports.find(o => o.id === from[1])?.name}` : ''; })();
-  const other = sel && (sel.t === 'cutout' || sel.t === 'obstacle' || sel.t === 'avoid') ? sel.id : null;
-  void DX; void DY;
-  return <div className="plan">
-    <svg ref={svg} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" className={`tool-${tool} step-${step}${drag ? ' dragging' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? t('Rysunek biurka od spodu', 'Desk drawing from below') : t('Rysunek biurka z góry', 'Desk drawing from above')}>
-      <defs><pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" className="h0" /><rect width="5" height="12" className="h1" /></pattern></defs>
-      <Drawing pr={pr} pack={pack} sol={stale && step === 'result' ? null : sol} bottom={bottom} mode={res ? 'result' : 'edit'} ids={parts} cable={sel?.t === 'cable' ? sel.id : null} device={sel?.t === 'device' ? sel.id : null} other={other} from={from?.join(':')} ports={step === 'cables' || (step === 'devices' && sel?.t === 'device')} rats={step === 'cables'} labels={res} mounts={res && (tab === 'assembly' || parts.size > 0)} t={t}>
-        {ghost.map((r, i) => <rect key={i} className="ghost" {...r} />)}{rect && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...rect} />}
-      </Drawing>
-    </svg>
-    <div className="zoom"><button aria-label={t('Przybliż', 'Zoom in')} onClick={() => zoom(0.75, vb.x + vb.w / 2, vb.y + vb.h / 2)}>+</button><button aria-label={t('Oddal', 'Zoom out')} onClick={() => zoom(1.33, vb.x + vb.w / 2, vb.y + vb.h / 2)}>−</button><button onClick={() => setBox(null)}>{t('Całość', 'Fit')}</button></div>
-    {step === 'cables' && <p className="hint">{tool === 'via' ? t('Klikaj pola, przez które kabel ma przejść.', 'Click the cells this cable must pass through.') : tool === 'avoid' ? t('Zaznacz prostokąt, którego kable mają unikać.', 'Draw a rectangle for cables to avoid.') : fp ? t(`Od „${fp}”. Teraz kliknij drugi port.`, `From “${fp}”. Now click the second port.`) : t('Kliknij kropkę portu, a potem drugą, żeby połączyć je kablem.', 'Click a port dot, then another, to join them with a cable.')}</p>}
-    {res && drag?.k === 'run' && <p className="hint">{drag.by ? t(`Przesunięcie o ${len(Math.abs(drag.by) * g.p)}. Puść, a reszta ułoży się od nowa.`, `Moved by ${len(Math.abs(drag.by) * g.p)}. Release to re-route the rest.`) : t('Przeciągnij odcinek, żeby go przesunąć i zablokować.', 'Drag this section to move and lock it.')}</p>}
+  const other = sel && (sel.t === 'cutout' || sel.t === 'obstacle' || sel.t === 'avoid') ? sel.id : null, wiring = step === 'cables' && (!live || tool !== 'select');
+  const hint = three ? null : step === 'cables' && tool === 'via' ? t('Klikaj pola, przez które kabel ma przejść.', 'Click the cells this cable must pass through.') : step === 'cables' && tool === 'avoid' ? t('Zaznacz prostokąt, którego kable mają unikać.', 'Draw a rectangle for cables to avoid.') : fp ? t(`Od „${fp}”. Teraz wskaż drugi port.`, `From “${fp}”. Now pick the second port.`) : wiring && !pr.devices.length ? t('Najpierw dodaj sprzęt. Jego porty pojawią się tu jako kropki.', 'Add devices first. Their ports will show up here as dots.') : wiring ? t('Wskaż kropkę portu, a potem drugą, żeby połączyć je kablem.', 'Pick a port dot, then another, to join them with a cable.') : drag?.k === 'run' ? (drag.by ? t(`Przesunięcie o ${len(Math.abs(drag.by) * g.p)}. Puść, a reszta ułoży się od nowa.`, `Moved by ${len(Math.abs(drag.by) * g.p)}. Release to re-route the rest.`) : t('Przeciągnij odcinek, żeby go przesunąć i zablokować.', 'Drag this section to move and lock it.')) : step === 'desk' && mesh && tool !== 'select' ? (tool.startsWith('erase') ? t('Przeciągnij po polach, które chcesz usunąć.', 'Drag over the cells you want to remove.') : t('Przeciągnij po polach, które chcesz przywrócić.', 'Drag over the cells you want to restore.')) : null;
+  const views: [View, string][] = [['bottom', t('Od spodu', 'From below')], ['top', t('Z góry', 'From above')], ['3d', '3D']], photo = !failed;
+  return <div className="viewer">
+    <div ref={box} className={`stage${three ? ' free' : ''}${moving ? ' moving' : ''}${world ? ' ready' : ''}${turn ? ' turned' : ''}${failed ? ' plain' : ''}`}>
+      <svg className="under" viewBox={vb} aria-hidden="true"><path d={deskPath(pr, q)} transform={`translate(${q.W * 0.01} ${q.H * 0.01}) scale(.98)`} /></svg>
+      <canvas ref={canvas} onPointerDownCapture={e => { press.current = [e.clientX, e.clientY]; }} onPointerUp={tap} role="img" aria-label={t('Model 3D biurka', '3D model of the desk')} aria-hidden={!three} />
+      <svg ref={svg} className={`over tool-${tool} step-${step}${drag ? ' dragging' : ''}`} viewBox={vb} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? t('Rysunek biurka od spodu', 'Desk drawing from below') : t('Rysunek biurka z góry', 'Desk drawing from above')}>
+        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={step === 'devices' && sel?.t === 'device' ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size} marks={build || parts.size > 0} ghosts={bottom && (step === 'devices' || wiring)} ruler={ruler} inch={unit === 'in'} t={t} len={len}>
+          {ghost.map((r, i) => <rect key={i} className="shift" {...r} />)}{band && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...band} />}
+        </Drawing>
+      </svg>
+      {hint && <p className="hint" role="status">{hint}</p>}
+    </div>
+    {bar && <div className="viewbar"><div role="group" aria-label={t('Widok', 'View')}>{views.map(([v, l]) => <button key={v} aria-pressed={view === v} disabled={v === '3d' && failed} onClick={() => set({ view: v })}>{l}</button>)}</div>{live && !build && step !== 'devices' && <Switch label={t('Pokrywy', 'Lids')} value={lids} set={v => set({ lids: v })} />}
+      <div className="zoom"><button aria-label={t('Oddal', 'Zoom out')} onClick={() => zoom(1.4)}><Icon n="minus" /></button><button aria-label={t('Przybliż', 'Zoom in')} onClick={() => zoom(0.7)}><Icon n="plus" /></button><button aria-label={t('Pokaż całość', 'Fit')} onClick={() => { if (three && world) world.freeView(near ? world.boxOf(cable ? { cable } : { device: pr.devices.find(d => d.zone === 'under')?.id ?? null }) : null); else glide(null); }}><Icon n="fit" /></button></div></div>}
+    {running && <i className="busyline" />}
   </div>;
 }
+const okCells = (g: ReturnType<typeof buildGrid>): Cell[] => { const l: Cell[] = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (g.s[j * g.nx + i] === OK) l.push([i, j]); return l; };

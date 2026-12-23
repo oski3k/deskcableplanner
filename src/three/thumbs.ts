@@ -1,19 +1,36 @@
 import * as THREE from 'three';
-import type { BomRow } from '../engine/types';
+import type { BomRow, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
-import { disposeTree, thumbObject } from './model';
+import { projection } from '../ui/projection';
+import { CUT } from './materials';
+import { buildScene, disposeTree, thumbObject, type SceneOptions } from './model';
+import { Stage } from './stage';
 
-let gl: THREE.WebGLRenderer | null | undefined;
-const cache = new Map<string, string>();
-/** Jeden wspólny renderer dla wszystkich miniatur; wynik to zwykły obrazek, który działa też na wydruku. */
-export function thumb(r: BomRow, pack: SystemPack): string | null {
+/** Jeden wspólny renderer do obrazków. Zlecenia idą po kolei, wynik to zwykły obrazek, który działa też na wydruku. */
+let stage: Stage | null | undefined, last: Promise<unknown> = Promise.resolve();
+const queue = <T>(f: () => Promise<T>): Promise<T> => { const p = last.then(f, f); last = p.catch(() => {}); return p; };
+const ready = () => { if (stage === undefined) { try { stage = new Stage(); stage.cam.up.set(0, 0, 1); } catch { stage = null; } } return stage; };
+const cache = new Map<string, Promise<string | null>>();
+
+export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
   const hit = cache.get(r.key); if (hit) return hit;
-  if (gl === undefined) { try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); gl.setSize(192, 144, false); gl.setClearColor(0, 0); } catch { gl = null; } }
-  if (!gl) return null;
-  const scene = new THREE.Scene(), o = thumbObject(r, pack), cam = new THREE.OrthographicCamera(); scene.add(o, new THREE.HemisphereLight(0xffffff, 0x8a9a92, 2.1)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(-2, -3, -4); scene.add(sun);
-  const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), R = b.getSize(new THREE.Vector3()).length() / 2 || 1;
-  cam.up.set(0, 0, -1); cam.position.copy(c).add(new THREE.Vector3(-0.75, -1, -1.05).normalize().multiplyScalar(R * 4)); cam.lookAt(c); cam.updateMatrixWorld();
-  const inv = cam.matrixWorld.clone().invert(); let mx = 0, my = 0; for (let i = 0; i < 8; i++) { const v = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(inv); mx = Math.max(mx, Math.abs(v.x)); my = Math.max(my, Math.abs(v.y)); }
-  const h = Math.max(my, mx * 0.75) * 1.08; cam.left = -h / 0.75; cam.right = h / 0.75; cam.top = h; cam.bottom = -h; cam.near = 0.1; cam.far = R * 8; cam.updateProjectionMatrix();
-  gl.render(scene, cam); const url = gl.domElement.toDataURL('image/png'); disposeTree(o); cache.set(r.key, url); return url;
+  const p = queue(async () => {
+    const s = ready(); if (!s) return null;
+    const o = thumbObject(r, pack), box = new THREE.Group(), w = new THREE.Group(); box.add(o); w.add(box); w.rotation.x = Math.PI; const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()); o.position.sub(c); s.scene.add(w); w.updateMatrixWorld(true);
+    // Płytki i proste kanały mają wspólną skalę, więc od razu widać, która część jest dłuższa.
+    const P = pack.pitch, own = b.getSize(new THREE.Vector3()).length() / 2, size = r.thumb.plate ? Math.max(own * 0.95, P * 5.7) : r.thumb.channel?.kind === 'I' ? Math.max(own * 0.95, P * 4.6) : own * (r.thumb.snap ? 1.02 : 1.16), dir = new THREE.Vector3(...(r.thumb.screw ? [-0.9, -1.6, 0.75] : [-0.9, -1.5, 1.3])).normalize();
+    s.size(480, 360); s.cam.fov = 24; s.cam.up.set(0, 0, 1); s.cam.position.copy(dir).multiplyScalar(size * 4.75); s.cam.lookAt(0, 0, 0); s.cam.near = size; s.cam.far = size * 12; s.cam.updateProjectionMatrix(); s.cam.updateMatrixWorld();
+    const X = new THREE.Vector3().setFromMatrixColumn(s.cam.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(s.cam.matrixWorld, 1); s.axis.set(0, 0, 1); s.key.set(0, 0, 1).addScaledVector(Y, 0.62).addScaledVector(X, -0.55).normalize(); s.focus.set(0, 0, 0); s.radius = own * 1.3; s.close = null; s.exposure = r.thumb.plate ? 1.45 : 1;
+    const url = await s.photo(480, 360, 40); s.scene.remove(w); disposeTree(o); return url;
+  });
+  cache.set(r.key, p); return p;
 }
+/** Zdjęcie blatu od spodu do wydruku. Kadr to dokładnie podany prostokąt rysunku w mm. */
+export const deskPhoto = (pr: Project, sol: Solution, pack: SystemPack, o: SceneOptions, f: { x: number; y: number; w: number; h: number }, width = 1800, lids = false): Promise<string | null> => queue(async () => {
+  const s = ready(); if (!s) return null; const q = projection(pr, true), c = q.u(f.x + f.w / 2, f.y + f.h / 2), root = buildScene(pr, sol, pack, { gear: true, ...o }), D = pr.desk;
+  root.children.forEach(n => { const u = n.userData; if ((u.kind === 'lid' && !lids) || (u.kind === 'cap' && u.side === 'above') || u.zone === 'top') n.visible = false; });
+  const keep = [CUT.uTop.value, CUT.uBack.value, CUT.uLow.value]; s.scene.add(root); s.size(width, width * f.h / f.w); const fov = 0.6, d = f.h / 2 / Math.tan(fov * Math.PI / 360);
+  s.cam.fov = fov; s.cam.up.set(0, 1, 0); s.cam.position.set(c[0], c[1], -d); s.cam.lookAt(c[0], c[1], 0); s.cam.near = d - 1500; s.cam.far = d + 1500; s.cam.updateProjectionMatrix(); s.cam.updateMatrixWorld();
+  s.axis.set(0, 0.02, -1).normalize(); s.key.set(0.55, 0.62, -1).normalize(); s.focus.set(D.width / 2, D.depth / 2, 0); s.radius = Math.hypot(D.width, D.depth) / 2 + 80; s.close = null; s.exposure = 1.08;
+  CUT.uTop.value = D.thickness + 30; CUT.uBack.value = 1e5; CUT.uLow.value = -1e5; const url = await s.photo(width, width * f.h / f.w, 40, 'image/jpeg'); [CUT.uTop.value, CUT.uBack.value, CUT.uLow.value] = keep; s.scene.remove(root); disposeTree(root); return url;
+});

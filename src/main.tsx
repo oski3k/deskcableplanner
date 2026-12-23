@@ -1,12 +1,13 @@
-import '@fontsource/barlow/400.css';
-import '@fontsource/barlow/500.css';
-import '@fontsource/barlow/600.css';
-import '@fontsource/barlow-semi-condensed/500.css';
-import '@fontsource/barlow-semi-condensed/600.css';
+import '@fontsource/geist/400.css';
+import '@fontsource/geist/500.css';
+import '@fontsource/geist/600.css';
+import '@fontsource/geist-mono/400.css';
+import '@fontsource/geist-mono/500.css';
 import { createRoot } from 'react-dom/client';
 import { BRAND } from './config/brand';
 import { start } from './state/store';
 import './styles.css';
+import './drawing.css';
 import App from './ui/App';
 
 document.title = BRAND.name;
