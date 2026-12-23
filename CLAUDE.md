@@ -14,6 +14,7 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 ## Układ kodu
 - `src/systems/`: wymienny pakiet systemu (rozstaw, katalog, wymiary). `src/engine/` nie może znać liczby 25 ani nazw części.
 - `src/engine/`: czysty, deterministyczny silnik bez DOM. Wejście: `solve()`. `validate.ts` sprawdza gotowy wynik od zera; z silnika bierze tylko wzory (zgięcie, wypełnienie, zgodność kabli). `check.ts` uruchamia go w aplikacji.
+- `src/engine/shape.ts` trzyma obrysy i bryły sprzętu pod dowolnym kątem, `arrange.ts` ustawianie: kolizje, wolne miejsce, przyciąganie, kierunek na osobę. Kąt `rot` rośnie w lewo, patrząc z góry; 0 to przód do osoby. `x, y` to róg obrysu po obrocie. Nowe miejsce lub kąt licz przez `turned`/`keepCentre`.
 - `src/ui/`, `src/three/`, `src/state/`: interfejs, 3D, stan. Widok to jedno okno `Plan.tsx`: na dole model 3D (`world.ts` sceny i kamera, `stage.ts` renderer), na wierzchu `Drawing.tsx` z wymiarami i uchwytami. Wydruk (`PrintSheet.tsx`) bierze zdjęcia tego samego modelu z `thumbs.ts` i ten sam `Drawing.tsx`.
 - Modele: `model.ts` składa scenę, `shapes.ts` kształty wydruków, `gear.ts` sprzęt i nogi, `materials.ts` drewno i warstwy druku. `tests/model.test.ts` pilnuje zgodności z listą części.
 - Wygląd: tylko jasny motyw, minimalistyczny i realistyczny, bez zieleni; wydruk biały. Kolory i czasy ruchu są zmiennymi w `styles.css`, rysunek i widok w `drawing.css`. Jeden czarny przycisk główny na ekran, pola dotyku co najmniej 44 px na telefonie.

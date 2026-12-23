@@ -18,6 +18,10 @@ Stan na 2026-12-23.
 - Repozytorium, jego historia i zbudowana aplikacja nie zawierają cudzych modeli.
 - Silnik działa też na sztucznej siatce 28 mm, więc openGrid wymaga nowego pakietu danych, nie zmian w algorytmie.
 
+- Sprzęt na blacie i mocowany po swojemu obraca się o dowolny kąt wokół środka. Porty, wtyczki i kolizje liczą się z prawdziwego obrysu. Kolizje uwzględniają wysokość: klawiatura pod ekranem jest w porządku.
+- Nowy sprzęt sam znajduje wolne miejsce, a drugi monitor staje obok pierwszego, skierowany do osoby przy biurku.
+- Zacisk ramienia monitora zajmuje też miejsce pod blatem i kanały go omijają.
+
 - Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
 
 ## Sprawdzone ręcznie na zrzutach
@@ -37,6 +41,9 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 ## Założenia
 
 - Części: płytki Original Octagon i kanały Underware 2.0. Nowe płytki MultiBuild nie mają gwintu i nie są obsługiwane.
+- Sprzęt w drukowanym uchwycie obraca się tylko co 90°, bo uchwyt musi trafić w siatkę. Gniazdka są na ścianie za biurkiem.
+- Zacisk ramienia monitora (60 × 90 mm) i nowe wzory sprzętu mają typowe wymiary, nie zmierzone.
+- Domyślnie osoba siedzi na środku, 250 mm przed blatem. Znacznik można przesunąć.
 - Najwyżej 3 pola między snapami. To nasza ostrożność, bo autorzy nie podają odstępu.
 - Największa płytka to 12 pól. Limitu generatora nie sprawdzono.
 - Masa filamentu to szacunek z wymiarów, bez podpór i odpadów.

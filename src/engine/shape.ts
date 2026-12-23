@@ -61,7 +61,7 @@ export function solids(d: Device): Solid[] {
       const m = monitorParts(d), n = d.curve ? 6 : 1, panel = Array.from({ length: n }, (_, i): Solid => { const a = w * i / n, b = w * (i + 1) / n, A = m.sag(a), B = m.sag(b); return { p: [[a, m.front - A], [b, m.front - B], [b, m.back - B], [a, m.back - A]], z0: up + m.zs, z1: up + h }; });
       return [...panel, box(w * 0.15, m.back, w * 0.7, m.housing - m.back, h * 0.33, h * 0.89), ...(d.arm ? [] : [box((w - m.foot.w) / 2, (D - m.foot.d) / 2, m.foot.w, m.foot.d, 0, 8), box(w / 2 - 27, D / 2 + 4, 54, 30, 7, h * 0.73)])];
     }
-    if (d.template === 'laptop') return [box(0, 0, w, D, 0, 18), box(0, D - 2, w, D * 0.26, 14, D * 0.98)];
+    if (d.template === 'laptop') return [box(0, 0, w, D, 0, 18), box(0, D - 2, w, D * 0.26, 14, D * 1.04)];
     if (d.template === 'lamp') return [{ p: ellipse(w / 2, D / 2, Math.min(w, D) / 2 - 6, Math.min(w, D) / 2 - 6), z0: up, z1: up + 16 }];
   }
   return d.round ? [{ p: ellipse(w / 2, D / 2, w / 2, D / 2), z0: up, z1: up + h }] : [box(0, 0, w, D, 0, h)];

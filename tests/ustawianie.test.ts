@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeIssues, besideMonitor, clash, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
+import { Box3 } from 'three';
+import { arrangeIssues, besideMonitor, clash, clashParts, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
 import { device, emptyProject, sampleProject, cable } from '../src/data/sample';
 import { DEVICES } from '../src/data/presets';
 import { footprint, placeDevices, portWorld } from '../src/engine/devices';
 import { buildGrid, OBSTACLE } from '../src/engine/grid';
-import { depth, outline, rectPoly, segPoly, solids } from '../src/engine/shape';
+import { depth, outline, placedSolids, rectPoly, segPoly, solids } from '../src/engine/shape';
 import { solve } from '../src/engine/solve';
 import { validate } from '../src/engine/validate';
 import { readProject } from '../src/state/io';
 import { signature } from '../src/state/store';
+import { buildScene } from '../src/three/model';
 import { multiboard } from '../src/systems/multiboard';
 import type { Device, Project } from '../src/engine/types';
 
@@ -104,5 +106,26 @@ describe('silnik pod kątem', () => {
   }, 60000);
   it('bryły każdego wzoru są wypukłe i obiegane w jedną stronę', () => {
     for (const t of DEVICES) for (const s of solids({ ...t.make(), id: 'x', name: 'x', x: 0, y: 0 })) { expect(s.z1).toBeGreaterThan(s.z0); s.p.forEach((a, i) => { const b = s.p[(i + 1) % s.p.length], c = s.p[(i + 2) % s.p.length]; expect((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), t.id).toBeGreaterThanOrEqual(-1e-6); }); }
+  });
+});
+
+describe('nowe zachowania', () => {
+  it('zaznacza tylko części, które na siebie wchodzą', () => {
+    const m = device('monitor', 'm', 'M', 500, 500), p = desk([m, device('custom', 'b', 'B', 730, 560, { h: 60 }), device('speaker', 's', 'S', 100, 100)]), c = clashParts(p);
+    expect([...c.keys()].sort()).toEqual(['b', 'm']); expect(c.get('m')!.length).toBeLessThan(solids(m).length); expect(clashParts(sampleProject()).size).toBe(0);
+  });
+  it('wysoki sprzęt nie staje sam przed ekranem ani na podkładce', () => {
+    let p = desk([]); p.desk.width = 1800; for (const [i, id] of ['monitor', 'mat', 'pc-desk', 'headphones', 'nas', 'mic'].entries()) { const t = DEVICES.find(x => x.id === id)!; p = { ...p, devices: [...p.devices, settle(p, { ...t.make(), id: `${i}`, name: id, x: 0, y: 0 })] }; }
+    const [m, mat, ...rest] = p.devices, box = (d: Device) => { const f = footprint(d); return rectPoly({ x: d.x, y: d.y, ...f }); };
+    for (const d of rest) { expect(depth(box(d), box(mat)), d.name).toBeLessThan(2); const [x, y] = mid(d); expect(y < mid(m)[1] && x > m.x && x < m.x + footprint(m).w, d.name).toBe(false); }
+  });
+  it('sprzęt na blacie w modelu 3D mieści się w swoim obrysie, a ramię sięga ekranu', () => {
+    // Lampa i router celowo wystają: ramię i anteny są tylko w modelu.
+    for (const t of DEVICES.filter(x => x.make().zone === 'top' && !['lamp', 'router'].includes(x.id))) for (const rot of [0, 45, 200]) {
+      const d: Device = { ...t.make(), id: 'q', name: 'q', x: 500, y: 250, rot, lift: t.id === 'nas' ? 80 : 0 }, p = desk([d.arm ? { ...d, arm: { ...d.arm, x: 700 } } : d]), root = buildScene(p, null, multiboard, { gear: true }), f = footprint(d), own = root.children.filter(o => o.userData.device === 'q');
+      expect(own.length, t.id).toBeGreaterThan(0); const b = new Box3(); own.forEach(o => b.expandByObject(o, true)); const P = placedSolids(d, { x: d.x, y: d.y, ...f }, rot), X = P.flatMap(q => q.p.map(v => v[0])), Y = P.flatMap(q => q.p.map(v => v[1])), x0 = Math.min(500, ...X), x1 = Math.max(500 + f.w, ...X), y0 = Math.min(250, ...Y), y1 = Math.max(250 + f.d, ...Y), top = Math.max(d.lift + d.h, ...P.map(q => q.z1)); const slack = d.lift ? 16 : t.id === 'printer' ? 62 : 6;
+      expect(b.min.x, `${t.id} ${rot}`).toBeGreaterThan(x0 - slack); expect(b.max.x, `${t.id} ${rot}`).toBeLessThan(x1 + slack); expect(b.min.y, `${t.id} ${rot}`).toBeGreaterThan(y0 - slack); expect(b.max.y, `${t.id} ${rot}`).toBeLessThan(y1 + slack);
+      expect(b.max.z, t.id).toBeLessThan(p.desk.thickness + top + 6); expect(root.children.some(o => o.userData.arm === 'q')).toBe(!!d.arm);
+    }
   });
 });
