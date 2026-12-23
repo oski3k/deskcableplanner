@@ -88,7 +88,13 @@ export class World {
     step(0); this.run('join', tween(1500, step));
   }
   /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
-  nudge(id: string, dx: number, dy: number) { this.root?.children.forEach(o => { const u = o.userData; if (u.device === id || u.obstacle === id) o.position.set(u.x + dx, u.y + dy, o.position.z); }); this.stage.draw(true); }
+  nudge(id: string, dx: number, dy: number, turn = 0) {
+    for (const o of [...(this.root?.children ?? [])]) {
+      const u = o.userData; if (u.device === id || u.obstacle === id) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
+      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); disposeTree(o); o.clear(); o.add(...n.children); o.traverse(q => { q.castShadow = q.receiveShadow = true; }); }
+    }
+    this.stage.draw(true);
+  }
   private lidShown(o: THREE.Object3D) { return this.lidK > 0.01 && !this.picked.cable && (!this.lidOnly || this.lidOnly.has(o.userData.id as string)); }
   private showLids() { this.root?.children.forEach(o => { if (o.userData.kind !== 'lid') return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); o.castShadow = this.lidK > 0.4; mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
   /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */

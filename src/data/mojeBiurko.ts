@@ -1,5 +1,6 @@
+import { norm } from '../engine/shape';
 import type { Project } from '../engine/types';
-import { CABLES, DEVICES, OBSTACLES, PRINTERS, printer } from './presets';
+import { ARM, CABLES, DEVICES, OBSTACLES, PRINTERS, printer } from './presets';
 import { cable, device, emptyProject } from './sample';
 
 type Raw = Record<string, unknown>;
@@ -28,7 +29,7 @@ export function mojeBiurko(raw: unknown): { project: Project | null; missing: st
     const id = txt(o.id, `d${i + 1}`), n = txt(o.nazwa, id), tp = DEVICES.find(x => x.id === o.wzor);
     if (!tp) { missing.push(`${n}: wzor (${DEVICES.map(x => x.id).join(', ')})`); return []; }
     const m = tp.make(), zone = ZONES[txt(o.gdzie, '')] ?? m.zone, auto = zone === 'under' && o.x == null && o.y == null;
-    return [device(tp.id, id, n, auto ? 0 : need(o, 'x', n, -1e4), auto ? 0 : need(o, 'y', n, -1e4), { zone, pinned: !auto, w: may(o, 'szerokosc', m.w, n), d: may(o, 'glebokosc', m.d, n), h: may(o, 'wysokosc', m.h, n), weight: may(o, 'waga_g', m.weight, n, 'g'), watts: may(o, 'moc_W', m.watts, n, 'W'), ...(m.strip ? { stripMax: may(o, 'limit_W', m.stripMax, n, 'W') } : {}) })];
+    return [device(tp.id, id, n, auto ? 0 : need(o, 'x', n, -1e4), auto ? 0 : need(o, 'y', n, -1e4), { zone, pinned: !auto, w: may(o, 'szerokosc', m.w, n), d: may(o, 'glebokosc', m.d, n), h: may(o, 'wysokosc', m.h, n), weight: may(o, 'waga_g', m.weight, n, 'g'), ...(typeof o.obrot === 'number' ? { rot: norm(o.obrot) } : {}), ...(typeof o.nad_blatem === 'number' && zone === 'top' ? { lift: Math.max(0, o.nad_blatem) } : {}), ...(typeof o.zacisk_x === 'number' && zone === 'top' ? { arm: { ...ARM, x: o.zacisk_x } } : {}), watts: may(o, 'moc_W', m.watts, n, 'W'), ...(m.strip ? { stripMax: may(o, 'limit_W', m.stripMax, n, 'W') } : {}) })];
   });
   if (!list(q.kable).length) missing.push('kable: lista jest pusta');
   p.cables = list(q.kable).flatMap((o, i) => {

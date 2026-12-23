@@ -59,8 +59,8 @@ h3 { font-size: 14px; font-weight: 600; }
 /* pola */
 .grid2, .grid3 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; } .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 .field { display: grid; gap: 4px; min-width: 0; } .field label, .lab { font-size: 14px; color: var(--soft); }
-.field input:not([type]), .field select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; transition: border-color var(--t1); }
-.field input:not([type]):hover, .field select:hover { border-color: var(--off); } .field input:not([type]):focus, .field select:focus { border-color: var(--ink); outline: 1px solid var(--ink); }
+.field input:is(:not([type]), [type=search]), .field select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; transition: border-color var(--t1); }
+.field input:is(:not([type]), [type=search]):hover, .field select:hover { border-color: var(--off); } .field input:is(:not([type]), [type=search]):focus, .field select:focus { border-color: var(--ink); outline: 1px solid var(--ink); }
 .inp, .sel { position: relative; display: block; min-width: 0; } .num input { font-family: var(--mono); font-variant-numeric: tabular-nums; padding-right: 38px !important; } .inp i { position: absolute; right: 12px; top: 0; line-height: 44px; font-style: normal; font-size: 14px; color: var(--soft); pointer-events: none; }
 .grid3 .num input { padding: 0 32px 0 9px !important; } .grid3 .inp i { right: 8px; font-size: 13px; }
 .sel select { appearance: none; padding-right: 34px; text-overflow: ellipsis; } .sel .ico { position: absolute; right: 11px; top: 14px; color: var(--soft); pointer-events: none; }
@@ -85,6 +85,7 @@ section { display: grid; gap: 6px; } section > h2 { display: flex; align-items: 
 .dash { width: 14px; height: 5px; border-radius: 3px; flex: none; }
 .item-b { display: grid; gap: 12px; padding: 6px 10px 14px; } .item-b > .quiet { justify-self: start; margin: -4px 0 -8px -10px; }
 .reveal { display: grid; } .reveal > div { overflow: hidden; min-height: 0; margin: 0 -3px; padding: 0 3px; } .reveal.in { animation: open var(--t2) var(--ease); } .reveal.out { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .18s var(--ease), opacity .12s; animation: shut .18s var(--ease); }
+input[type=search] { appearance: none; } .pickdev { display: grid; gap: 12px; padding: 4px 0 10px; } .pickdev .lab { display: block; padding-bottom: 4px; } .turnf { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: end; } .turnf .kinds { padding: 0; } .turnf .kinds button { min-height: 44px; padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; }
 .add > .quiet, .panel section > .quiet { margin-left: -10px; }
 .kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .kinds button { min-height: 38px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); font-size: 14px; transition: border-color var(--t1), background var(--t1), color var(--t1); } .kinds button:hover { border-color: var(--ink); } .kinds [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .facts { border-top: 1px solid var(--line); } .facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); } .facts dt { color: var(--soft); } .facts dd { font: 400 14px/1.5 var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
