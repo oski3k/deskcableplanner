@@ -21,11 +21,11 @@ const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }
 
 /** Miejsca, w których kabel może wejść do kanału po stronie jednego urządzenia. */
-export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Cand[]; issue?: Issue } {
+export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Omit<Cand, 'over'>[]; issue?: Issue } {
   const r = rawCands(pr, g, pack, pl, lat, avail, c, e);
   return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l] }; }) };
 }
-type Raw = Omit<Cand, 'dir'>;
+type Raw = Omit<Cand, 'dir' | 'over'>;
 function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Raw[]; issue?: Issue } {
   const dv = pr.devices.find(d => d.id === e.device), port = dv?.ports.find(p => p.id === e.port), at = dv && pl.placed.get(dv.id);
   const refs = [c.id, e.device];
