@@ -4,7 +4,7 @@ import { instructions, type Step } from '../engine/instructions';
 import { shopLength, shortage } from '../engine/lengths';
 import { printBeds } from '../engine/printbeds';
 import type { BomRow, Issue, Solution } from '../engine/types';
-import { useSolution, useStale, useStore } from '../state/store';
+import { useSolution, useStale, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
 import { plural, useT } from './i18n';
@@ -38,12 +38,14 @@ function Variants() {
   const { t, long } = useT(), { result, variant } = useStore(), set = useStore(s => s.set), list = result!.solutions;
   return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{long(s.metrics.cableLength)}</b></button>)}</div>;
 }
+/** Kabla idącego po blacie nie widać od spodu, a kabla w kanale z góry. */
+const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length ? { view: 'bottom' } : {}; };
 export function CableList({ sol }: { sol: Solution }) {
   const { t, len, metres } = useT(), { project: pr, sel } = useStore(), { set, addLock, clearLocks, solve } = useStore.getState();
   return <ul className="list" aria-label={t('Kable', 'Cables')}>{pr.cables.map(c => {
     const r = sol.routes.find(q => q.id === c.id), f = sol.failed.find(q => q.cable === c.id), on = sel?.t === 'cable' && sel.id === c.id, locked = pr.locks.some(l => l.cables.includes(c.id)), k = r ? shortage(c, r.length, pr.rules.slack) : 0;
     const lock = () => { if (locked) clearLocks(c.id); else addLock({ kind: 'cable', cables: [c.id], cells: r!.nodes, w: sol.width }); solve(); set({ sel: { t: 'cable', id: c.id } }); };
-    return <Item key={c.id} dash={c.color} name={c.name} bad={!!f || k === 2} info={f ? t('brak drogi', 'no route') : k === 2 ? t(`brakuje ${len(r!.needed - c.owned!)}`, `${len(r!.needed - c.owned!)} short`) : k ? t('na styk', 'only just') : c.owned === null ? t(`kup ${metres(shopLength(r!.needed))}`, `buy ${metres(shopLength(r!.needed))}`) : metres(c.owned)} on={on} pick={() => set({ sel: on ? null : { t: 'cable', id: c.id } })}>
+    return <Item key={c.id} dash={c.color} name={c.name} bad={!!f || k === 2} info={f ? t('brak drogi', 'no route') : k === 2 ? t(`brakuje ${len(r!.needed - c.owned!)}`, `${len(r!.needed - c.owned!)} short`) : k ? t('na styk', 'only just') : c.owned === null ? t(`kup ${metres(shopLength(r!.needed))}`, `buy ${metres(shopLength(r!.needed))}`) : metres(c.owned)} on={on} pick={() => set({ sel: on ? null : { t: 'cable', id: c.id }, ...(!on && r ? seen(r) : {}) })}>
       {f && <Issues list={[f.issue]} />}{r && <dl className="facts"><Fact k={t('Potrzeba z zapasem', 'Needed with slack')} v={len(r.needed)} />{c.owned === null ? <Fact k={t('Kup co najmniej', 'Buy at least')} v={metres(shopLength(r.needed))} /> : <Fact k={t('Masz', 'You have')} v={metres(c.owned)} />}{r.coil && <Fact k={t('Do zwinięcia', 'To coil up')} v={len(r.coil.spare)} />}{r.direct ? <Fact k={t('Droga', 'Route')} v={r.why === 'near' ? t('wprost, bez kanału', 'direct, no channel') : t('poza kanałami', 'outside the channels')} /> : <><Fact k={t('W kanale', 'In channels')} v={len(r.channelLength)} /><Fact k={t('Zakręty', 'Bends')} v={r.bends} /></>}</dl>}
       {r && r.nodes.length > 0 && <button className="quiet strong" onClick={lock}>{locked ? t('Odblokuj trasę', 'Unlock route') : t('Zablokuj tę trasę', 'Lock this route')}</button>}
     </Item>; })}</ul>;
