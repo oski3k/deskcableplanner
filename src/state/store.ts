@@ -3,7 +3,7 @@ import { BRAND } from '../config/brand';
 import { namesIn } from '../data/names';
 import { sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
-import type { Lock, Project, Solution, SolveResult } from '../engine/types';
+import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
 
 export type StepId = 'desk' | 'devices' | 'cables' | 'layout' | 'parts' | 'assembly';
@@ -20,6 +20,7 @@ interface State {
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; load(p: Project): void;
   set(q: Partial<State>): void; solve(): void; cancel(): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
+  /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
 const K = BRAND.storageKey;
@@ -64,6 +65,12 @@ export const useStore = create<State>((set, get) => ({
   },
   cancel() { worker?.terminate(); worker = null; if (get().running) set({ running: false }); },
   mark(key, field, n) { const p = get().project, o = p.progress[key] ?? { printed: 0, mounted: 0 }; set({ project: { ...p, progress: { ...p.progress, [key]: { ...o, [field]: Math.max(0, n) } } } }); },
+  place(id, q, tag = '') {
+    // zablokowana cała trasa nie pasuje do urządzenia w nowym miejscu
+    const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
+    get().edit(p => ({ ...p, devices: p.devices.map(d => (d.id === id ? { ...d, ...q } : d)), locks: p.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) }), tag && id + tag);
+    if (get().step === 'layout') { get().solve(); set({ sel: { t: 'device', id } }); }
+  },
   addLock(l) {
     const s = get(), sol = s.result?.solutions[s.variant]; if (!sol) return;
     s.edit(p => {

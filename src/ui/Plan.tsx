@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { cable as mkCable } from '../data/sample';
-import { KIND_COLORS } from '../data/presets';
+import { guessPorts } from '../data/connect';
+import { CABLES, KIND_COLORS } from '../data/presets';
 import { placedNow } from '../engine/devices';
 import { buildGrid, cellAt, OK } from '../engine/grid';
 import { instructions } from '../engine/instructions';
-import type { Cable, Cell, ChannelInst, Project, Rect, Solution } from '../engine/types';
+import type { Cable, Cell, ChannelInst, Device, Project, Rect, Solution } from '../engine/types';
 import { newId, useSolution, useStale, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SceneOptions } from '../three/model';
@@ -18,7 +19,7 @@ import { projection } from './projection';
 
 /** Kadr rysunku: środek w mm i liczba milimetrów na piksel. */
 interface Cam { x: number; y: number; k: number }
-type Drag = { k: 'pan'; x: number; y: number; c: Cam } | { k: 'move'; t: 'device' | 'cutout' | 'obstacle' | 'avoid'; id: string; dx: number; dy: number; x0: number; y0: number } | { k: 'cells'; on: boolean; done: Set<string> } | { k: 'rect'; a: [number, number]; b: [number, number]; act: 'erase' | 'restore' | 'avoid' } | { k: 'run'; run: Run; a: [number, number]; by: number } | null;
+type Drag = { k: 'pan'; x: number; y: number; c: Cam } | { k: 'move'; t: 'device' | 'cutout' | 'obstacle' | 'avoid'; id: string; dx: number; dy: number; x0: number; y0: number } | { k: 'cells'; on: boolean; done: Set<string> } | { k: 'rect'; a: [number, number]; b: [number, number]; act: 'erase' | 'restore' | 'avoid' } | { k: 'run'; run: Run; a: [number, number]; by: number } | { k: 'place'; id: string; rot: Device['rot']; r: Rect; a: [number, number]; by: [number, number] } | null;
 interface Run { cables: string[]; cells: Cell[]; d: number }
 
 /** Prosty odcinek, do którego należy kanał, bez skrajnych pól: na nich muszą zmieścić się zakręty. */
@@ -106,8 +107,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
     if (from[0] === dev) { setFrom(from[1] === port ? null : [dev, port]); return; }
     const a = pr.devices.find(d => d.id === from[0])!, b = pr.devices.find(d => d.id === dev)!, pa = a.ports.find(x => x.id === from[1])!, pb = b.ports.find(x => x.id === port)!;
     const swap = pa.dir === 'in' && pb.dir === 'out', [A, ap, B, bp] = swap ? [b, pb, a, pa] : [a, pa, b, pb];
-    const kind = ap.kind === bp.kind ? ap.kind : ap.kind === 'video' || bp.kind === 'video' ? 'video' : 'data', name = `${bp.name} ${bp.kind.toUpperCase()}`;
-    const tp = kind === 'power' ? (A.zone === 'wall' && B.strip ? 'strip-lead' : A.strip || A.zone === 'wall' ? (B.watts > 60 || B.template === 'monitor' ? 'c13' : 'flat') : 'dc') : kind === 'video' ? (/HDMI/i.test(ap.name + bp.name) ? 'hdmi' : 'dp') : kind === 'audio' ? 'audio' : /LAN|WAN/i.test(name + ap.name) ? 'lan' : /USB-C|Laptop/i.test(ap.name + bp.name) ? 'usbc' : 'usba';
+    const tp = guessPorts(A, ap, B, bp), kind = CABLES.find(x => x.id === tp)!.kind;
     const id = newId('k', pr.cables), n = pr.cables.filter(c => c.kind === kind).length, cc: Cable = mkCable(tp, id, `${A.name} → ${B.name}`, `${A.id}.${ap.id}`, `${B.id}.${bp.id}`, { color: KIND_COLORS[kind][n % KIND_COLORS[kind].length] });
     edit(p => ({ ...p, cables: [...p.cables, cc] })); set({ sel: { t: 'cable', id } }); setFrom(null);
   };
@@ -126,6 +126,8 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
     if (o[0] === 'device' || o[0] === 'cutout' || o[0] === 'obstacle' || o[0] === 'avoid') {
       if (step === 'layout' && o[0] !== 'device') { set({ sel: null }); setDrag(pan()); return; }
       set({ sel: { t: o[0], id: o[1] } });
+      const own = step === 'layout' && live && !turn && o[0] === 'device' ? pr.devices.find(d => d.id === o[1] && d.zone === 'under') : undefined, was = own && placedNow(own, sol);
+      if (was) { setDrag({ k: 'place', id: was.id, rot: was.rot, r: was.rect, a: [x, y], by: [0, 0] }); return; }
       if (canMove(o[0])) { const r: Rect | undefined = o[0] === 'device' ? placedNow(pr.devices.find(d => d.id === o[1])!, sol)?.rect : o[0] === 'cutout' ? pr.desk.cutouts.find(b => b.id === o[1]) : o[0] === 'obstacle' ? pr.obstacles.find(b => b.id === o[1]) : pr.avoid.find(b => b.id === o[1]); if (r) setDrag({ k: 'move', t: o[0], id: o[1], dx: x - r.x, dy: y - r.y, x0: r.x, y0: r.y }); }
       return;
     }
@@ -143,6 +145,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
     else if (drag.k === 'cells') paint(x, y, drag);
     else if (drag.k === 'rect') setDrag({ ...drag, b: [x, y] });
     else if (drag.k === 'run') { const u = sol?.width ?? 1, m = drag.run.d === 0 ? y - drag.a[1] : x - drag.a[0]; setDrag({ ...drag, by: Math.round(m / (g.p * u)) * u }); }
+    else if (drag.k === 'place') { const by: [number, number] = [snap(x - drag.a[0]), snap(y - drag.a[1])]; if (by[0] !== drag.by[0] || by[1] !== drag.by[1]) { world?.nudge(drag.id, ...by); setDrag({ ...drag, by }); } }
     else { const nx = snap(x - drag.dx), ny = snap(y - drag.dy), rot = drag.t === 'device' ? placedNow(pr.devices.find(d => d.id === drag.id)!, sol)?.rot : undefined; world?.nudge(drag.id, nx - drag.x0, ny - drag.y0); edit(p => list(p, drag.t, drag.id, o => (o.x === nx && o.y === ny ? o : { ...o, x: nx, y: ny, ...(drag.t === 'device' ? { pinned: true, ...(rot !== undefined ? { rot } : {}) } : {}) })), `move${drag.id}`); }
   };
   const up = (e: PE) => {
@@ -153,6 +156,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       else { const hit: string[] = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const X = g.ox + (i + 0.5) * g.p, Y = g.oy + (j + 0.5) * g.p; if (X > r.x && X < r.x + r.w && Y > r.y && Y < r.y + r.d) hit.push(`${i},${j}`); } const H = new Set(hit); edit(p => ({ ...p, removed: drag.act === 'erase' ? [...new Set([...p.removed, ...hit])] : p.removed.filter(v => !H.has(v)) })); }
     }
     if (drag?.k === 'run' && drag.by) { const { run, by } = drag; useStore.getState().addLock({ kind: 'run', cables: run.cables, cells: shift(run, by), w: sol?.width ?? 1 }); useStore.getState().solve(); }
+    if (drag?.k === 'place' && (drag.by[0] || drag.by[1])) useStore.getState().place(drag.id, { pinned: true, x: Math.round(drag.r.x + drag.by[0]), y: Math.round(drag.r.y + drag.by[1]), rot: drag.rot });
     setDrag(null);
   };
   const shift = (r: Run, by: number): Cell[] => r.cells.map(([i, j]) => (r.d === 0 ? [i, j + by] : [i + by, j]));
@@ -160,18 +164,19 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   const press = useRef<[number, number]>([0, 0]), tap = (e: PE) => { if (!three || build || !world || Math.hypot(e.clientX - press.current[0], e.clientY - press.current[1]) > 4) return; const r = canvas.current!.getBoundingClientRect(), u = world.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); set({ sel: u?.cable ? { t: 'cable', id: String(u.cable) } : u?.id && u.kind !== 'plates' && u.kind !== 'nodes' && step === 'layout' ? { t: 'parts', ids: [String(u.id)] } : null }); };
 
   const cellBox = ([i, j]: Cell, s = 1) => q.r({ x: g.ox + i * g.p, y: g.oy + j * g.p, w: g.p * s, d: g.p * s }), ghost = drag?.k === 'run' && drag.by ? shift(drag.run, drag.by).map(v => cellBox(v, sol?.width ?? 1)) : [];
+  const held = drag?.k === 'place' && (drag.by[0] || drag.by[1]) ? { ...drag.r, x: drag.r.x + drag.by[0], y: drag.r.y + drag.by[1] } : null;
   const band = drag?.k === 'rect' ? q.r({ x: Math.min(drag.a[0], drag.b[0]), y: Math.min(drag.a[1], drag.b[1]), w: Math.abs(drag.a[0] - drag.b[0]), d: Math.abs(drag.a[1] - drag.b[1]) }) : null;
   const fp = from && (() => { const d = pr.devices.find(o => o.id === from[0]); return d ? `${d.name}: ${d.ports.find(o => o.id === from[1])?.name}` : ''; })();
   const other = sel && (sel.t === 'cutout' || sel.t === 'obstacle' || sel.t === 'avoid') ? sel.id : null, wiring = step === 'cables' && (!live || tool !== 'select');
-  const hint = three ? null : step === 'cables' && tool === 'via' ? t('Klikaj pola, przez które kabel ma przejść.', 'Click the cells this cable must pass through.') : step === 'cables' && tool === 'avoid' ? t('Zaznacz prostokąt, którego kable mają unikać.', 'Draw a rectangle for cables to avoid.') : fp ? t(`Od „${fp}”. Teraz wskaż drugi port.`, `From “${fp}”. Now pick the second port.`) : wiring && !pr.devices.length ? t('Najpierw dodaj sprzęt. Jego porty pojawią się tu jako kropki.', 'Add devices first. Their ports will show up here as dots.') : wiring ? t('Wskaż kropkę portu, a potem drugą, żeby połączyć je kablem.', 'Pick a port dot, then another, to join them with a cable.') : drag?.k === 'run' ? (drag.by ? t(`Przesunięcie o ${len(Math.abs(drag.by) * g.p)}. Puść, a reszta ułoży się od nowa.`, `Moved by ${len(Math.abs(drag.by) * g.p)}. Release to re-route the rest.`) : t('Przeciągnij odcinek, żeby go przesunąć i zablokować.', 'Drag this section to move and lock it.')) : step === 'desk' && mesh && tool !== 'select' ? (tool.startsWith('erase') ? t('Przeciągnij po polach, które chcesz usunąć.', 'Drag over the cells you want to remove.') : t('Przeciągnij po polach, które chcesz przywrócić.', 'Drag over the cells you want to restore.')) : null;
+  const hint = three ? null : step === 'cables' && tool === 'via' ? t('Klikaj pola, przez które kabel ma przejść.', 'Click the cells this cable must pass through.') : step === 'cables' && tool === 'avoid' ? t('Zaznacz prostokąt, którego kable mają unikać.', 'Draw a rectangle for cables to avoid.') : fp ? t(`Od „${fp}”. Teraz wskaż drugi port.`, `From “${fp}”. Now pick the second port.`) : wiring && !pr.devices.length ? t('Najpierw dodaj sprzęt. Jego porty pojawią się tu jako kropki.', 'Add devices first. Their ports will show up here as dots.') : wiring ? t('Wskaż kropkę portu, a potem drugą, żeby połączyć je kablem.', 'Pick a port dot, then another, to join them with a cable.') : drag?.k === 'run' ? (drag.by ? t(`Przesunięcie o ${len(Math.abs(drag.by) * g.p)}. Puść, a reszta ułoży się od nowa.`, `Moved by ${len(Math.abs(drag.by) * g.p)}. Release to re-route the rest.`) : t('Przeciągnij odcinek, żeby go przesunąć i zablokować.', 'Drag this section to move and lock it.')) : held ? t(`Od lewej ${len(held.x)}, od przodu ${len(held.y)}. Puść, a kable ułożą się od nowa.`, `${len(held.x)} from the left, ${len(held.y)} from the front. Release to route the cables again.`) : step === 'desk' && mesh && tool !== 'select' ? (tool.startsWith('erase') ? t('Przeciągnij po polach, które chcesz usunąć.', 'Drag over the cells you want to remove.') : t('Przeciągnij po polach, które chcesz przywrócić.', 'Drag over the cells you want to restore.')) : null;
   const views: [View, string][] = [['bottom', t('Od spodu', 'From below')], ['top', t('Z góry', 'From above')], ['3d', '3D']], photo = !failed;
   return <div className="viewer">
     <div ref={box} className={`stage${three ? ' free' : ''}${moving ? ' moving' : ''}${world ? ' ready' : ''}${turn ? ' turned' : ''}${failed ? ' plain' : ''}`}>
       <svg className="under" viewBox={vb} aria-hidden="true"><path d={deskPath(pr, q)} transform={`translate(${q.W * 0.01} ${q.H * 0.01}) scale(.98)`} /></svg>
       <canvas ref={canvas} onPointerDownCapture={e => { press.current = [e.clientX, e.clientY]; }} onPointerUp={tap} role="img" aria-label={t('Model 3D biurka', '3D model of the desk')} aria-hidden={!three} />
       <svg ref={svg} className={`over tool-${tool} step-${step}${drag ? ' dragging' : ''}`} viewBox={vb} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? t('Rysunek biurka od spodu', 'Desk drawing from below') : t('Rysunek biurka z góry', 'Desk drawing from above')}>
-        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={step === 'devices' && sel?.t === 'device' ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size} marks={build || parts.size > 0} ghosts={bottom && (step === 'devices' || wiring)} ruler={ruler} inch={unit === 'in'} t={t} len={len}>
-          {ghost.map((r, i) => <rect key={i} className="shift" {...r} />)}{band && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...band} />}
+        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={(step === 'devices' || (step === 'layout' && live)) && sel?.t === 'device' && !held ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size && sel?.t !== 'device'} marks={build || parts.size > 0} ghosts={bottom && (step === 'devices' || wiring)} ruler={ruler} inch={unit === 'in'} t={t} len={len}>
+          {ghost.map((r, i) => <rect key={i} className="shift" {...r} />)}{held && <rect className="shift" {...q.r(held)} />}{band && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...band} />}
         </Drawing>
       </svg>
       {hint && <p className="hint" role="status">{hint}</p>}
