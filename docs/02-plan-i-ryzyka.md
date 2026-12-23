@@ -15,7 +15,7 @@
 - `src/systems`: **pakiet systemu** (rozstaw, płytki, kanały, mocowania, źródła). Silnik zna tylko interfejs z `types.ts`.
   openGrid ma być kolejnym pakietem. Pilnuje tego test na sztucznej siatce 28 mm.
 - `src/engine`: czyste funkcje bez interfejsu. Z projektu powstaje lista elementów, a z niej **zarówno** model 3D, jak i lista części.
-- `src/ui`, `src/three`, `src/state`, `src/i18n`: reszta.
+- `src/ui`, `src/three`, `src/state`: interfejs, 3D i stan.
 
 Współrzędne w danych są zawsze w widoku z góry, z perspektywy osoby przy biurku: x w prawo, y od przodu do tyłu.
 Widok od spodu odbija tylko rysunek.
@@ -23,11 +23,11 @@ Widok od spodu odbija tylko rysunek.
 ## Algorytm
 
 1. Urządzenia bez przypięcia trafiają w miejsce o najmniejszej sumie odległości do tego, z czym się łączą.
-2. Kabel szuka najtańszej drogi (Dijkstra) po stanie: pole, kierunek, miejsce od ostatniego kształtu. Dzięki temu
+2. Kabel szuka najtańszej drogi (A*) po stanie: pole, kierunek, miejsce od ostatniego kształtu. Dzięki temu
    zakręt, T i X powstają tylko tam, gdzie zmieści się prawdziwy element.
 3. Kable są kilka razy wyjmowane i układane od nowa. Kilka kolejności startowych, stałe ziarno losowe, stała liczba prób.
 4. Sieć kanałów zamienia się w elementy, a proste odcinki dzieli programowanie dynamiczne pod drukarkę.
-5. Niezależny walidator sprawdza wynik. Układ z błędem nie jest pokazywany jako gotowy.
+5. Walidator sprawdza gotowy wynik, także w aplikacji. Wariant z błędem odpada, a gdy nie ma innego, dostaje wyraźny zakaz druku.
 
 To heurystyka, więc aplikacja mówi „najlepszy znaleziony układ”.
 

@@ -1,0 +1,47 @@
+# Stan projektu
+
+Stan na 2026-12-23.
+
+## Działa i jest sprawdzane testami
+
+- Siatka z resztą na brzegach, kształt L, przelotki, przeszkody z marginesem, ręczne usuwanie pól.
+- Rozmieszczanie listwy, zasilaczy i huba oraz prowadzenie kabli na 320 losowych biurkach. Osobny program kontrolny
+  szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
+- Tryby osobno, razem i auto, zasilanie z dala od danych, pary kabli.
+- Zablokowane odcinki zostają na miejscu po przeliczeniu.
+- Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
+- Strony w liście i instrukcji są takie same w widoku z góry i od spodu.
+- Zapis, wczytanie i link odtwarzają projekt bez zmian.
+- Repozytorium, jego historia i zbudowana aplikacja nie zawierają cudzych modeli.
+- Silnik działa też na sztucznej siatce 28 mm, więc openGrid wymaga nowego pakietu danych, nie zmian w algorytmie.
+
+- Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
+
+## Sprawdzone ręcznie na zrzutach
+
+Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, milimetry i cale. Tylko w Chromium.
+
+## Założenia
+
+- Części: płytki Original Octagon i kanały Underware 2.0. Nowe płytki MultiBuild nie mają gwintu i nie są obsługiwane.
+- Najwyżej 3 pola między snapami. To nasza ostrożność, bo autorzy nie podają odstępu.
+- Największa płytka to 12 pól. Limitu generatora nie sprawdzono.
+- Masa filamentu to szacunek z wymiarów, bez podpór i odpadów.
+- Wymiary urządzeń, średnice kabli i promienie zgięcia we wzorach to typowe wartości. Popraw je na swoje.
+- „Najlepszy znaleziony układ” to najlepszy z wielu prób, nie dowód, że lepszego nie ma.
+
+## Nie sprawdzono fizycznie
+
+- Niczego nie wydrukowano. Żaden wymiar nie jest zmierzony na prawdziwej części.
+- Pasowanie snapu Underware do dzisiejszej płytki z generatora Original.
+- Nośność w dół. Nikt jej nie publikuje, dlatego listwa i cięższe urządzenia dostają ostrzeżenie o drugim mocowaniu.
+- Nazwy pól w generatorze płytek mogły się zmienić. Pochodzą z publicznych stron, bez logowania.
+- Safari, Firefox i prawdziwy telefon.
+- Twoje biurko: folder `moje-biurko` nie zawiera danych.
+
+## Do szlifu
+
+- Kabel po blacie i do gniazdka jest rysowany jako prosta linia, a jego długość liczona z zapasem.
+- Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
+- Widok 3D pokazuje uproszczone bryły bez gwintów i zatrzasków.
+- Zmiana języka nie tłumaczy nazw w już otwartym projekcie.

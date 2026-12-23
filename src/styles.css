@@ -132,6 +132,7 @@ dialog { border: 0; border-radius: 14px; padding: 0; max-width: 620px; width: ca
 .dev .body { fill: #f3efe2; stroke: #29352f; stroke-width: 2.5; } .dev text { fill: #1b2622; } .dev .holder { fill: #9db3a8; stroke: #29352f; stroke-width: 1.5; }
 .dev.behind .body { fill: rgb(243 239 226 / .1); stroke: #d8e8df; stroke-dasharray: 10 7; stroke-width: 2; } .dev.behind text { fill: #d8e8df; font-weight: 500 !important; opacity: .85; }
 .dev.z-top:not(.behind) .body { fill: rgb(243 239 226 / .9); } .dev.z-floor .body { fill: rgb(20 40 34 / .35); stroke: #e8dcb4; stroke-dasharray: 4 6; } .dev.z-floor text { fill: #f0e8cd; } .dev.z-wall .body { fill: #f3efe2; }
+.step-result .dev.z-top:not(.behind) .body { fill: rgb(243 239 226 / .3); stroke: #f3efe2; } .step-result .dev.z-top:not(.behind) text { fill: #fff; }
 .dev.auto .body { stroke-dasharray: 9 5; } .dev.on .body { stroke: var(--mark); stroke-width: 7; stroke-dasharray: none; }
 .dev .wall-t { fill: #24322c; }
 .port { stroke: #fff; stroke-width: 2.5; cursor: pointer; } .port:hover, .port.from { stroke: var(--mark); stroke-width: 6; }
@@ -151,11 +152,11 @@ dialog { border: 0; border-radius: 14px; padding: 0; max-width: 620px; width: ca
 
 .sheet { display: none; }
 @media print {
-  @page { margin: 13mm; } #root { display: none; } html, body { height: auto; background: #fff; }
+  @page { margin: 13mm; } #root { display: none; } :root, html, body { height: auto; background: #fff; }
   .sheet { display: block; font-size: 10.5pt; --mat: #fff; --mat-line: #b9c4be; --mat-deep: #e3e7e4; --table: #fff; } .sheet * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .sheet h1 { font: 600 22pt/1.1 var(--head); } .sheet h2 { font: 600 15pt/1.2 var(--head); margin: 16pt 0 6pt; break-after: avoid; } .sheet h3 { font: 600 12pt/1.2 var(--head); margin: 10pt 0 4pt; break-after: avoid; }
   .pplan { width: 100%; max-height: 105mm; display: block; break-inside: avoid; } .pplan .mat { stroke: #000; stroke-width: 3; } .pplan .plate rect { stroke: #7e8b84; } .pplan .plate text { fill: #59655f; } .pplan .plate.on rect { stroke: #8a6a00; } .pplan .dev.behind .body { stroke: #7e8b84; } .pplan .dev.behind text { fill: #59655f; }
-  .bom { width: 100%; border-collapse: collapse; } .bom td { border-bottom: 1px solid #ccc; padding: 3pt 6pt 3pt 0; vertical-align: top; } .bom tr { break-inside: avoid; } .bom small { color: #555; font-size: 8pt; } .tick { white-space: nowrap; font-size: 13pt; }
+  .bom { width: 100%; border-collapse: collapse; } .bom td { border-bottom: 1px solid #ccc; padding: 3pt 6pt 3pt 0; vertical-align: top; } .bom td:last-child { white-space: nowrap; } .bom tr { break-inside: avoid; } .bom small { color: #555; font-size: 8pt; } .tick { white-space: nowrap; font-size: 13pt; }
   .beds.small { grid-template-columns: repeat(4, 1fr); } .beds figure, .sheet li { break-inside: avoid; } .sheet ol { list-style: decimal; padding-left: 20pt; } .sheet li { margin-bottom: 7pt; } .sheet li .pplan { max-height: 62mm; } .sheet footer { margin-top: 16pt; font-size: 8.5pt; color: #555; }
 }
 @media (prefers-reduced-motion: no-preference) { .busy-b i { transition: transform .12s linear; } }

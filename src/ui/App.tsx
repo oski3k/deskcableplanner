@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BRAND } from '../config/brand';
+import { namesIn } from '../data/names';
 import { emptyProject, sampleProject } from '../data/sample';
 import type { Solution } from '../engine/types';
 import { encodeProject, readProject } from '../state/io';
@@ -35,7 +36,7 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
   const csv = (s: Solution) => { const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`; save(`${slug(pr.name)}-${t('czesci', 'parts')}.csv`, '\ufeff' + [[t('Część', 'Part'), t('Rozmiar', 'Size'), t('Ilość', 'Quantity'), t('Masa szac. [g]', 'Est. mass [g]'), t('Numery', 'Numbers'), t('Ustawienia', 'Settings'), t('Gdzie', 'Where'), t('Autor', 'Author'), t('Licencja', 'Licence')], ...s.bom.map(r => [t(r.info.name), r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids.join(' '), r.info.settings.map(x => x.join('=')).join('; '), t(r.info.where), r.info.author, r.info.licence])].map(r => r.map(q).join(lang === 'pl' ? ';' : ',')).join('\r\n'), 'text/csv'); };
   const open = async (f?: File) => { if (!f) return; try { load(readProject(JSON.parse(await f.text()))); solve(); } catch { set({ msg: { pl: 'Ten plik nie jest projektem tej aplikacji. Wybierz plik zapisany przez „Zapisz projekt”.', en: 'This file is not a project from this app. Pick a file saved with “Save project”.' } }); } };
   return <details className="menu" ref={ref}><summary>{t('Projekt', 'Project')}</summary><div>
-    <button onClick={act(() => { load({ ...emptyProject(), name: t('Nowe biurko', 'New desk') }); set({ step: 'desk' }); })}>{t('Nowe biurko', 'New desk')}</button><button onClick={act(() => { load(sampleProject()); solve(); })}>{t('Otwórz przykład', 'Open the example')}</button><hr />
+    <button onClick={act(() => { load({ ...emptyProject(), name: t('Nowe biurko', 'New desk') }); set({ step: 'desk' }); })}>{t('Nowe biurko', 'New desk')}</button><button onClick={act(() => { load(namesIn(lang, sampleProject())); solve(); })}>{t('Otwórz przykład', 'Open the example')}</button><hr />
     <button onClick={act(() => save(`${slug(pr.name)}.${BRAND.fileExt}`, JSON.stringify(pr, null, 1), 'application/json'))}>{t('Zapisz projekt', 'Save project')}</button><button onClick={act(() => file.current?.click())}>{t('Wczytaj projekt', 'Load project')}</button><button onClick={act(() => void share())}>{t('Kopiuj link', 'Copy link')}</button><hr />
     <button disabled={!ready} onClick={act(() => csv(sol!))}>{t('Pobierz listę części (CSV)', 'Download part list (CSV)')}</button><button disabled={!ready} onClick={act(print)}>{t('Drukuj listę i instrukcję', 'Print list and instructions')}</button><hr />
     <div className="opts"><div className="seg" role="group" aria-label={t('Język', 'Language')}><button aria-pressed={lang === 'pl'} onClick={() => set({ lang: 'pl' })}>Polski</button><button aria-pressed={lang === 'en'} onClick={() => set({ lang: 'en' })}>English</button></div><div className="seg" role="group" aria-label={t('Jednostki', 'Units')}><button aria-pressed={unit === 'mm'} onClick={() => set({ unit: 'mm' })}>mm</button><button aria-pressed={unit === 'in'} onClick={() => set({ unit: 'in' })}>{t('cale', 'inches')}</button></div></div>

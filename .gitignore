@@ -14,3 +14,6 @@ pliki-multibuild/*
 *.stp
 *.stl
 !zestaw-probny/*.stl
+
+# Wynik npm run moje-biurko
+moje-biurko/projekt.*

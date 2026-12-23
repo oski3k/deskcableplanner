@@ -3,6 +3,7 @@ import { printer } from '../src/data/presets';
 import { sampleProject } from '../src/data/sample';
 import { solve } from '../src/engine/solve';
 import type { Project, Solution } from '../src/engine/types';
+import { checked } from '../src/engine/check';
 import { validate } from '../src/engine/validate';
 import { multiboard } from '../src/systems/multiboard';
 
@@ -17,4 +18,15 @@ describe('walidator naprawdę wykrywa błędy', () => {
     ['zakaz wspólnego kanału', (_, q) => { q.rules.mode = 'separate'; }], ['przeszkoda na trasie', (t, q) => { const c = t.channels[0].cells[0]; q.removed.push(`${c[0]},${c[1]}`); }],
   ];
   it.each(spoil)('%s', (_, f) => { const t = structuredClone(s), q = structuredClone(p); expect(validate(q, t, multiboard)).toEqual([]); f(t, q); expect(validate(q, t, multiboard).length).toBeGreaterThan(0); });
+});
+
+describe('kontrola w aplikacji', () => {
+  const p = sampleProject(), r = solve(p, undefined, 2), spoil = (s: Solution): Solution => ({ ...structuredClone(s), plates: s.plates.slice(1) });
+  it('przepuszcza dobre warianty i odrzuca zepsuty', () => {
+    expect(checked(p, r, multiboard).solutions).toEqual(r.solutions);
+    expect(checked(p, { ...r, solutions: [spoil(r.solutions[0]), ...r.solutions] }, multiboard).solutions).toEqual(r.solutions);
+  });
+  it('gdy wszystko jest zepsute, zabrania druku', () => {
+    const s = checked(p, { ...r, solutions: [spoil(r.solutions[0])] }, multiboard).solutions; expect(s).toHaveLength(1); expect(s[0].ok).toBe(false); expect(s[0].issues[0]).toMatchObject({ level: 'error', code: 'check' });
+  });
 });

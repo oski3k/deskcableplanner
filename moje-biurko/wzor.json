@@ -1,0 +1,23 @@
+{
+  "nazwa": "Moje biurko",
+  "blat": { "szerokosc": 1400, "glebokosc": 700, "grubosc": 25, "wysokosc": 740, "regulowane": false, "wysokosc_max": null, "odstep_od_sciany": 50, "wyciecie_L": null },
+  "przelotki": [{ "nazwa": "Przelotka", "x": 660, "y": 590, "srednica": 60 }],
+  "przeszkody": [
+    { "rodzaj": "noga", "nazwa": "Noga lewa", "x": 20, "y": 40, "szerokosc": 60, "glebokosc": 600 },
+    { "rodzaj": "noga", "nazwa": "Noga prawa", "x": 1320, "y": 40, "szerokosc": 60, "glebokosc": 600 }
+  ],
+  "drukarka": "bambu-256",
+  "urzadzenia": [
+    { "id": "listwa", "wzor": "strip", "nazwa": "Listwa", "szerokosc": 330, "glebokosc": 60, "wysokosc": 45, "waga_g": 700, "limit_W": 2300 },
+    { "id": "sciana", "wzor": "wall-power", "nazwa": "Gniazdko", "x": 1000, "y": 750 },
+    { "id": "monitor", "wzor": "monitor", "nazwa": "Monitor", "x": 350, "y": 450 },
+    { "id": "laptop", "wzor": "laptop", "nazwa": "Laptop", "x": 950, "y": 200 },
+    { "id": "zasilacz", "wzor": "psu", "nazwa": "Zasilacz laptopa" }
+  ],
+  "kable": [
+    { "nazwa": "Przewód listwy", "wzor": "strip-lead", "od": "sciana.o1", "do": "listwa.in", "mam_mm": 3000 },
+    { "nazwa": "Zasilanie monitora", "wzor": "c13", "od": "listwa.out1", "do": "monitor.ac", "mam_mm": 1800 },
+    { "nazwa": "Zasilanie zasilacza", "wzor": "flat", "od": "listwa.out3", "do": "zasilacz.ac", "mam_mm": 1000 },
+    { "nazwa": "Ładowanie laptopa", "wzor": "dc", "od": "zasilacz.dc", "do": "laptop.pwr", "mam_mm": 1800 }
+  ]
+}

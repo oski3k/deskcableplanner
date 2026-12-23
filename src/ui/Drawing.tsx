@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { portWorld } from '../engine/devices';
+import { useStore } from '../state/store';
 import { buildGrid, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
 import { lanes, rounded, routePoints } from '../engine/paths';
 import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
@@ -42,7 +43,7 @@ export function Drawing(p: DrawingProps) {
   const deskPath = useMemo(() => { const c = (x: number, y: number) => `${q.x(x)} ${q.y(y)}`, W = D.width, H = D.depth; if (!n) return `M${c(0, 0)}L${c(W, 0)}L${c(W, H)}L${c(0, H)}z`; return D.notch.side === 'left' ? `M${c(n.w, 0)}L${c(W, 0)}L${c(W, H)}L${c(0, H)}L${c(0, n.d)}L${c(n.w, n.d)}z` : `M${c(0, 0)}L${c(n.x, 0)}L${c(n.x, n.d)}L${c(W, n.d)}L${c(W, H)}L${c(0, H)}z`; }, [D, q]);
   const shapes = useMemo(() => res?.channels.map(c => { const m = c.cells[Math.floor(c.cells.length / 2)], a = c.spec.kind === 'I' ? m : c.at, w = c.spec.w / 2; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: [q.x(g.ox + (a[0] + (c.spec.kind === 'I' ? 0.5 : w)) * g.p), q.y(g.oy + (a[1] + (c.spec.kind === 'I' ? 0.5 : w)) * g.p)] }; }) ?? [], [res, g, q]);
   const wires = useMemo(() => { if (!res) return []; const l = lanes(pr, res, pack); return res.routes.flatMap(r => { const c = pr.cables.find(x => x.id === r.id); if (!c) return []; const w = routePoints(r, g, pack, res.width, l.get(r.id) ?? 0); return [{ c, from: path(w.from, q), mid: w.mid.length > 1 ? path(rounded(w.mid, 14), q) : '', to: path(w.to, q) }]; }); }, [res, g, q, pr.cables]);
-  const tick = D.width > 2600 ? 500 : 200, ticks = (L: number) => Array.from({ length: Math.floor(L / 50) + 1 }, (_, i) => i * 50);
+  const tick = D.width > 2600 ? 500 : 200, inch = useStore(s => s.unit) === 'in', small = inch ? 50.8 : 50, every = inch ? (D.width > 2600 ? 10 : 5) : tick / 50, ticks = (L: number) => Array.from({ length: Math.floor(L / small + 1e-6) + 1 }, (_, i) => ({ v: i * small, big: i % every === 0, n: inch ? i * 2 : i * 50 }));
   const fs = Math.max(13, D.width / 85), under = p.bottom;
   const devs = pr.devices.flatMap(d => { const a = deviceNow(d, sol); return a && p.hide !== d.id ? [{ d, a }] : []; }).sort((a, b) => Number(a.d.zone === 'under') - Number(b.d.zone === 'under'));
 
@@ -71,8 +72,8 @@ export function Drawing(p: DrawingProps) {
     {p.rats && pr.cables.map(c => { const e = [c.from, c.to].map(x => { const d = pr.devices.find(y => y.id === x.device), a = d && deviceNow(d, sol), o = d?.ports.find(y => y.id === x.port); return d && a && o ? portWorld(d, o, a.rect, a.rot) : null; }); if (!e[0] || !e[1]) return null; const on = p.cable === c.id, m: [number, number][] = [[e[0].x, e[0].y], ...c.via.map(([i, j]): [number, number] => [g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p]), [e[1].x, e[1].y]]; return <g key={c.id} data-h={`cable:${c.id}`} className={`rat${on ? ' on' : ''}${p.cable && !on ? ' dim' : ''}`} stroke={c.color}><path className="hit" d={path(m.map(x => [x[0], x[1], 0]), q)} /><path d={path(m.map(x => [x[0], x[1], 0]), q)} />{on && c.via.map(([i, j]) => <circle key={`${i},${j}`} cx={q.x(g.ox + (i + 0.5) * g.p)} cy={q.y(g.oy + (j + 0.5) * g.p)} r={10} fill={c.color} />)}</g>; })}
     {p.ports && devs.map(({ d, a }) => <g key={d.id}>{d.ports.map(o => { const w = portWorld(d, o, a.rect, a.rot); return <circle key={o.id} data-h={`port:${d.id}:${o.id}`} className={`port${p.from === `${d.id}:${o.id}` ? ' from' : ''}`} cx={q.x(w.x)} cy={q.y(w.y)} r={9} fill={PORT_COLORS[o.kind]}><title>{`${d.name}: ${o.name}`}</title></circle>; })}</g>)}
     <g className="ruler" fontSize={fs * 0.8}>
-      {ticks(D.width).map(v => <g key={v}><path d={`M${q.x(v)} ${D.depth + 6}v${v % tick ? 5 : 11}`} />{v % tick === 0 && <text x={q.x(v)} y={D.depth + 20 + fs * 0.6}>{v}</text>}</g>)}
-      {ticks(D.depth).map(v => <g key={v}><path d={`M-6 ${q.y(v)}h${v % tick ? -5 : -11}`} />{v % tick === 0 && <text x={-22} y={q.y(v)} style={{ textAnchor: 'end' }}>{v}</text>}</g>)}
+      {ticks(D.width).map(({ v, big, n }) => <g key={n}><path d={`M${q.x(v)} ${D.depth + 6}v${big ? 11 : 5}`} />{big && <text x={q.x(v)} y={D.depth + 20 + fs * 0.6}>{n}{inch ? '″' : ''}</text>}</g>)}
+      {ticks(D.depth).map(({ v, big, n }) => <g key={n}><path d={`M-6 ${q.y(v)}h${big ? -11 : -5}`} />{big && <text x={-22} y={q.y(v)} style={{ textAnchor: 'end' }}>{n}{inch ? '″' : ''}</text>}</g>)}
       <text className="side" x={D.width / 2} y={D.depth + 34 + fs * 1.6} fontSize={fs}>{t('PRZÓD, tu siedzisz', 'FRONT, you sit here')}</text>
       <text className="side" x={D.width / 2} y={-14} fontSize={fs}>{t('TYŁ', 'BACK')}</text>
       <text className="side" x={0} y={-14} fontSize={fs} style={{ textAnchor: 'start' }}>{under ? t('prawa strona biurka', 'right side of the desk') : t('lewa strona biurka', 'left side of the desk')}</text>

@@ -1,3 +1,4 @@
+import { portsIn } from '../data/names';
 import { useMemo } from 'react';
 import { CABLES, DEVICES, KIND_COLORS, OBSTACLES, PRINTERS } from '../data/presets';
 import { buildGrid, gridIssues, OK } from '../engine/grid';
@@ -73,7 +74,7 @@ const KINDS = (t: (a: string, b: string) => string): [CableKind, string][] => [[
 export function DevicesStep() {
   const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), sol = useSolution(), { edit, set } = useStore.getState(), pack = getSystem(pr.system);
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', t('Na biurku', 'On the desk')], ['under', t('Pod blatem', 'Under the desk')], ['floor', t('Na podłodze', 'On the floor')], ['wall', t('Na ścianie', 'On the wall')]], sides: [Side, string][] = [['front', t('przód', 'front')], ['back', t('tył', 'back')], ['left', t('lewy bok', 'left')], ['right', t('prawy bok', 'right')], ['bottom', t('spód', 'bottom')]];
-  const add = (id: string) => { const tp = DEVICES.find(x => x.id === id)!, m = tp.make(), nid = newId('d', pr.devices), same = pr.devices.filter(d => d.template === id).length; edit(p => ({ ...p, devices: [...p.devices, { ...m, id: nid, name: tp.name[lang] + (same ? ` ${same + 1}` : ''), x: Math.round((p.desk.width - m.w) / 2 / 5) * 5 + same * 40, y: m.zone === 'wall' ? p.desk.depth + p.desk.wallGap : Math.max(0, Math.round((p.desk.depth - m.d - 30) / 5) * 5) }] })); set({ sel: { t: 'device', id: nid } }); };
+  const add = (id: string) => { const tp = DEVICES.find(x => x.id === id)!, m = portsIn(lang, tp.make()), nid = newId('d', pr.devices), same = pr.devices.filter(d => d.template === id).length; edit(p => ({ ...p, devices: [...p.devices, { ...m, id: nid, name: tp.name[lang] + (same ? ` ${same + 1}` : ''), x: Math.round((p.desk.width - m.w) / 2 / 5) * 5 + same * 40, y: m.zone === 'wall' ? p.desk.depth + p.desk.wallGap : Math.max(0, Math.round((p.desk.depth - m.d - 30) / 5) * 5) }] })); set({ sel: { t: 'device', id: nid } }); };
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
   return <>
     <p className="lead">{t('Dodaj sprzęt i przeciągnij go na rysunku. Listwę, zasilacze i hub aplikacja może rozmieścić sama.', 'Add your gear and drag it on the drawing. The app can place strips, bricks and hubs for you.')}</p>

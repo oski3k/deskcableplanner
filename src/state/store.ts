@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { BRAND } from '../config/brand';
+import { namesIn } from '../data/names';
 import { sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
 import type { Lock, Project, Solution, SolveResult } from '../engine/types';
@@ -31,10 +32,11 @@ export const signature = (p: Project) => JSON.stringify({ ...p, name: '', progre
 let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
+const lang0: Lang = (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en');
 export const useStore = create<State>((set, get) => ({
-  project: saved ?? sampleProject(), past: [], future: [], tag: '', tagAt: 0,
+  project: saved ?? namesIn(lang0, sampleProject()), past: [], future: [], tag: '', tagAt: 0,
   step: 'result', view: 'bottom', sel: null, tool: 'select', tab: 'summary', stepId: null,
-  lang: (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en'), unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
+  lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), n = f(s.project); if (n === s.project) return;

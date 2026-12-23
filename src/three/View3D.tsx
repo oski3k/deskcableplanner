@@ -13,7 +13,7 @@ export default function View3D() {
   const project = useStore(s => s.project), sol = useSolution(), sel = useStore(s => s.sel), lids = useStore(s => s.lids), set = useStore(s => s.set), solvedProject = useRef(project);
   useEffect(() => { solvedProject.current = useStore.getState().project; }, [sol]);
 
-  const aim = (from: 'below' | 'side' | 'above') => { const c = ctx.current; if (!c) return; const D = solvedProject.current.desk, m = new THREE.Vector3(D.width / 2, D.depth / 2, -20), R = Math.max(D.width / Math.max(0.4, c.cam.aspect), D.depth) / (2 * Math.tan(c.cam.fov * Math.PI / 360)) * (from === 'below' ? 1.12 : 1.3); const v = { below: [0.12, 0.42, -0.9], side: [-0.35, -0.9, -0.25], above: [0.3, -0.75, 0.6] }[from]; c.cam.position.copy(m).add(new THREE.Vector3(...v).normalize().multiplyScalar(R)); c.ctl.target.copy(m); c.ctl.update(); c.draw(); };
+  const aim = (from: 'below' | 'side' | 'above') => { const c = ctx.current; if (!c) return; const D = solvedProject.current.desk, m = new THREE.Vector3(D.width / 2, D.depth / 2, -20), R = Math.max(D.width / Math.max(0.4, c.cam.aspect), D.depth) / (2 * Math.tan(c.cam.fov * Math.PI / 360)) * (from === 'below' ? 1.12 : 1.3); const v = { below: [0, 0.4, -0.9], side: [-0.35, -0.9, -0.25], above: [0.3, -0.75, 0.6] }[from]; c.cam.position.copy(m).add(new THREE.Vector3(...v).normalize().multiplyScalar(R)); c.ctl.target.copy(m); c.ctl.update(); c.draw(); };
 
   useEffect(() => {
     const el = box.current!; let gl: THREE.WebGLRenderer;

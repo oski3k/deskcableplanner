@@ -1,5 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import { usedPorts } from './devices';
+import { notchRect } from './grid';
 import { plugFits } from './ends';
 import type { CableRoute, Issue, PlateInst, Project } from './types';
 import { mm, T } from './util';
@@ -8,7 +9,9 @@ import { mm, T } from './util';
 export const HEAVY_G = 1000;
 
 export function projectSafety(pr: Project): Issue[] {
-  const out: Issue[] = [], dev = new Map(pr.devices.map(d => [d.id, d]));
+  const out: Issue[] = [], dev = new Map(pr.devices.map(d => [d.id, d])), n = notchRect(pr);
+  const off = (r: { x: number; y: number; w: number; d: number }) => { const x = r.x + r.w / 2, y = r.y + r.d / 2; return x < 0 || y < 0 || x > pr.desk.width || y > pr.desk.depth || !!n && x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.d; };
+  for (const o of [...pr.obstacles, ...pr.desk.cutouts, ...pr.devices.filter(d => d.zone === 'top').map(d => (d.rot % 180 ? { ...d, w: d.d, d: d.w } : d))]) if (off(o)) out.push({ level: 'warn', code: 'off-desk', refs: [o.id], text: T(`„${o.name}” leży poza blatem.`, `“${o.name}” lies outside the desk.`), fix: T('Przesuń na blat albo usuń.', 'Move it onto the desk or delete it.') });
   const feeds = new Map<string, string[]>(); // listwa/zasilacz -> co z niej czerpie
   for (const c of pr.cables) if (c.kind === 'power') {
     const a = dev.get(c.from.device), b = dev.get(c.to.device); if (!a || !b) continue;
@@ -17,7 +20,7 @@ export function projectSafety(pr: Project): Issue[] {
     const dst = src === a ? b : a; feeds.set(src.id, [...(feeds.get(src.id) ?? []), dst.id]);
     if (src.strip && dst.strip) out.push({ level: 'error', code: 'daisy-chain', refs: [src.id, dst.id, c.id], text: T(`Listwa „${dst.name}” jest wpięta w listwę „${src.name}”. Łączenie szeregowe grozi przegrzaniem.`, `Power strip “${dst.name}” is plugged into strip “${src.name}”. Chaining strips can overheat them.`), fix: T('Podłącz każdą listwę do osobnego gniazda w ścianie.', 'Plug each strip into its own wall outlet.') });
   }
-  const load = (id: string, seen: Set<string>): number => { if (seen.has(id)) return 0; seen.add(id); return (feeds.get(id) ?? []).reduce((s, q) => s + (dev.get(q)!.strip ? load(q, seen) : dev.get(q)!.watts + load(q, seen)), 0); };
+  const load = (id: string, seen: Set<string>): number => { if (seen.has(id)) return 0; seen.add(id); return (feeds.get(id) ?? []).reduce((s, q) => s + (dev.get(q)!.strip ? load(q, seen) : /* zasilacz tylko przekazuje moc dalej */ Math.max(dev.get(q)!.watts, load(q, seen))), 0); };
   for (const d of pr.devices) if (d.strip) {
     const l = load(d.id, new Set());
     if (d.stripMax && l > d.stripMax) out.push({ level: 'error', code: 'overload', refs: [d.id], text: T(`„${d.name}” jest przeciążona: ${l} W przy limicie ${d.stripMax} W.`, `“${d.name}” is overloaded: ${l} W with a ${d.stripMax} W limit.`), fix: T('Przenieś część urządzeń do innego gniazda.', 'Move some devices to another outlet.') });
