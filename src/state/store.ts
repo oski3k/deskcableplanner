@@ -29,8 +29,8 @@ const read = (k: string) => { try { return localStorage.getItem(`${K}:${k}`); } 
 const write = (k: string, v: string) => { try { localStorage.setItem(`${K}:${k}`, v); } catch { /* prywatny tryb: działamy bez zapisu */ } };
 const saved = (() => { const s = read('project'); if (!s) return null; try { return readProject(JSON.parse(s)); } catch { return null; } })();
 
-/** Odcisk danych, które wpływają na układ. Odhaczanie i zmiana nazwy projektu nie unieważniają wyniku. */
-export const signature = (p: Project) => JSON.stringify({ ...p, name: '', progress: null });
+/** Odcisk danych, które wpływają na układ. Odhaczanie, zmiana nazwy projektu, miejsce siedzenia i blokada sprzętu nie unieważniają wyniku. */
+export const signature = (p: Project) => JSON.stringify({ ...p, name: '', progress: null, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) });
 let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 

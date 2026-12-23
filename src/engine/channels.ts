@@ -63,7 +63,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
       run.forEach((n, k) => { if ((k === 0 && sa) || (k === run.length - 1 && sz)) return; const [i, j] = org(n); for (let t = 0; t < W; t++) { const r: Cell[] = []; for (let u = 0; u < W; u++) r.push(horiz ? [i + t, j + u] : [i + u, j + t]); cells.push(r); } });
       const rowsOff = sa ? net.reach[a] : 0, body = cells.slice(rowsOff, cells.length - (sz ? net.reach[z] : 0));
       const n = body.length; if (n <= 0) continue;
-      const h = heights.get(comp.get(a)!)!, cableIds = [...new Set(run.flatMap(k => net.nodeCables.get(k) ?? []))].sort();
+      const h = heights.get(comp.get(a)!)!, /* z odcinków, nie z pól: przez pole skrzyżowania idą też kable w poprzek */ cableIds = [...new Set((run.length > 1 ? run.slice(1).map((_, k) => net.edgeCables.get(net.edge(run[k], f))) : [net.nodeCables.get(a)]).flatMap(l => l ?? []))].sort();
       const cutRows: number[] = [];
       run.forEach((m, k) => { if (net.reach[m] === 0 && net.exits[m]) cutRows.push((k - (sa ? 1 : 0)) * W + (W >> 1) - rowsOff); });
       if (n <= 2 && !cutRows.length) {

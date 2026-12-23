@@ -7,17 +7,17 @@ import { deviceName, directPath, endCands, lattice, type Direct, type Lattice } 
 import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { freePath, planCoils, shortage } from './lengths';
 import { makePlates, minimalCells } from './plates';
-import { bendInC, bendInL, Net, occupied, type RCable, type Route, type Weights } from './router';
+import { bendInC, bendInL, Net, occupied, type Cand, type RCable, type Route, type Weights } from './router';
 import { projectSafety, resultSafety } from './safety';
 import type { Cable, CableRoute, Cell, ChannelInst, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult } from './types';
 import { mm, opp, overlap, polyLen, rng, T } from './util';
 
 export const WEIGHTS: Record<Preference, Weights> = {
-  tidy: { len: 0.4, fresh: 0.6, bend: 40, joint: 0, cut: 300, cross: 30, near: 20 },
-  shortest: { len: 1, fresh: 0.25, bend: 12, joint: 10, cut: 15, cross: 40, near: 6 },
-  bends: { len: 0.5, fresh: 0.3, bend: 260, joint: 50, cut: 15, cross: 60, near: 6 },
-  filament: { len: 0.2, fresh: 2.2, bend: 15, joint: 15, cut: 10, cross: 40, near: 6 },
-  easy: { len: 0.4, fresh: 1.1, bend: 110, joint: 120, cut: 40, cross: 200, near: 12 },
+  tidy: { len: 0.4, fresh: 0.6, bend: 40, joint: 0, cut: 300, cross: 30, near: 20, side: 60, over: 120 },
+  shortest: { len: 1, fresh: 0.25, bend: 12, joint: 10, cut: 300, cross: 40, near: 6, side: 18, over: 120 },
+  bends: { len: 0.5, fresh: 0.3, bend: 260, joint: 50, cut: 300, cross: 60, near: 6, side: 18, over: 120 },
+  filament: { len: 0.2, fresh: 2.2, bend: 15, joint: 15, cut: 300, cross: 40, near: 6, side: 18, over: 120 },
+  easy: { len: 0.4, fresh: 1.1, bend: 110, joint: 120, cut: 300, cross: 200, near: 12, side: 18, over: 120 },
 };
 export const PREF_TITLE = {
   tidy: T('Połączona sieć', 'Connected network'),
@@ -25,25 +25,29 @@ export const PREF_TITLE = {
   filament: T('Najmniej filamentu', 'Least filament'), easy: T('Najłatwiejszy montaż', 'Easiest assembly'),
 };
 /** Gdy kabel użytkownika jest za krótki na zwykłą trasę, liczy się już tylko prawdziwa długość. */
-const TIGHT: Weights = { len: 1, fresh: 0.02, bend: 2, joint: 2, cut: 1, cross: 8, near: 0 };
+const TIGHT: Weights = { len: 1, fresh: 0.02, bend: 2, joint: 2, cut: 1, cross: 8, near: 0, side: 18, over: 10 };
 const SEEDS = 8, PASSES = 3;
+/** Kabel wchodzi do sieci przez otwarty koniec, T lub X. Dziura w ściance zostaje, gdy nic innego się nie mieści, więc układ z nią przegrywa. */
+const CUT = 400;
 
 const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
 /** nets: osobne sieci kanałów, cuts: wycięcia boczne; short: kable, które nie sięgną; tight: sięgną na styk; over: ile milimetrów brakuje razem */
 type Rough = Metrics & { failed: number; loose: number; nets: number; cuts: number; short: number; tight: number; over: number };
 /** Mniej znaczy lepiej. Najpierw komplet kabli, potem główny cel, na końcu drobne przewagi (m.in. mało kabla luzem). */
-const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.short * 1e5 + m.tight * 1500 + m.over * 5 + m.loose * 0.12 + (p === 'tidy' ? m.nets * 250 + m.cuts * 120 + m.loose * 0.5 + m.cableLength * 0.3 + m.parts * 10 + m.bends * 10 : p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
+const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.short * 1e5 + m.tight * 1500 + m.over * 5 + m.loose * 0.12 + m.cuts * CUT + (p === 'tidy' ? m.nets * 250 + m.loose * 0.5 + m.cableLength * 0.3 + m.parts * 10 + m.bends * 10 : p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
   : p === 'filament' ? m.filament * 12 + m.cableLength * 0.1 : m.parts * 90 + m.bends * 40 + m.cableLength * 0.1);
 export const netsOf = (l: ChannelInst[]) => new Set(l.map(c => c.comp)).size;
 const goalOf = (p: Preference, m: Metrics, nets: number) => (p === 'tidy' ? nets : p === 'shortest' ? m.cableLength : p === 'bends' ? m.bends : p === 'filament' ? m.filament : m.parts);
 
 export function pairRule(pr: Project, a: string, b: string) { return pr.rules.pairs.find(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))?.rule; }
+/** Czy kabel ma mieć prowadnicę tylko dla siebie: jego własny wybór albo zasada dla całego biurka. */
+export const ownChannel = (pr: Project, c: Cable) => c.solo ?? pr.rules.mode === 'separate';
 export function makeCompat(pr: Project) {
-  const kind = new Map(pr.cables.map(c => [c.id, c.kind === 'power']));
+  const kind = new Map(pr.cables.map(c => [c.id, c.kind === 'power'])), own = new Map(pr.cables.map(c => [c.id, ownChannel(pr, c)]));
   return (a: string, b: string) => {
     const r = pairRule(pr, a, b);
     if (r) return r === 'together';
-    if (pr.rules.mode === 'separate') return false;
+    if (own.get(a) || own.get(b)) return false;
     return !(pr.rules.separatePower && kind.get(a) !== kind.get(b));
   };
 }
@@ -60,6 +64,12 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
   const failed: Draft['failed'] = [], direct = new Map<string, Direct>(), cables = new Map<string, RCable>();
   const fail = (c: Cable, issue: Issue) => { failed.push({ cable: c.id, issue }); };
 
+  /** Węzły pod luźnym odcinkiem od kanału do portu, bez samego wylotu. */
+  const over = (q: Omit<Cand, 'over'>): Cand => {
+    const s = new Set<number>();
+    for (let i = 1; i < q.path.length; i++) { const a = q.path[i - 1], b = q.path[i]; if (a[2] > 0 || b[2] > 0 || a[2] < -200 || b[2] < -200) continue; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(l / 8); for (let t = 0; t <= m && m; t++) { const x = Math.floor((a[0] + (b[0] - a[0]) * t / m - g.ox) / g.p / W), y = Math.floor((a[1] + (b[1] - a[1]) * t / m - g.oy) / g.p / W); if (x >= 0 && y >= 0 && x < lat.mx && y < lat.my) s.add(y * lat.mx + x); } }
+    s.delete(q.n); return { ...q, over: [...s] };
+  };
   for (const c of pr.cables) {
     const d = directPath(pr, pl, c); if (d) { direct.set(c.id, d); continue; }
     const A = endCands(pr, g, pack, pl, lat, avail, c, c.from), B = endCands(pr, g, pack, pl, lat, avail, c, c.to);
@@ -71,8 +81,9 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
     const zones = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id));
     const avoid = zones.length ? blocked(k => { const r = { x: g.ox + (k % g.nx) * g.p, y: g.oy + ((k / g.nx) | 0) * g.p, w: g.p, d: g.p }; return zones.some(z => overlap(z, r, 1)); }) : null;
     const node = ([i, j]: Cell) => Math.floor(j / W) * lat.mx + Math.floor(i / W);
-    cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands, ends: B.cands, via: c.via.map(node), avoid, bonus: pr.rules.pairs.some(q => q.rule === 'together' && (q.a === c.id || q.b === c.id)), canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
+    cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands.map(over), ends: B.cands.map(over), via: c.via.map(node), avoid, bonus: pr.rules.pairs.some(q => q.rule === 'together' && (q.a === c.id || q.b === c.id)), canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
   }
+  const holes = new Set([...cables.values()].filter(c => c.canCut).map(c => c.id)); for (const c of cables.values()) c.canCut = false;
   const compat = makeCompat(pr), bonus = (a: string, b: string) => pairRule(pr, a, b) === 'together';
   const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => pl.used[k] === 1 || g.s[k] === OBSTACLE));
   const w = { ...WEIGHTS[pref] }; if (pr.rules.mode === 'together') w.fresh = w.fresh * 3 + 1;
@@ -125,6 +136,7 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
     }
     for (const id of order) tryRoute(id);
   }
+  for (const id of order) if (!routes.has(id) && holes.has(id)) { cables.get(id)!.canCut = true; tryRoute(id); }
   // kabel za krótki na drogę pod blatem idzie po wierzchu, jeśli tam sięgnie lepiej
   for (const id of order) {
     const c = own.get(id)!, k = lack(id, routes.get(id)); if (!k || runLocks.has(id) || c.via.length) continue;
@@ -223,6 +235,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   const sx = new Set<string>(), sy = new Set<string>(); for (const [k, v] of own) { const [i, j] = k.split(',').map(Number); if (own.get(`${i - 1},${j}`) !== v) sx.add(k); if (own.get(`${i},${j - 1}`) !== v) sy.add(k); }
   const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), spools = planCoils(pr, g, pack, d.placement, routes, ch.list, d.W, k => cells.has(k)), bom = makeBom(pack, plates, ch.list, holders, spools);
   const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack)];
+  for (const c of ch.list) if (c.spec.cuts?.length) issues.push({ level: 'info', code: 'cut', refs: [c.id], text: T(`W ${c.id} kabel wchodzi przez boczne wycięcie, bo T się tam nie mieści.`, `In ${c.id} a cable enters through a side cutout because a T does not fit there.`), fix: T('Odsuń urządzenie od tego kanału o 2–3 pola i ułóż ponownie.', 'Move the device 2–3 cells away from that channel and route again.') });
   if (skipped) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
   if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
   if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: T('Na tej drukarce nie mieści się nawet najmniejsza płytka.', 'Not even the smallest plate fits this printer.') });

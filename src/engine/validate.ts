@@ -1,10 +1,11 @@
 import type { SystemPack } from '../systems/types';
-import { buildGrid, OK } from './grid';
+import { buildGrid, clamps, OK } from './grid';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
 import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
 import { channelKey, holderKey, plateKey, spoolKey } from './bom';
 import { COIL_FROM, woundBend } from './spools';
+import { outline, polyHit, rectPoly, rotOf, segPoly } from './shape';
 import { DX, DY, fits, segHits } from './util';
 
 const k = (c: Cell) => `${c[0]},${c[1]}`;
@@ -36,7 +37,8 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (!h.snaps.length) err.push(`${h.id} bez mocowania`);
     if (!fits(pack.holder.size(h.spec), pr.printer)) err.push(`${h.id} nie mieści się na drukarce`);
   }
-  for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under') for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.ox + i * P, y = g.oy + j * P; if (d.outer.x < x + P - 0.5 && d.outer.x + d.outer.w > x + 0.5 && d.outer.y < y + P - 0.5 && d.outer.y + d.outer.d > y + 0.5) { if (holderCells.has(k([i, j]))) err.push(`urządzenia nachodzą na siebie w ${i},${j}`); holderCells.add(k([i, j])); } }
+  const tilted = (d: Solution['devices'][number]) => outline(pr.devices.find(q => q.id === d.id)!, d.rect, d.rot);
+  for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under') for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.ox + i * P, y = g.oy + j * P; if (d.outer.x < x + P - 0.5 && d.outer.x + d.outer.w > x + 0.5 && d.outer.y < y + P - 0.5 && d.outer.y + d.outer.d > y + 0.5 && (d.rot % 90 === 0 || polyHit(tilted(d), rectPoly({ x, y, w: P, d: P }), 0.5))) { if (holderCells.has(k([i, j]))) err.push(`urządzenia nachodzą na siebie w ${i},${j}`); holderCells.add(k([i, j])); } }
   for (const c of s.channels) {
     const q = pack.channel.prints(c.spec);
     if (!fits(q.base, pr.printer) || !fits(q.lid, pr.printer)) err.push(`${c.id} nie mieści się na drukarce`);
@@ -111,8 +113,8 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       if (!outs.length) err.push(`${c.id}: zasłonięty wylot kanału w ${k(end!)}`);
       if (W === 1 && deg > 1 && !(ch.spec.kind === 'I' && ch.spec.cuts?.some(t => k([ch.at[0] + DX[ch.dirs[0]] * t, ch.at[1] + DY[ch.dirs[0]] * t]) === k(N[i])))) err.push(`${c.id}: wyjście przez ściankę w ${k(N[i])}`);
     }
-    const cf = pr.cables.find(q => q.id === r.id)!, others = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under' && d.id !== cf.from.device && d.id !== cf.to.device).map(d => d.rect);
-    for (const path of [r.startFree, r.endFree]) for (let i = 1; i < path.length; i++) if (path[i][2] < 0 && path[i - 1][2] < 0 && path[i][2] > -120 && path[i - 1][2] > -120 && [...pr.obstacles, ...others].some(q => segHits(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q))) err.push(`${c.id}: wolny odcinek przechodzi przez przeszkodę`);
+    const cf = pr.cables.find(q => q.id === r.id)!, others = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under' && d.id !== cf.from.device && d.id !== cf.to.device), flat = [...pr.obstacles, ...clamps(pr), ...others.filter(d => d.rot % 90 === 0).map(d => d.rect)], skew = others.filter(d => d.rot % 90).map(tilted);
+    for (const path of [r.startFree, r.endFree]) for (let i = 1; i < path.length; i++) if (path[i][2] < 0 && path[i - 1][2] < 0 && path[i][2] > -120 && path[i - 1][2] > -120 && (flat.some(q => segHits(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q)) || skew.some(q => segPoly(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q)))) err.push(`${c.id}: wolny odcinek przechodzi przez przeszkodę`);
     if (r.needed + 1e-6 < r.length) err.push(`${c.id}: zapas ujemny`);
   }
   // długości: każdy brak musi być nazwany, a długość policzona z tego samego przebiegu, który widać
@@ -134,15 +136,15 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   coils.forEach(({ id, b }, i) => {
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: zwój poza blatem`);
     for (const c of s.channels) if (c.cells.some(q => hit(b, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P }))) err.push(`${id}: zwój na kanale ${c.id}`);
-    for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && hit(b, d.outer)) err.push(`${id}: zwój na urządzeniu ${d.id}`);
-    for (const o of [...pr.obstacles, ...pr.desk.cutouts]) if (hit(b, o)) err.push(`${id}: zwój na przeszkodzie ${o.id}`);
+    for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && (d.rot % 90 ? polyHit(rectPoly(b), tilted(d), 0.5) : hit(b, d.outer))) err.push(`${id}: zwój na urządzeniu ${d.id}`);
+    for (const o of [...pr.obstacles, ...pr.desk.cutouts, ...clamps(pr)]) if (hit(b, o)) err.push(`${id}: zwój na przeszkodzie ${o.id}`);
     for (const o of coils.slice(i + 1)) if (hit(b, o.b)) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
   });
   // miejsca wskazane przez użytkownika
   for (const d of pr.devices) {
     const q = s.devices.find(o => o.id === d.id); if (!q || d.zone !== 'under') continue;
-    if (d.pinned && (Math.abs(q.rect.x - d.x) > P / 2 + 0.6 || Math.abs(q.rect.y - d.y) > P / 2 + 0.6 || q.rot !== d.rot)) err.push(`${d.id}: przypięte urządzenie zmieniło miejsce`);
-    if (!d.pinned && !d.anyRot && q.rot !== d.rot) err.push(`${d.id}: urządzenie obrócone mimo zakazu`);
+    if (d.pinned && (Math.abs(q.rect.x - d.x) > P / 2 + 0.6 || Math.abs(q.rect.y - d.y) > P / 2 + 0.6 || q.rot !== rotOf(d))) err.push(`${d.id}: przypięte urządzenie zmieniło miejsce`);
+    if (!d.pinned && !d.anyRot && q.rot !== rotOf(d)) err.push(`${d.id}: urządzenie obrócone mimo zakazu`);
     if (!d.pinned && d.area) { const [h, v] = d.area.split('-'), x = q.outer.x + q.outer.w / 2, y = q.outer.y + q.outer.d / 2, W3 = pr.desk.width / 3, D3 = pr.desk.depth / 3, col = x <= W3 ? 'left' : x >= 2 * W3 ? 'right' : 'center', row = y <= D3 ? 'front' : y >= 2 * D3 ? 'back' : 'center'; if ((col !== h || row !== v) && !said(d.id, 'area-far')) err.push(`${d.id}: poza wybranym rejonem bez ostrzeżenia`); }
   }
   const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;

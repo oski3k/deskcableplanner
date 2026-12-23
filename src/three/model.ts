@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { channelKey, holderKey, plateKey, spoolKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
 import { floorZ } from '../engine/ends';
+import { monitorParts, toDesk } from '../engine/shape';
 import { buildGrid, notchRect } from '../engine/grid';
 import { cableShapes } from '../engine/paths';
 import { spoolCorner } from '../engine/spools';
 import type { BomRow, Cell, P3, PlateInst, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
-import { deskGeometry, gear, obstacle } from './gear';
+import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
 import { box, channelGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, ringGeometry, screwGeometry, snapGeometry, spoolGeometry, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef;
@@ -81,7 +82,10 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     // Sprzęt na podłodze zasłaniałby blat w widoku od spodu, dlatego rysunek pokazuje tylko jego obrys.
     const a = placedNow(d, s ?? o.at ?? null), under = d.zone === 'under'; if (!a || d.zone === 'floor' || (under && !on(d.id))) continue;
     const b = gear(d, new Set(usedPorts(pr, d.id).keys())), q = new THREE.Group(), r = a.rect; b.position.set(-d.w / 2, -d.d / 2, 0); q.add(b); q.rotation.z = a.rot * Math.PI / 180;
-    q.position.set(r.x + r.w / 2, r.y + r.d / 2, under ? -th - pack.holder.back : d.zone === 'wall' ? Math.min(-40, floorZ(pr) + d.z) : D.thickness); add(q, { kind: 'device', device: d.id, zone: d.zone });
+    q.position.set(r.x + r.w / 2, r.y + r.d / 2, under ? -th - pack.holder.back : d.zone === 'wall' ? Math.min(-40, floorZ(pr) + d.z) : D.thickness + d.lift); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
+    if (d.zone !== 'top') continue;
+    if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
+    else if (d.lift > 12 && d.template !== 'webcam') { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
   }
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);

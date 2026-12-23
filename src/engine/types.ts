@@ -18,6 +18,8 @@ export interface Desk {
   cutouts: Cutout[]; wallGap: number;
   sitStand: boolean; heightMin: number; heightMax: number;
   alignX: 'left' | 'center' | 'right'; alignY: 'front' | 'center' | 'back';
+  /** gdzie jest głowa osoby przy biurku; null: na środku, tuż przed blatem */
+  seat: { x: number; y: number } | null;
 }
 export type Side = 'left' | 'right' | 'front' | 'back' | 'bottom';
 export type CableKind = 'power' | 'data' | 'video' | 'audio';
@@ -28,13 +30,20 @@ export type Area = `${'left' | 'center' | 'right'}-${'front' | 'center' | 'back'
 export interface Device {
   id: string; name: string; template: string; zone: Zone;
   /** lewy przedni róg obrysu po obrocie */
-  x: number; y: number; z: number; rot: 0 | 90 | 180 | 270;
+  x: number; y: number; z: number;
+  /** stopnie 0–359 przeciwnie do ruchu wskazówek, patrząc z góry; 0: przód do osoby przy biurku */
+  rot: number;
   w: number; d: number; h: number; weight: number; ports: Port[];
   /** true: stoi dokładnie w (x, y) i aplikacja go nie rusza */ pinned: boolean;
   /** pod blatem, gdy nieprzypięte: rejon, z którego aplikacja nie może wyjść */ area: Area | null; /** czy aplikacja może je obracać */ anyRot: boolean;
   mount: 'holder' | 'own'; airGap: number;
   /** pobór mocy [W]; dla listwy maksymalne obciążenie z etykiety */
   watts: number; strip: boolean; stripMax: number;
+  /** wysokość nad blatem (podstawka, półka, wierzch monitora) */ lift: number;
+  /** użytkownik zablokował miejsce przed przypadkowym przesunięciem */ fixed: boolean;
+  /** okrągła obudowa zamiast prostokątnej */ round: boolean;
+  /** promień krzywizny ekranu, 0: płaski */ curve: number;
+  /** ramię monitora: środek zacisku na tylnej krawędzi blatu i miejsce, które zacisk zajmuje od spodu */ arm: { x: number; w: number; d: number } | null;
 }
 export interface Plug { w: number; h: number; l: number }
 export interface End { device: string; port: string }
@@ -42,6 +51,7 @@ export interface Cable {
   id: string; name: string; kind: CableKind; from: End; to: End;
   diameter: number; minBend: number; /** promień podał użytkownik, więc trzymamy się go także na szpuli; bez tego to wartość typowa dla rodzaju kabla */ bendKnown?: boolean; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
   /** free: bez kanału, po blacie, ścianie lub podłodze */ way: 'auto' | 'free';
+  /** true: własna prowadnica, false: może dzielić, brak: jak zasada dla biurka */ solo?: boolean;
   via: Cell[];
 }
 export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
@@ -65,7 +75,7 @@ export interface Issue {
   level: 'error' | 'warn' | 'info'; code: string; text: Text; fix?: Text; refs?: string[];
 }
 
-export interface PlacedDevice { id: string; rect: Rect; rot: Device['rot']; /** obrys uchwytu */ outer: Rect; holder: HolderPlan | null }
+export interface PlacedDevice { id: string; rect: Rect; rot: number; /** obrys uchwytu */ outer: Rect; holder: HolderPlan | null }
 export interface HolderPlan {
   pair: boolean; spec: HolderSpec; /** obrysy części uchwytu i środki otworów */ parts: { rect: Rect; holes: [number, number][]; closed: Side }[];
 }

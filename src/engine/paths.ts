@@ -4,7 +4,6 @@ import { channelZ } from './ends';
 import type { Grid } from './grid';
 import type { Cable, CableRoute, Coil, P3, Project, Solution } from './types';
 import { spoolPath } from './spools';
-import { DX, DY } from './util';
 
 /** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
 export function lanes(pr: Project, s: Solution, pack: SystemPack): Map<string, number> {
@@ -58,7 +57,7 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
   const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack), H = pr.desk.thickness;
   s.routes.forEach((r, ri) => {
     const c = pr.cables.find(q => q.id === r.id); if (!c) return;
-    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), back = (e: Cable['from']) => pr.devices.some(o => o.id === e.device && o.template === 'monitor' && o.zone === 'top');
+    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), back = (e: Cable['from']) => pr.devices.some(o => o.id === e.device && o.template === 'monitor' && o.zone === 'top' && !o.arm);
     // przy monitorze ostatni odcinek w górę rysujemy niżej, prosto w jego plecy
     if (back(c.from)) q.from = q.from.slice(1); if (back(c.to)) { if (q.to.length) q.to = q.to.slice(0, -1); else q.from = q.from.slice(0, -1); }
     const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), sp = r.coil?.spool ? s.spools.find(o => o.id === r.coil!.spool) : null, mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
@@ -79,8 +78,8 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     const pts = [...free(q.from.map(spread)), ...axis, ...free(q.to.map(spread))];
     // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
     ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
-      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top') return;
-      const w = portWorld(d, port, at.rect, at.rot); if (w.dir === null) return; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - DX[w.dir] * 26, p[1] - DY[w.dir] * 26, H + d.h * 0.2], [w.x - DX[w.dir] * d.d * 0.46, w.y - DY[w.dir] * d.d * 0.46, H + d.h * 0.44]];
+      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top' || d.arm) return;
+      const w = portWorld(d, port, at.rect, at.rot); if (!w.u) return; const [ux, uy] = w.u; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - ux * 26, p[1] - uy * 26, H + d.lift + d.h * 0.2], [w.x - ux * d.d * 0.46, w.y - uy * d.d * 0.46, H + d.lift + d.h * 0.44]];
       if (end) pts.push(...x); else pts.unshift(...x.reverse());
     });
     const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);

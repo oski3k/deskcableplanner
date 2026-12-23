@@ -9,7 +9,8 @@ Stan na 2026-12-23.
   szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
 - Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
-- Wycięcie boczne zostaje w tym celu tylko tam, gdzie T się nie mieści, np. w ostatnim rzędzie przy krawędzi blatu.
+- We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
+  nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
   Gdy nie sięga kanałem, próbuje krótszej drogi poza kanałem. Gdy i to nie wystarcza, układ ma błąd z brakującą długością i radą, co kupić
   albo z którym kablem zamienić. Nadmiar od 300 mm trafia na szpulę, a gdy się nie da, w luźny zwój pod blatem. Gdy nie ma miejsca i na zwój, aplikacja to mówi.
@@ -21,13 +22,24 @@ Stan na 2026-12-23.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
 - Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
 - Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
-- Tryby osobno, razem i auto, zasilanie z dala od danych, pary kabli.
+- Wybór przed układaniem: kilka kabli w jednej prowadnicy albo każdy we własnej. Stoi na górze kroku Kable i w Układzie, a pojedynczy kabel
+  może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
+- „Podepnij kable automatycznie” (`src/data/autowire.ts`) dla nowego urządzenia albo całego biurka: prąd, monitory, stacja z laptopem,
+  dźwięk, urządzenia USB, sieć i tablet z ładowarki. Klawiatury i myszy pomija, bo często są bezprzewodowe. Najpierw pokazuje listę kabli, potem pyta o długości. Kable od stacji bez laptopa przepina na komputer.
+- Zasilanie z dala od danych, pary kabli.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
 - Strony w liście i instrukcji są takie same w widoku z góry i od spodu.
 - Zapis, wczytanie i link odtwarzają projekt bez zmian.
 - Repozytorium, jego historia i zbudowana aplikacja nie zawierają cudzych modeli.
 - Silnik działa też na sztucznej siatce 28 mm, więc openGrid wymaga nowego pakietu danych, nie zmian w algorytmie.
+
+- Sprzęt na blacie i mocowany po swojemu obraca się o dowolny kąt wokół środka. Porty, wtyczki i kolizje liczą się z prawdziwego obrysu. Kolizje uwzględniają wysokość: klawiatura pod ekranem jest w porządku.
+- Nowy sprzęt sam znajduje wolne miejsce, a drugi monitor staje obok pierwszego, skierowany do osoby przy biurku.
+- Gdy dwa monitory się nie mieszczą, aplikacja odsuwa pierwszy, chyba że użytkownik już go ruszył.
+- Zacisk ramienia monitora zajmuje też miejsce pod blatem i kanały go omijają.
+- Długość kabla uwzględnia wysokość monitora nad blatem i drogę wzdłuż ramienia.
+- Kolejne 80 losowych biurek łączy długości i rejony z kątami, podniesieniami i ramionami.
 
 - Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
 
@@ -48,6 +60,9 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 ## Założenia
 
 - Części: płytki Original Octagon i kanały Underware 2.0. Nowe płytki MultiBuild nie mają gwintu i nie są obsługiwane.
+- Sprzęt w drukowanym uchwycie obraca się tylko co 90°, bo uchwyt musi trafić w siatkę. Gniazdka są na ścianie za biurkiem.
+- Zacisk ramienia monitora (60 × 90 mm) i nowe wzory sprzętu mają typowe wymiary, nie zmierzone.
+- Domyślnie osoba siedzi na środku, 250 mm przed blatem. Znacznik można przesunąć.
 - Najwyżej 3 pola między snapami. To nasza ostrożność, bo autorzy nie podają odstępu.
 - Największa płytka to 12 pól. Limitu generatora nie sprawdzono.
 - Masa filamentu to szacunek z wymiarów, bez podpór i odpadów.
@@ -73,6 +88,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 ## Do szlifu
 
 - Kabel po blacie i do gniazdka idzie najkrótszą drogą przy krawędzi, bez omijania rzeczy na blacie. Jego długość ma zapas.
+- Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
 - Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
 - Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.

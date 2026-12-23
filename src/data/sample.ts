@@ -11,7 +11,7 @@ export const cable = (tpl: string, id: string, name: string, from: string, to: s
 export function emptyProject(): Project {
   return {
     version: 1, name: 'Nowe biurko', system: DEFAULT_SYSTEM,
-    desk: { width: 1400, depth: 700, thickness: 25, shape: 'rect', notch: { side: 'left', w: 700, d: 300 }, cutouts: [], wallGap: 50, sitStand: false, heightMin: 740, heightMax: 740, alignX: 'center', alignY: 'center' },
+    desk: { width: 1400, depth: 700, thickness: 25, shape: 'rect', notch: { side: 'left', w: 700, d: 300 }, cutouts: [], wallGap: 50, sitStand: false, heightMin: 740, heightMax: 740, alignX: 'center', alignY: 'center', seat: null },
     removed: [], obstacles: [], devices: [], cables: [], avoid: [],
     rules: { mode: 'auto', maxFill: 0.6, spare: 0.2, separatePower: true, pairs: [], preference: 'tidy', slack: 100, maxHeight: 30, minimalGrid: false },
     printer: printer('bambu-256'), locks: [], progress: {},
@@ -31,7 +31,7 @@ export function sampleProject(): Project {
     device('strip', 'strip', 'Listwa', 600, 450), device('wall-power', 'wall', 'Gniazdko', 1050, 800),
     device('monitor', 'mon1', 'Monitor lewy', 170, 500), device('monitor', 'mon2', 'Monitor prawy', 820, 500),
     device('laptop', 'lap', 'Laptop', 1120, 150), device('psu', 'psu', 'Zasilacz laptopa', 900, 450, { watts: 0 }),
-    device('dock', 'dock', 'Stacja dokująca', 560, 560), device('lamp', 'lamp', 'Lampka', 1430, 560),
+    device('dock', 'dock', 'Stacja dokująca', 600, 560), device('lamp', 'lamp', 'Lampka', 1430, 560),
   ];
   p.cables = [
     cable('strip-lead', 'k1', 'Przewód listwy', 'wall.o1', 'strip.in', { owned: 3000 }), cable('c13', 'k2', 'Zasilanie monitora L', 'strip.out1', 'mon1.ac', { owned: 1800 }),

@@ -1,7 +1,6 @@
 import type { Text } from '../systems/types';
 import type { Cable, Device, End, Port, Project } from '../engine/types';
-import { footprint } from '../engine/devices';
-import { overlap } from '../engine/util';
+import { place } from '../engine/arrange';
 import { english, portsIn } from './names';
 import { CABLES, DEVICES, newCable, type CableTemplate } from './presets';
 
@@ -20,11 +19,11 @@ export const cableTemplate = (c: Cable): CableTemplate | null => CABLES.find(t =
 export function guessCable(a: Device, b: Device): CableTemplate['id'] {
   const is = (d: Device, ...t: string[]) => t.includes(d.template), any = (...t: string[]) => is(a, ...t) || is(b, ...t), has = (d: Device, k: Port['kind']) => d.ports.some(p => p.kind === k);
   if (isMains(a) || isMains(b)) { const o = isMains(a) ? b : a; return isMains(a) && isMains(b) ? 'strip-lead' : is(o, 'monitor', 'pc-floor') || o.watts > 120 ? 'c13' : 'flat'; }
-  if (any('charger') && any('laptop')) return 'usbc';
+  if (any('charger') && any('laptop', 'tablet')) return 'usbc';
   if (any('psu', 'charger')) return 'dc';
-  if (any('wall-lan', 'router')) return 'lan';
+  if (any('wall-lan', 'router', 'switch', 'nas')) return 'lan';
   if (any('monitor') && (has(a, 'video') && has(b, 'video'))) { const s = is(a, 'monitor') ? b : a; return s.ports.some(p => p.kind === 'video' && !/HDMI/i.test(p.name)) ? 'dp' : 'hdmi'; }
-  if (any('speaker')) return 'audio';
+  if (any('speaker', 'soundbar', 'subwoofer', 'headphones')) return 'audio';
   if (any('dock') && any('laptop')) return 'usbc';
   return 'usba';
 }
@@ -88,13 +87,8 @@ export function followNames(old: Project, p: Project): Project {
 
 /** Nowe urządzenie w pierwszym wolnym miejscu, od środka na boki. */
 export function addDevice(p: Project, lang: Lang, template: string): { project: Project; id: string } {
-  const tp = DEVICES.find(d => d.id === template)!, m = portsIn(lang, tp.make()), id = fresh('d', p.devices), same = p.devices.filter(d => d.template === template).length, W = p.desk.width, D = p.desk.depth;
-  const y = m.zone === 'wall' ? D + p.desk.wallGap : m.zone === 'floor' ? Math.max(0, Math.round((D - m.d) / 2)) : Math.max(0, Math.round((D - m.d - 30) / 5) * 5), others = p.devices.filter(d => d.zone === m.zone && (d.zone !== 'under' || d.pinned)).map(d => ({ x: d.x, y: d.y, ...{ w: footprint(d).w, d: footprint(d).d } }));
-  const mid = Math.round((W - m.w) / 2 / 5) * 5; let x = mid; for (let k = 0; k <= W; k += 5) { const s = [mid + k, mid - k].find(v => v >= 0 && v + m.w <= W && !others.some(o => overlap(o, { x: v, y, w: m.w, d: m.d }, 0))); if (s !== undefined) { x = s; break; } if (mid + k + m.w > W && mid - k < 0) break; }
-  // drugi taki sam obok pierwszego: jeśli tamten stoi tam, gdzie postawiła go aplikacja, robimy miejsce dla obu
-  const twin = p.devices.filter(d => d.template === template), spot = { x, y, w: m.w, d: m.d }; let devices = p.devices;
-  if (m.zone === 'top' && twin.length === 1 && twin[0].x === mid && twin[0].y === y && others.some(o => overlap(o, spot, 0)) && others.length === 1 && 2 * m.w + 20 <= W) { const gap = Math.min(40, W - 2 * m.w), l = Math.round((W - 2 * m.w - gap) / 2 / 5) * 5; x = l + m.w + gap; devices = devices.map(d => (d === twin[0] ? { ...d, x: l } : d)); }
-  return { id, project: { ...p, devices: [...devices, { ...m, id, name: tp.name[lang] + (same ? ` ${same + 1}` : ''), x, y }] } };
+  const tp = DEVICES.find(d => d.id === template)!, id = fresh('d', p.devices), base = tp.name[lang], same = p.devices.filter(d => d.name === base || (d.name.startsWith(`${base} `) && /^\d+$/.test(d.name.slice(base.length + 1)))).length;
+  return { id, project: { ...p, devices: place(p, { ...portsIn(lang, tp.make()), id, name: base + (same ? ` ${same + 1}` : ''), x: 0, y: 0 }) } };
 }
 
 /** Rozkłada n gniazd równo. Zajętych nie usuwa, więc wynik może mieć ich więcej, niż wpisano. */

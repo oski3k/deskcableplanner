@@ -1,5 +1,5 @@
 import type { SystemPack } from '../systems/types';
-import type { Cell, Issue, Project, Rect } from './types';
+import type { Cell, Device, Issue, Project, Rect } from './types';
 import { grow, overlap, T } from './util';
 
 export const OFF = 0, OK = 1, REMOVED = 2, OBSTACLE = 3, CUT = 4;
@@ -13,6 +13,10 @@ export const cellAt = (g: Grid, x: number, y: number): Cell | null => {
 };
 export const key = (i: number, j: number) => `${i},${j}`;
 
+/** Zaciski ramion monitorów: trzymają tylną krawędź blatu i zajmują jego spód. */
+export const clamps = (pr: Project): (Rect & { id: string })[] => pr.devices.filter((d): d is Device & { arm: NonNullable<Device['arm']> } => d.zone === 'top' && !!d.arm).map(d => ({ id: d.id, x: d.arm.x - d.arm.w / 2, y: pr.desk.depth - d.arm.d, w: d.arm.w, d: d.arm.d }));
+/** Wszystko poza `desk`, `removed` i `obstacles`, od czego zależy siatka. Do pamiętania wyniku w interfejsie. */
+export const gridKey = (pr: Project) => JSON.stringify(clamps(pr));
 export function buildGrid(pr: Project, pack: SystemPack): Grid {
   const { desk } = pr, p = pack.pitch;
   const nx = Math.max(0, Math.floor(desk.width / p + 1e-9)), ny = Math.max(0, Math.floor(desk.depth / p + 1e-9));
@@ -28,6 +32,7 @@ export function buildGrid(pr: Project, pack: SystemPack): Grid {
   };
   for (const k of pr.removed) { const [i, j] = k.split(',').map(Number); if (i >= 0 && j >= 0 && i < nx && j < ny) s[j * nx + i] = REMOVED; }
   for (const o of pr.obstacles) mark(grow(o, o.margin), OBSTACLE);
+  for (const c of clamps(pr)) mark(c, OBSTACLE);
   for (const c of desk.cutouts) mark(c, CUT);
   const n = notchRect(pr); if (n) mark(n, OFF);
   return g;

@@ -14,6 +14,7 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 ## Układ kodu
 - `src/systems/`: wymienny pakiet systemu (rozstaw, katalog, wymiary). `src/engine/` nie może znać liczby 25 ani nazw części.
 - `src/engine/`: czysty, deterministyczny silnik bez DOM. Wejście: `solve()`. `validate.ts` sprawdza gotowy wynik od zera; z silnika bierze tylko wzory (zgięcie, wypełnienie, zgodność kabli). `check.ts` uruchamia go w aplikacji.
+- `src/engine/shape.ts` trzyma obrysy i bryły sprzętu pod dowolnym kątem, `arrange.ts` ustawianie: kolizje, wolne miejsce, przyciąganie, kierunek na osobę. Kąt `rot` rośnie w lewo, patrząc z góry; 0 to przód do osoby. `x, y` to róg obrysu po obrocie. Nowe miejsce lub kąt licz przez `turned`/`keepCentre`.
 - Kable: `lengths.ts` (za krótki, na styk, zwoje), `spools.ts` (szpule na nadmiar: wybór, miejsce, przebieg kabla), `ends.ts` (skąd kabel wchodzi pod blat), `devices.ts` (rejony i miejsce sprzętu). Łączenie sprzętu i przełączanie listwa/gniazdko to czyste funkcje w `src/data/connect.ts`, a ich interfejs jest w `Place.tsx`.
 - `src/ui/`, `src/three/`, `src/state/`: interfejs, 3D, stan. Widok to jedno okno `Plan.tsx`: na dole model 3D (`world.ts` sceny i kamera, `stage.ts` renderer), na wierzchu `Drawing.tsx` z wymiarami i uchwytami. Wydruk (`PrintSheet.tsx`) bierze zdjęcia tego samego modelu z `thumbs.ts` i ten sam `Drawing.tsx`.
 - Modele: `model.ts` składa scenę, `shapes.ts` kształty wydruków, `gear.ts` sprzęt i nogi, `materials.ts` drewno i warstwy druku. `tests/model.test.ts` pilnuje zgodności z listą części.
@@ -24,6 +25,6 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 
 ## Praca
 - Po zmianie: `npm run typecheck`, `npm test`, a przy interfejsie obejrzyj zrzuty (komputer, tablet, telefon, PDF).
-- Zmiana algorytmu: porównaj `npx vite-node scripts/jakosc.ts 0 8` przed i po oraz przejdź `npx vite-node scripts/losowe.ts 0 40`.
+- Zmiana algorytmu: porównaj `npx vite-node scripts/jakosc.ts 0 8` przed i po oraz przejdź `npx vite-node scripts/losowe.ts 0 40`, a potem to samo ze słowem `mieszane` (kąty, długości i rejony naraz).
 - Po zmianie wymiarów: `npm run katalog` i `npm run zestaw-probny`.
 - Małe opisane commity. Stan i braki: `docs/03-stan.md`.
