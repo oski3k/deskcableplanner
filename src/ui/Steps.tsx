@@ -1,12 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { portsIn } from '../data/names';
+import { addDevice, cableTemplate } from '../data/connect';
 import { ARM, CABLES, DEVICES, GROUPS, KIND_COLORS, OBSTACLES, PRINTERS } from '../data/presets';
-import { arrangeIssues, clampAt, duplicate, facing, keepCentre, settle, turned } from '../engine/arrange';
+import { arrangeIssues, clampAt, duplicate, keepCentre, settle } from '../engine/arrange';
 import { maxStraight } from '../engine/channels';
-import { footprint, placedNow } from '../engine/devices';
+import { footprint } from '../engine/devices';
 import { buildGrid, gridIssues, gridKey } from '../engine/grid';
 import { projectSafety } from '../engine/safety';
-import { quarter } from '../engine/shape';
 import type { Cable, CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
 import { fits } from '../engine/util';
 import { newId, useSolution, useStale, useStore, type View } from '../state/store';
@@ -16,6 +15,7 @@ import { Check, More, Num, Pick, Row, Seg, Slide, Txt } from './fields';
 import { useT } from './i18n';
 import { Icon } from './icons';
 import { Reveal } from './motion';
+import { CableForm, LengthPick, Outlets, PlaceBox, PowerBox, Turn } from './Place';
 
 const upd = <T extends { id: string }>(l: T[], id: string, q: Partial<T>) => l.map(o => (o.id === id ? { ...o, ...q } : o));
 export const Head = ({ title, children }: { title: string; children?: ReactNode }) => <div className="head"><h1>{title}</h1>{children && <p>{children}</p>}</div>;
@@ -97,17 +97,10 @@ function AddDevice({ add }: { add: (id: string) => void }) {
     {!hit.length && <div className="none"><p className="note">{t('Nie ma takiego wzoru. Dodaj własne urządzenie i wpisz jego wymiary.', 'No such preset. Add a custom device and enter its size.')}</p><div className="kinds"><button onClick={() => take('custom')}>{t('Własne urządzenie', 'Custom device')}</button></div></div>}
   </div></Reveal></div>;
 }
-/** Obrót: w uchwycie pod blatem i na ścianie co 90°, wszędzie indziej o dowolny kąt. */
-function Turn({ d, now, put }: { d: Device; now: number; put: (q: Partial<Device>, tag: string) => void }) {
-  const { t } = useT(), pr = useStore(s => s.project), held = d.zone === 'under' && d.mount === 'holder';
-  if (held || d.zone === 'wall') return <><Seg label={t('Obrót', 'Rotation')} value={quarter(now)} set={v => put(turned(d, v), 'r')} options={[[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']]} />{held && <p className="note">{t('Drukowany uchwyt musi trafić w siatkę, więc obraca się co 90°. Dowolny kąt daje „Mocuję po swojemu”.', 'A printed holder has to line up with the grid, so it turns by 90°. “My own mounting” allows any angle.')}</p>}</>;
-  const me = facing(pr, d);
-  return <div className="turnf"><Num label={t('Obrót', 'Rotation')} unit="°" value={d.rot} min={-360} max={360} set={v => put(turned(d, v), 'r')} /><div className="kinds"><button aria-label={t('Obróć o 45° w lewo', 'Turn 45° left')} onClick={() => put(turned(d, d.rot + 45), 'r+')}><Icon n="left" size={16} />45°</button><button aria-label={t('Obróć o 45° w prawo', 'Turn 45° right')} onClick={() => put(turned(d, d.rot - 45), 'r-')}><Icon n="right" size={16} />45°</button>{d.zone === 'top' && <button aria-pressed={me === d.rot} onClick={() => put(turned(d, me), 'me')}>{t('Skieruj do mnie', 'Face me')}</button>}</div></div>;
-}
 export function DevicesStep() {
-  const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), sol = useSolution(), { edit, set } = useStore.getState(), pack = getSystem(pr.system);
+  const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), { edit, set } = useStore.getState(), pack = getSystem(pr.system);
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', t('Na biurku', 'On the desk')], ['under', t('Pod blatem', 'Under the desk')], ['floor', t('Na podłodze', 'On the floor')], ['wall', t('Na ścianie', 'On the wall')]], sides: [Side, string][] = [['front', t('przód', 'front')], ['back', t('tył', 'back')], ['left', t('lewy bok', 'left')], ['right', t('prawy bok', 'right')], ['bottom', t('spód', 'bottom')]];
-  const add = (id: string) => { const tp = DEVICES.find(x => x.id === id)!, m = portsIn(lang, tp.make()), nid = newId('d', pr.devices), base = tp.name[lang], same = pr.devices.filter(d => d.name === base || (d.name.startsWith(`${base} `) && /^\d+$/.test(d.name.slice(base.length + 1)))).length; edit(p => ({ ...p, devices: [...p.devices, settle(p, { ...m, id: nid, name: base + (same ? ` ${same + 1}` : ''), x: 0, y: 0 })] })); set({ sel: { t: 'device', id: nid }, ...side(m) }); };
+  const add = (id: string) => { const r = addDevice(pr, lang, id); edit(() => r.project); set({ sel: { t: 'device', id: r.id }, ...side(r.project.devices.find(d => d.id === r.id)!) }); };
   const copy = (d: Device) => { const id = newId('d', pr.devices), stem = d.name.replace(/ \d+$/, ''); let n = 2; while (pr.devices.some(o => o.name === `${stem} ${n}`)) n++; edit(p => ({ ...p, devices: [...p.devices, duplicate(p, d, id, `${stem} ${n}`)] })); set({ sel: { t: 'device', id } }); };
   /** Zmiana strefy: sprzęt trafia tam, gdzie da się go postawić, a uchwyt pod blatem i ściana prostują kąt. */
   const move = (d: Device, zone: Zone) => { edit(p => { const q: Device = { ...d, zone, pinned: zone !== 'under' || d.pinned, z: zone === 'wall' ? 300 : 0, lift: 0, arm: null }; return { ...p, devices: upd(p.devices, d.id, zone === 'wall' ? { ...q, rot: 0, y: p.desk.depth + p.desk.wallGap } : d.zone === 'wall' ? settle(p, q) : { ...q, ...keepCentre(d, { zone }) }) }; }, d.id + 'z'); set(side({ zone })); };
@@ -117,15 +110,16 @@ export function DevicesStep() {
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
   return <>
     <Head title={t('Sprzęt', 'Devices')}>{t('Przeciągnij urządzenie, obróć je okrągłym uchwytem albo wpisz liczby.', 'Drag a device, turn it with the round handle, or type the numbers.')}</Head>
-    <section><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{pr.devices.map(d => { const now = placedNow(d, sol), on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={hit.has(d.id) ? t('kolizja', 'clash') : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit.has(d.id)} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) }))}>
+    <PowerBox />
+    <section><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{pr.devices.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={hit.has(d.id) ? t('kolizja', 'clash') : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit.has(d.id)} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) }))}>
       <Txt label={t('Nazwa', 'Name')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />
       <Pick label={t('Gdzie stoi', 'Where it is')} value={d.zone} set={v => move(d, v)} options={zones} />
       {d.template === 'monitor' && d.zone === 'top' && <><Seg label={t('Ekran', 'Screen')} value={d.w < d.h * 0.77 ? 1 : 0} set={v => { if (v !== (d.w < d.h * 0.77 ? 1 : 0)) pivot(d); }} options={[[0, t('Poziomo', 'Landscape')], [1, t('Pionowo', 'Portrait')]]} />
         <Seg label={t('Mocowanie', 'Mount')} value={d.arm ? 1 : 0} set={v => dv(d.id, v ? clampAt(pr, { ...d, arm: d.arm ?? { x: 0, ...ARM } }, d.x + footprint(d).w / 2) : { arm: null }, 'arm')} options={[[0, t('Na stopie', 'On a foot')], [1, t('Na ramieniu', 'On an arm')]]} /></>}
-      {d.zone === 'under' && <Seg label={t('Miejsce', 'Position')} value={d.pinned ? 1 : 0} set={v => dv(d.id, { pinned: v === 1, ...(v && now ? { x: Math.round(now.rect.x), y: Math.round(now.rect.y), rot: now.rot } : {}) }, 'pin')} options={[[0, t('Wybierze aplikacja', 'App decides')], [1, t('Przypięte tutaj', 'Pinned here')]]} />}
-      {(d.pinned || d.zone !== 'under') && <><Row><Num label={t('Od lewej', 'From left')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={whole(d, d.y)} min={-3000} set={v => dv(d.id, { y: v }, 'y')} />{d.zone === 'wall' && <Num label={t('Nad podłogą', 'Above floor')} value={d.z} set={v => dv(d.id, { z: v }, 'zz')} />}</Row>
-        <Turn d={d} now={now?.rot ?? d.rot} put={(q, tag) => dv(d.id, q, tag)} />
+      {d.zone === 'under' ? <PlaceBox d={d} /> : <><Row><Num label={t('Od lewej', 'From left')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={whole(d, d.y)} min={-3000} set={v => dv(d.id, { y: v }, 'y')} />{d.zone === 'wall' && <Num label={t('Nad podłogą', 'Above floor')} value={d.z} set={v => dv(d.id, { z: v }, 'zz')} />}</Row>
+        <Turn d={d} now={d.rot} put={(q, tag) => dv(d.id, q, tag)} />
         {d.arm && <><span className="lab">{t('Zacisk ramienia', 'Arm clamp')}</span><Row n={3}><Num label={t('Od lewej', 'From left')} value={d.arm.x} max={pr.desk.width} set={v => dv(d.id, { arm: { ...d.arm!, x: v } }, 'ax')} /><Num label={t('Szerokość', 'Width')} value={d.arm.w} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, w: v } }, 'aw')} /><Num label={t('Głębokość', 'Depth')} value={d.arm.d} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, d: v } }, 'ad')} /></Row><p className="note">{t('Zacisk trzyma tylną krawędź i zajmuje też miejsce pod blatem, więc kanały go ominą. Rozmiar jest typowy, zmierz swój.', 'The clamp grips the rear edge and also takes space under the desk, so channels avoid it. The size is typical; measure yours.')}</p></>}</>}
+      <Outlets d={d} />
       <Row n={3}><Num label={t('Szerokość', 'Width')} value={d.w} min={5} max={3000} set={v => dv(d.id, { w: v }, 'w')} /><Num label={t('Głębokość', 'Depth')} value={d.d} min={5} max={3000} set={v => dv(d.id, { d: v }, 'd')} /><Num label={t('Wysokość', 'Height')} value={d.h} min={2} max={3000} set={v => dv(d.id, { h: v }, 'h')} /></Row>
       {d.template === 'custom' && <Seg label={t('Kształt', 'Shape')} value={d.round ? 1 : 0} set={v => dv(d.id, { round: v === 1 }, 'ro')} options={[[0, t('Prostokątny', 'Rectangular')], [1, t('Okrągły', 'Round')]]} />}
       {d.zone === 'top' && <Row><Num label={t('Wyżej nad blatem', 'Raised above desk')} value={d.lift} max={2000} set={v => dv(d.id, { lift: v }, 'li')} />{d.template === 'monitor' && <Num label={t('Krzywizna, 0 to płaski', 'Curve, 0 is flat')} value={d.curve} max={10000} set={v => dv(d.id, { curve: v }, 'cu')} />}</Row>}
@@ -142,23 +136,24 @@ export function DevicesStep() {
 }
 
 export function CablesStep() {
-  const { t, lang, len } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), sol = useSolution(), stale = useStale(), { edit, set } = useStore.getState();
+  const { t, lang, len, metres } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), [adding, setAdding] = useState(!pr.cables.length), sol = useSolution(), stale = useStale(), { edit, set } = useStore.getState();
   const cb = (id: string, q: Partial<Cable>, tag: string) => edit(p => ({ ...p, cables: upd(p.cables, id, q) }), id + tag), dn = (id: string) => pr.devices.find(d => d.id === id)?.name ?? '?';
   const ends = pr.devices.flatMap(d => d.ports.map((o): [string, string] => [`${d.id}|${o.id}`, `${d.name}: ${o.name}`])), end = (v: string) => { const [device, port] = v.split('|'); return { device, port }; };
   return <>
-    <Head title={t('Kable', 'Cables')}>{t('Wskaż, co z czym połączyć. Trasę znajdzie program.', 'Choose what connects to what. The program finds the route.')}</Head>
+    <Head title={t('Kable', 'Cables')}>{t('Powiedz, co z czym łączysz i jak długi masz kabel. Trasę znajdzie aplikacja.', 'Say what connects to what and how long your cable is. The app finds the route.')}</Head>
     {!pr.cables.length && <p className="note">{t('Nie ma jeszcze żadnego kabla.', 'There are no cables yet.')}</p>}
-    <section><ul className="list" aria-label={t('Połączenia', 'Connections')}>{pr.cables.map(c => <Item key={c.id} dash={c.color} name={`${dn(c.from.device)} → ${dn(c.to.device)}`} on={sel?.t === 'cable' && sel.id === c.id} pick={() => set({ sel: sel?.t === 'cable' && sel.id === c.id ? null : { t: 'cable', id: c.id }, tool: 'select' })} del={() => edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) }))}>
+    <section><ul className="list" aria-label={t('Połączenia', 'Connections')}>{pr.cables.map(c => <Item key={c.id} dash={c.color} name={`${dn(c.from.device)} → ${dn(c.to.device)}`} info={c.owned === null ? t('długość?', 'length?') : metres(c.owned)} on={sel?.t === 'cable' && sel.id === c.id} pick={() => set({ sel: sel?.t === 'cable' && sel.id === c.id ? null : { t: 'cable', id: c.id }, tool: 'select' })} del={() => edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) }))}>
       <Txt label={t('Nazwa', 'Name')} value={c.name} set={v => cb(c.id, { name: v }, 'n')} />
-      <Pick label={t('Wzór kabla', 'Cable preset')} value="" set={v => { const tp = CABLES.find(x => x.id === v); if (tp) cb(c.id, { kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, color: c.kind === tp.kind ? c.color : KIND_COLORS[tp.kind][0] }, 'tp'); }} options={[['', t('Wybierz, aby wypełnić wymiary', 'Choose to fill in sizes')], ...CABLES.map((x): [string, string] => [x.id, x.name[lang]])]} />
+      <LengthPick value={c.owned} set={(v, typed) => cb(c.id, { owned: v }, typed ? 'ol' : '')} />
+      <Pick label={t('Jaki kabel', 'Cable type')} value={cableTemplate(c)?.id ?? ''} set={v => { const tp = CABLES.find(x => x.id === v); if (tp) cb(c.id, { kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, color: c.kind === tp.kind ? c.color : KIND_COLORS[tp.kind][0] }, 'tp'); }} options={[...(cableTemplate(c) ? [] : [['', t('Własne wymiary', 'Own dimensions')] as [string, string]]), ...CABLES.map((x): [string, string] => [x.id, x.name[lang]])]} />
       <Pick label={t('Od', 'From')} value={`${c.from.device}|${c.from.port}`} set={v => cb(c.id, { from: end(v) }, 'f')} options={ends} /><Pick label={t('Do', 'To')} value={`${c.to.device}|${c.to.port}`} set={v => cb(c.id, { to: end(v) }, 't')} options={ends} />
-      <div className="field own"><Check label={t('Mam już ten kabel', 'I already own this cable')} value={c.owned !== null} set={v => cb(c.id, { owned: v ? 2000 : null }, 'ow')} />{c.owned !== null && <Num label={t('Jego długość', 'Its length')} value={c.owned} max={30000} set={v => cb(c.id, { owned: v }, 'ol')} />}</div>
+      {[c.from, c.to].every(e => pr.devices.find(d => d.id === e.device)?.zone !== 'under') && <Seg label={t('Którędy', 'Which way')} value={c.way} set={v => cb(c.id, { way: v }, 'way')} options={[['auto', t('Pod blatem', 'Under the desk')], ['free', t('Poza kanałami', 'Outside the channels')]]} />}
       <More title={t('Średnica, zgięcie i wtyczki', 'Diameter, bend and plugs')}><Row><Num label={t('Średnica', 'Diameter')} value={c.diameter} min={1} max={60} set={v => cb(c.id, { diameter: v }, 'dm')} /><Num label={t('Najmniejszy promień', 'Minimum bend radius')} value={c.minBend} max={500} set={v => cb(c.id, { minBend: v }, 'mb')} /></Row><Pick label={t('Rodzaj', 'Type')} value={c.kind} set={v => cb(c.id, { kind: v, color: KIND_COLORS[v][0] }, 'k')} options={KINDS(t)} />
         {(['plugA', 'plugB'] as const).map(k => <div key={k}><span className="lab">{k === 'plugA' ? t('Wtyczka na początku', 'Plug at the start') : t('Wtyczka na końcu', 'Plug at the end')}</span><Row n={3}><Num label={t('Szerokość', 'Width')} value={c[k].w} min={2} max={100} set={v => cb(c.id, { [k]: { ...c[k], w: v } }, k + 'w')} /><Num label={t('Wysokość', 'Height')} value={c[k].h} min={2} max={100} set={v => cb(c.id, { [k]: { ...c[k], h: v } }, k + 'h')} /><Num label={t('Długość', 'Length')} value={c[k].l} min={5} max={150} set={v => cb(c.id, { [k]: { ...c[k], l: v } }, k + 'l')} /></Row></div>)}</More>
       <More title={t('Punkty przejścia', 'Waypoints') + (c.via.length ? ` (${c.via.length})` : '')}><p className="note">{t('Kabel przejdzie przez wskazane pola w podanej kolejności.', 'The cable will pass through these cells in order.')}</p><div className="kinds"><button aria-pressed={tool === 'via'} onClick={() => set({ tool: tool === 'via' ? 'select' : 'via', view: 'bottom' })}>{tool === 'via' ? t('Zakończ wskazywanie', 'Finish picking') : t('Wskaż na rysunku', 'Pick on the drawing')}</button>{c.via.length > 0 && <button onClick={() => cb(c.id, { via: [] }, 'v0')}>{t('Usuń punkty', 'Clear points')}</button>}</div></More>
       {pr.locks.some(l => l.cables.includes(c.id)) && <div className="kinds"><button onClick={() => useStore.getState().clearLocks(c.id)}>{t('Odblokuj trasę', 'Unlock route')}</button></div>}
     </Item>)}</ul>
-      <Add label={t('Dodaj kabel', 'Add a cable')} options={[['l', '', () => set({ tool: 'link', sel: null, view: useStore.getState().view === 'top' ? 'top' : 'bottom' })]]} />
+      <div className="add"><button className="quiet strong" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? t('Zwiń formularz', 'Hide the form') : `+ ${t('Dodaj kabel', 'Add a cable')}`}</button><Reveal open={adding}><CableForm link={<button type="button" className="link" onClick={() => set({ tool: 'link', sel: null, view: useStore.getState().view === 'top' ? 'top' : 'bottom' })}>{t('Wskaż porty na rysunku', 'Pick ports on the drawing')}</button>} /></Reveal></div>
       {(tool === 'link' || !sol || stale) && <div className="legend">{KINDS(t).map(([k, n]) => <span key={k}><i style={{ background: PORT_COLORS[k] }} />{n}</span>)}{tool === 'link' && <button className="link" onClick={() => set({ tool: 'select' })}>{t('Zakończ łączenie', 'Finish connecting')}</button>}</div>}
     </section>
     <div className="mores"><More title={t('Zasady układania', 'Routing rules')}><Rules /></More>

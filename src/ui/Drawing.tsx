@@ -115,13 +115,14 @@ export function Drawing(p: DrawingProps) {
     {p.seat && (() => { const [x, y] = q.p(p.seat.x, p.seat.y); return <g data-h="seat" className="seat"><circle className="grab" cx={x} cy={y} r={24 * k} /><g transform={`translate(${f1(x)} ${f1(y)}) scale(${k})`}><path d="M-15 10a15 15 0 0 1 30 0" /><circle r={7} cy={-3} /></g><text className="end" x={x + 24 * k} y={y} fontSize={12.5 * k}>{t('Tu siedzisz', 'You sit here')}</text></g>; })()}
     {target && dev && dev.a.rot % 90 !== 0 && !p.rats && (() => {
       const { d, a } = dev, P = (x: number, y: number) => toDesk(d, a.rect, a.rot, x, y), si = Math.abs(Math.sin(a.rot * Math.PI / 180)), gap = (18 + 16 * si) * k, gx = (18 + 16 * (1 - si)) * k, o = outline(d, a.rect, a.rot), b = bounds(o), left = o.reduce((m, v) => (v[0] < m[0] ? v : m)), low = o.reduce((m, v) => (v[1] < m[1] ? v : m)), frame = line(outline(d, a.rect, a.rot, 5 * k), q) + 'z';
-      return <g className="dims" key={d.id}><g className="corners"><path d={frame} /><path d={frame} /></g><Dim q={q} k={k} a={P(0, -gap)} b={P(d.w, -gap)} s={len(d.w)} /><Dim q={q} k={k} a={P(d.w + gx, 0)} b={P(d.w + gx, d.d)} s={len(d.d)} />
+      return <g className="dims" key={d.id}><g className="corners"><path d={frame} /><path d={frame} /></g>{W / k > 420 && <><Dim q={q} k={k} a={P(0, -gap)} b={P(d.w, -gap)} s={len(d.w)} /><Dim q={q} k={k} a={P(d.w + gx, 0)} b={P(d.w + gx, d.d)} s={len(d.d)} /></>}
         {b.x > 20 * k && <Dim q={q} k={k} a={[0, left[1]]} b={[b.x - 8 * k, left[1]]} s={len(b.x)} />}{b.y > 50 * k && <Dim q={q} k={k} a={[low[0], 0]} b={[low[0], b.y - gap - 13 * k]} s={len(b.y)} />}</g>;
     })()}
     {dev && seen(dev.d.zone) && !p.rats && <Turn d={dev.d} a={dev.a} q={q} k={k} label={p.angle ?? (dev.a.rot % 90 ? `${Math.round(dev.a.rot)}°` : null)} handle={!!p.spin} />}
     {target && !(dev && dev.a.rot % 90) && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, my = target.y + target.d / 2, gap = 16 * k, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
       {'id' in target && !isObstacle && pr.avoid.some(z => z.id === (target as { id?: string }).id) ? null : <Corners r={r} k={k} />}
-      <Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} />
+      {/* na małym rysunku (telefon) zostają tylko odległości, bo wymiary sprzętu by je zasłoniły */}
+      {W / k > 420 && <><Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} /></>}
       {target.x > 0 && <Dim q={q} k={k} a={[0, my]} b={[target.x - 5 * k, my]} s={len(target.x)} />}{front > 24 * k && <Dim q={q} k={k} a={[mx, 0]} b={[mx, target.y - gap - 13 * k]} s={len(target.y)} />}
     </g>; })()}
     {pr.avoid.length > 0 && p.ports !== undefined && pr.avoid.map(z => <rect key={z.id} data-h={`avoid:${z.id}`} className={`avoid${p.other === z.id ? ' on' : ''}`} {...q.r(z)} />)}

@@ -24,6 +24,6 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 
 ## Praca
 - Po zmianie: `npm run typecheck`, `npm test`, a przy interfejsie obejrzyj zrzuty (komputer, tablet, telefon, PDF).
-- Zmiana algorytmu: porównaj `npx vite-node scripts/jakosc.ts 0 8` przed i po oraz przejdź `npx vite-node scripts/losowe.ts 0 40`.
+- Zmiana algorytmu: porównaj `npx vite-node scripts/jakosc.ts 0 8` przed i po oraz przejdź `npx vite-node scripts/losowe.ts 0 40`, a potem to samo ze słowem `mieszane` (kąty, długości i rejony naraz).
 - Po zmianie wymiarów: `npm run katalog` i `npm run zestaw-probny`.
 - Małe opisane commity. Stan i braki: `docs/03-stan.md`.

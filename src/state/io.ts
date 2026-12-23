@@ -2,7 +2,9 @@ import { emptyProject } from '../data/sample';
 import { ARM, DEVICES } from '../data/presets';
 import { SYSTEMS } from '../systems';
 import { norm } from '../engine/shape';
-import type { Cable, Device, Project } from '../engine/types';
+import type { Area, Cable, Device, Project } from '../engine/types';
+
+const AREAS: readonly Area[] = ['left-front', 'left-center', 'left-back', 'center-front', 'center-center', 'center-back', 'right-front', 'right-center', 'right-back'];
 
 const num = (v: unknown, d: number, lo = -1e5, hi = 1e5) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v.slice(0, 200) : d);
@@ -20,12 +22,12 @@ export function readProject(raw: unknown): Project {
   const devices = arr(q.devices).map((v, i): Device => {
     const tp = DEVICES.find(t => t.id === v.template)?.make(), D = { ...DEVICES[DEVICES.length - 1].make(), ...tp };
     return { id: uid(v.id, `d${i}`), name: str(v.name, `#${i + 1}`), template: str(v.template, 'custom'), zone: one(v.zone, zone, D.zone), x: num(v.x, 0), y: num(v.y, 0), z: num(v.z, D.z), rot: norm(num(v.rot, 0)),
-      w: num(v.w, D.w, 5, 3000), d: num(v.d, D.d, 5, 3000), h: num(v.h, D.h, 2, 3000), weight: num(v.weight, D.weight, 0), pinned: typeof v.pinned === 'boolean' ? v.pinned : D.pinned, mount: one(v.mount, ['holder', 'own'], D.mount),
+      w: num(v.w, D.w, 5, 3000), d: num(v.d, D.d, 5, 3000), h: num(v.h, D.h, 2, 3000), weight: num(v.weight, D.weight, 0), pinned: typeof v.pinned === 'boolean' ? v.pinned : D.pinned, area: AREAS.find(a => a === v.area) ?? null, anyRot: v.anyRot !== false, mount: one(v.mount, ['holder', 'own'], D.mount),
       airGap: num(v.airGap, D.airGap, 0, 300), watts: num(v.watts, D.watts, 0), strip: typeof v.strip === 'boolean' ? v.strip : D.strip, stripMax: num(v.stripMax, D.stripMax, 0), lift: num(v.lift, 0, 0, 2000), fixed: v.fixed === true, round: v.round === true, curve: num(v.curve, 0, 0, 10000), arm: v.arm && typeof v.arm === 'object' ? { x: num(obj(v.arm).x, 0, -1000, 5000), w: num(obj(v.arm).w, ARM.w, 10, 400), d: num(obj(v.arm).d, ARM.d, 10, 400) } : null,
       ports: Array.isArray(v.ports) ? arr(v.ports).map((o, k) => ({ id: str(o.id, `p${k}`), name: str(o.name, `Port ${k + 1}`), kind: one(o.kind, kind, 'data'), dir: one(o.dir, ['in', 'out', 'both'], 'both'), side: one(o.side, ['left', 'right', 'front', 'back', 'bottom'], 'back'), offset: num(o.offset, 10, 0, 3000) })) : D.ports };
   });
   const plug = (v: unknown) => { const o = obj(v); return { w: num(o.w, 12, 2, 100), h: num(o.h, 10, 2, 100), l: num(o.l, 30, 5, 150) }; }, end = (v: unknown) => { const o = obj(v); return { device: str(o.device, ''), port: str(o.port, '') }; };
-  const cables = arr(q.cables).map((v, i): Cable => ({ id: uid(v.id, `c${i}`), name: str(v.name, `#${i + 1}`), kind: one(v.kind, kind, 'data'), from: end(v.from), to: end(v.to), diameter: num(v.diameter, 5, 1, 60), minBend: num(v.minBend, 20, 0, 500), plugA: plug(v.plugA), plugB: plug(v.plugB), owned: typeof v.owned === 'number' ? num(v.owned, 0, 0) : null, color: /^#[0-9a-f]{6}$/i.test(str(v.color, '')) ? str(v.color, '') : '#1f7fc4', via: cells(v.via) }));
+  const cables = arr(q.cables).map((v, i): Cable => ({ id: uid(v.id, `c${i}`), name: str(v.name, `#${i + 1}`), kind: one(v.kind, kind, 'data'), from: end(v.from), to: end(v.to), diameter: num(v.diameter, 5, 1, 60), minBend: num(v.minBend, 20, 0, 500), plugA: plug(v.plugA), plugB: plug(v.plugB), owned: typeof v.owned === 'number' ? num(v.owned, 0, 0) : null, way: one(v.way, ['auto', 'free'], 'auto'), color: /^#[0-9a-f]{6}$/i.test(str(v.color, '')) ? str(v.color, '') : '#1f7fc4', via: cells(v.via) }));
   const rect = (v: Record<string, unknown>) => ({ x: num(v.x, 0), y: num(v.y, 0), w: num(v.w, 50, 1, 6000), d: num(v.d, 50, 1, 6000) });
   const prog: Project['progress'] = {}; for (const [k, v] of Object.entries(obj(q.progress)).slice(0, 2000)) { const o = obj(v); prog[k] = { printed: num(o.printed, 0, 0, 1e4), mounted: num(o.mounted, 0, 0, 1e4) }; }
   return {

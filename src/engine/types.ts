@@ -25,6 +25,8 @@ export type Side = 'left' | 'right' | 'front' | 'back' | 'bottom';
 export type CableKind = 'power' | 'data' | 'video' | 'audio';
 export interface Port { id: string; name: string; kind: CableKind; dir: 'in' | 'out' | 'both'; side: Side; offset: number }
 export type Zone = 'under' | 'top' | 'floor' | 'wall';
+/** Rejon blatu widziany z góry: strona, a po myślniku głębokość. */
+export type Area = `${'left' | 'center' | 'right'}-${'front' | 'center' | 'back'}`;
 export interface Device {
   id: string; name: string; template: string; zone: Zone;
   /** lewy przedni róg obrysu po obrocie */
@@ -32,7 +34,9 @@ export interface Device {
   /** stopnie 0–359 przeciwnie do ruchu wskazówek, patrząc z góry; 0: przód do osoby przy biurku */
   rot: number;
   w: number; d: number; h: number; weight: number; ports: Port[];
-  pinned: boolean; mount: 'holder' | 'own'; airGap: number;
+  /** true: stoi dokładnie w (x, y) i aplikacja go nie rusza */ pinned: boolean;
+  /** pod blatem, gdy nieprzypięte: rejon, z którego aplikacja nie może wyjść */ area: Area | null; /** czy aplikacja może je obracać */ anyRot: boolean;
+  mount: 'holder' | 'own'; airGap: number;
   /** pobór mocy [W]; dla listwy maksymalne obciążenie z etykiety */
   watts: number; strip: boolean; stripMax: number;
   /** wysokość nad blatem (podstawka, półka, wierzch monitora) */ lift: number;
@@ -45,7 +49,8 @@ export interface Plug { w: number; h: number; l: number }
 export interface End { device: string; port: string }
 export interface Cable {
   id: string; name: string; kind: CableKind; from: End; to: End;
-  diameter: number; minBend: number; plugA: Plug; plugB: Plug; owned: number | null; color: string;
+  diameter: number; minBend: number; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
+  /** free: bez kanału, po blacie, ścianie lub podłodze */ way: 'auto' | 'free';
   via: Cell[];
 }
 export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
@@ -80,8 +85,10 @@ export interface ChannelInst {
   dirs: number[]; snaps: Cell[]; cables: string[]; comp: number; mass: number;
 }
 export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
+/** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
+export interface Coil { end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null }
 export interface CableRoute {
-  id: string; direct: boolean; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
+  id: string; direct: boolean; /** dlaczego bez kanału: sąsiednie urządzenia, oba końce poza biurkiem, wybór użytkownika, za krótki, brak zejścia */ why: 'near' | 'off' | 'chosen' | 'short' | 'nopass' | null; coil: Coil | null; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
   length: number; channelLength: number; bends: number; needed: number;
 }
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }

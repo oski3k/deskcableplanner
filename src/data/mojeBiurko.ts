@@ -1,5 +1,5 @@
 import { norm } from '../engine/shape';
-import type { Project } from '../engine/types';
+import type { Area, Project } from '../engine/types';
 import { ARM, CABLES, DEVICES, OBSTACLES, PRINTERS, printer } from './presets';
 import { cable, device, emptyProject } from './sample';
 
@@ -7,6 +7,8 @@ type Raw = Record<string, unknown>;
 const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(q => q && typeof q === 'object') : []);
 const KINDS: Record<string, string> = { noga: 'leg', belka: 'beam', szuflada: 'drawer', mechanizm: 'mechanism', inna: 'other' };
 const ZONES: Record<string, 'top' | 'under' | 'floor' | 'wall'> = { 'na blacie': 'top', 'pod blatem': 'under', 'na podłodze': 'floor', ściana: 'wall' };
+/** „miejsce”: rejon pod blatem widziany z krzesła, gdy dokładne x i y wybierze aplikacja. */
+const PLACES: Record<string, Area> = { 'lewy tył': 'left-back', tył: 'center-back', 'prawy tył': 'right-back', lewo: 'left-center', środek: 'center-center', prawo: 'right-center', 'lewy przód': 'left-front', przód: 'center-front', 'prawy przód': 'right-front' };
 
 /** Zamienia prosty opis z moje-biurko/biurko.json na projekt. Niczego nie zgaduje po cichu: braki idą do `missing`, wartości typowe do `assumed`. */
 export function mojeBiurko(raw: unknown): { project: Project | null; missing: string[]; assumed: string[] } {
@@ -28,8 +30,9 @@ export function mojeBiurko(raw: unknown): { project: Project | null; missing: st
   p.devices = list(q.urzadzenia).flatMap((o, i) => {
     const id = txt(o.id, `d${i + 1}`), n = txt(o.nazwa, id), tp = DEVICES.find(x => x.id === o.wzor);
     if (!tp) { missing.push(`${n}: wzor (${DEVICES.map(x => x.id).join(', ')})`); return []; }
-    const m = tp.make(), zone = ZONES[txt(o.gdzie, '')] ?? m.zone, auto = zone === 'under' && o.x == null && o.y == null;
-    return [device(tp.id, id, n, auto ? 0 : need(o, 'x', n, -1e4), auto ? 0 : need(o, 'y', n, -1e4), { zone, pinned: !auto, w: may(o, 'szerokosc', m.w, n), d: may(o, 'glebokosc', m.d, n), h: may(o, 'wysokosc', m.h, n), weight: may(o, 'waga_g', m.weight, n, 'g'), ...(typeof o.obrot === 'number' ? { rot: norm(o.obrot) } : {}), ...(typeof o.nad_blatem === 'number' && zone === 'top' ? { lift: Math.max(0, o.nad_blatem) } : {}), ...(typeof o.zacisk_x === 'number' && zone === 'top' ? { arm: { ...ARM, x: o.zacisk_x } } : {}), watts: may(o, 'moc_W', m.watts, n, 'W'), ...(m.strip ? { stripMax: may(o, 'limit_W', m.stripMax, n, 'W') } : {}) })];
+    const m = tp.make(), zone = ZONES[txt(o.gdzie, '')] ?? m.zone, auto = zone === 'under' && o.x == null && o.y == null, area = auto && typeof o.miejsce === 'string' ? PLACES[o.miejsce] ?? null : null;
+    if (typeof o.miejsce === 'string' && !PLACES[o.miejsce]) missing.push(`${n}: miejsce (${Object.keys(PLACES).join(', ')})`);
+    return [device(tp.id, id, n, auto ? 0 : need(o, 'x', n, -1e4), auto ? 0 : need(o, 'y', n, -1e4), { zone, pinned: !auto, area, w: may(o, 'szerokosc', m.w, n), d: may(o, 'glebokosc', m.d, n), h: may(o, 'wysokosc', m.h, n), weight: may(o, 'waga_g', m.weight, n, 'g'), ...(typeof o.obrot === 'number' ? { rot: norm(o.obrot), anyRot: false } : {}), ...(typeof o.nad_blatem === 'number' && zone === 'top' ? { lift: Math.max(0, o.nad_blatem) } : {}), ...(typeof o.zacisk_x === 'number' && zone === 'top' ? { arm: { ...ARM, x: o.zacisk_x } } : {}), watts: may(o, 'moc_W', m.watts, n, 'W'), ...(m.strip ? { stripMax: may(o, 'limit_W', m.stripMax, n, 'W') } : {}) })];
   });
   if (!list(q.kable).length) missing.push('kable: lista jest pusta');
   p.cables = list(q.kable).flatMap((o, i) => {

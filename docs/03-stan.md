@@ -20,7 +20,12 @@ Stan na 2026-12-23.
 
 - Sprzęt na blacie i mocowany po swojemu obraca się o dowolny kąt wokół środka. Porty, wtyczki i kolizje liczą się z prawdziwego obrysu. Kolizje uwzględniają wysokość: klawiatura pod ekranem jest w porządku.
 - Nowy sprzęt sam znajduje wolne miejsce, a drugi monitor staje obok pierwszego, skierowany do osoby przy biurku.
+- Gdy dwa monitory się nie mieszczą, aplikacja odsuwa pierwszy, chyba że użytkownik już go ruszył.
 - Zacisk ramienia monitora zajmuje też miejsce pod blatem i kanały go omijają.
+- Długość kabla liczy się od gniazda do gniazda, z wysokością monitora i drogą wzdłuż ramienia. Za krótki kabel psuje układ i mówi, jaki kupić. Nadmiar dostaje miejsce na zwój.
+- Sprzęt pod blatem stoi dowolnie, w jednym z dziewięciu rejonów albo na stałe. Obrót wybiera aplikacja albo użytkownik. W kroku Układ można go przeciągnąć, a kable układają się od nowa.
+- Prąd z listwy albo prosto z gniazdka. Kabel, którego żaden koniec nie jest pod blatem, można poprowadzić poza kanałami.
+- Kolejne 80 losowych biurek ma własne długości i rejony, a następne 80 także kąty, podniesienia i ramiona.
 
 - Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
 
@@ -61,7 +66,8 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 ## Do szlifu
 
-- Kabel po blacie i do gniazdka jest rysowany jako prosta linia, a jego długość liczona z zapasem.
+- Kabel po blacie omija tylko tylną krawędź. Nie szuka drogi wokół stojącego sprzętu.
+- Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
 - Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
 - Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.

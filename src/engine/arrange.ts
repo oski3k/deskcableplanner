@@ -106,6 +106,19 @@ export function settle(pr: Project, d: Device): Device {
   const q = { ...d, x: five(Math.max(0, want[0])), y: five(Math.max(0, Math.min(want[1], D - f.d))) }; return d.h <= FLAT ? q : freeSpot(pr, q);
 }
 
+/** Dostawia urządzenie. Gdy drugi monitor wystawałby poza blat, odsuwa pierwszy, o ile ten stoi jeszcze tam, gdzie postawiła go aplikacja. */
+export function place(pr: Project, d: Device): Device[] {
+  const q = settle(pr, d), W = pr.desk.width, over = (o: Device) => { const f = footprint(o); return Math.max(0, -o.x, o.x + f.w - W); }, all = [...pr.devices, q];
+  const mates = pr.devices.filter(o => o.zone === 'top' && o.template === 'monitor'), a = mates[0]; if (d.template !== 'monitor' || d.zone !== 'top' || d.arm || !over(q) || mates.length !== 1 || a.fixed || a.arm || a.lift || pr.devices.some(o => o.template === 'webcam')) return all;
+  const home = settle({ ...pr, devices: [] }, a); if (a.rot || Math.abs(home.x - a.x) > 0.5 || Math.abs(home.y - a.y) > 0.5) return all;
+  const dir = centre(q)[0] < centre(a)[0] ? 1 : -1;
+  for (let k = 10; k <= W; k += 10) {
+    const b = { ...a, x: a.x + dir * k }; if (over(b)) break; const devices = pr.devices.map(o => (o === a ? b : o)); if (pr.devices.some(o => o !== a && clash(b, o))) break;
+    const r = settle({ ...pr, devices }, d); if (!over(r) && !devices.some(o => clash(r, o))) return [...devices, r];
+  }
+  return all;
+}
+
 export interface Snap { x: number; y: number; /** linie pomocnicze na blacie */ guides: [Pt, Pt][] }
 /** Przyciąga urządzenie do rogów i krawędzi sąsiadów, do krawędzi blatu i do jego osi. */
 export function magnet(pr: Project, d: Device, x: number, y: number, tol: number): Snap {

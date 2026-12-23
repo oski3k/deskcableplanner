@@ -8,7 +8,7 @@ export type Group = 'screen' | 'computer' | 'input' | 'audio' | 'power' | 'net' 
 export const GROUPS: [Group, Text][] = [['screen', t('Ekrany', 'Screens')], ['computer', t('Komputery', 'Computers')], ['input', t('Klawiatura i drobiazgi', 'Keyboard and small gear')], ['audio', t('Dźwięk i obraz', 'Audio and video')], ['power', t('Zasilanie', 'Power')], ['net', t('Sieć, huby i dyski', 'Network, hubs and storage')], ['other', t('Inne', 'Other')]];
 /** find: dodatkowe słowa dla wyszukiwarki */
 export interface DeviceTemplate { id: string; group: Group; name: Text; find?: string; make: () => Omit<Device, 'id' | 'name' | 'x' | 'y'> }
-const base = { rot: 0, z: 0, pinned: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0, lift: 0, fixed: false, round: false, curve: 0, arm: null };
+const base = { rot: 0, z: 0, pinned: true, area: null, anyRot: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0, lift: 0, fixed: false, round: false, curve: 0, arm: null };
 /** Zacisk ramienia monitora: typowy rozmiar szczęki pod blatem, do poprawienia przez użytkownika. */
 export const ARM = { w: 60, d: 90 };
 const outlets = (n: number, from: number, step: number, side: Port['side']) => Array.from({ length: n }, (_, i) => port(`out${i + 1}`, `Gniazdo ${i + 1}`, 'power', 'out', side, from + i * step));
@@ -69,7 +69,7 @@ export const KIND_COLORS: Record<CableKind, string[]> = {
   video: ['#6a3fd0', '#8b62e0', '#4f2ca6', '#a584ea'], audio: ['#b98a00', '#d3a520', '#8f6b00'],
 };
 export function newCable(tp: CableTemplate, id: string, lang: 'pl' | 'en', n: number): Omit<Cable, 'from' | 'to'> {
-  const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, color: c[n % c.length], via: [] };
+  const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, way: 'auto', color: c[n % c.length], via: [] };
 }
 
 /** Pole robocze według producentów. Margines i skos ustawia użytkownik. */

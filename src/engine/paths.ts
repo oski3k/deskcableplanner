@@ -2,7 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { portWorld } from './devices';
 import { channelZ } from './ends';
 import type { Grid } from './grid';
-import type { CableRoute, P3, Project, Solution } from './types';
+import type { Cable, CableRoute, Coil, P3, Project, Solution } from './types';
 
 /** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
 export function lanes(pr: Project, s: Solution, pack: SystemPack): Map<string, number> {
@@ -44,12 +44,23 @@ export function smooth(p: P3[], step = 5): P3[] {
   }
   return out;
 }
+/** Zwój nadmiaru: pętle ułożone w pęczek, od strony, z której kabel przychodzi, do strony, w którą odchodzi. */
+export function coilPoints(o: Coil, from: P3, to: P3, d: number, z: number): P3[] {
+  const [cx, cy] = o.at!, a0 = Math.atan2(from[1] - cy, from[0] - cx), a1 = Math.atan2(to[1] - cy, to[0] - cx), all = o.loops * 2 * Math.PI + ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), n = Math.ceil(all / (Math.PI / 10)), rows = Math.ceil(Math.sqrt(o.loops)), out: P3[] = [];
+  const row = (k: number) => k % rows, col = (k: number) => Math.floor(k / rows) - (Math.ceil(o.loops / rows) - 1) / 2;
+  for (let i = 0; i <= n; i++) { const t = i / n * all / (2 * Math.PI), k = Math.min(o.loops - 1, Math.floor(t)), f = Math.min(1, Math.max(0, (t - k - 0.8) / 0.2)), m = Math.min(o.loops - 1, k + 1), a = a0 + i / n * all, R = o.r + (col(k) + (col(m) - col(k)) * f) * d; out.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R, z - (row(k) + (row(m) - row(k)) * f) * d]); }
+  return out;
+}
 /** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
 export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
   const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack), H = pr.desk.thickness;
   s.routes.forEach((r, ri) => {
     const c = pr.cables.find(q => q.id === r.id); if (!c) return;
-    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), z = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), a = ri * 1.55 + 0.4;
+    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), back = (e: Cable['from']) => pr.devices.some(o => o.id === e.device && o.template === 'monitor' && o.zone === 'top' && !o.arm);
+    // przy monitorze ostatni odcinek w górę rysujemy niżej, prosto w jego plecy
+    if (back(c.from)) q.from = q.from.slice(1); if (back(c.to)) { if (q.to.length) q.to = q.to.slice(0, -1); else q.from = q.from.slice(0, -1); }
+    if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
+    const z = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), a = ri * 1.55 + 0.4;
     const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
     const free = (l: P3[]) => l.flatMap((p, i): P3[] => {
       const b = l[i + 1]; if (!b) return [p]; const L = dist(p, b); if (L <= 70) return [p];
