@@ -267,7 +267,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   }
   const sys = pack.channel, longest = Math.max(0, ...ch.list.map(c => sys.outerHeight(c.spec.h)));
   if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt kanałów wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest channel point is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
-  const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + drops.reduce((s, q) => s + (q.links ? q.links + 2 : 1), 0), filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
+  const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + drops.reduce((s, q) => s + (q.links ? q.links + 2 : 0), 0), filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
   const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty', 'too-short'].includes(i.code));
   return { id, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, drops, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
 }
