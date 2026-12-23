@@ -46,8 +46,8 @@ export function gear(d: Device, used: Set<string>): THREE.Group {
     put(box(0, 0, 0, w, D, h * 0.62, 8, 2.5), INK, 0.55); for (let j = 0; j < rows; j++) { for (const [x, k] of wide[j]) key(x, j, k); const f = free[j]; if (f) for (let x = f[0]; x < f[1] - 0.5; x++) key(x, j, 1); } put(merge(keys), 0x2c2e33, 0.62); return g;
   }
   if (d.template === 'mouse' && !under) {
-    const n = 9, l: THREE.BufferGeometry[] = []; for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, k = Math.sqrt(1 - a * a * 0.92), oval = (s: number): V2[] => Array.from({ length: 40 }, (_, j) => { const t = j * Math.PI / 20, c = Math.cos(t), q = Math.sin(t); return [w / 2 + Math.sign(c) * Math.abs(c) ** 0.8 * w / 2 * s, D * (0.5 - 0.06 * a) + Math.sign(q) * Math.abs(q) ** 0.8 * D / 2 * s * (1 - 0.06 * a)]; }); l.push(ext(shape(oval(k)), a * h, b * h + 0.1, 0.6)); }
-    put(merge(l), INK, 0.5); put(box(w / 2 - 0.5, D * 0.55, h * 0.5, 1, D * 0.38, h * 0.93, 0.4, 0), 0x050505, 0.8); put(new THREE.CylinderGeometry(9, 9, 7, 24).rotateZ(Math.PI / 2).translate(w / 2, D * 0.74, h * 0.76), 0x3a3c40, 0.7); return g;
+    const n = 22, prof: [number, number][] = [[0.01, 0], [0.47, 0], ...Array.from({ length: n + 1 }, (_, i): [number, number] => { const v = i / n * Math.PI / 2; return [Math.max(0.01, 0.5 * Math.cos(v) ** 0.62), h * (0.06 + 0.94 * Math.sin(v))]; })];
+    put(loft(64, prof).scale(w, D, 1).translate(w / 2, D / 2, 0), INK, 0.5); put(box(w / 2 - 0.5, D * 0.55, h * 0.5, 1, D * 0.38, h * 0.93, 0.4, 0), 0x050505, 0.8); put(new THREE.CylinderGeometry(9, 9, 7, 24).rotateZ(Math.PI / 2).translate(w / 2, D * 0.74, h * 0.76), 0x3a3c40, 0.7); return g;
   }
   if (d.template === 'mat' && !under) { put(box(0, 0, 0, w, D, h, 12, 0.8), 0x3a3c41, 0.95); put(ext(rounded2([[3, 3], [w - 3, 3], [w - 3, D - 3], [3, D - 3]], 10), h, h + 0.25), 0x44464c, 0.98); return g; }
   if ((d.template === 'pc-desk' || d.template === 'pc-floor') && !under) {

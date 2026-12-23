@@ -34,6 +34,12 @@ export function clash(a: Device, b: Device): boolean {
   if (a.zone !== b.zone || a.zone === 'under' || a.zone === 'wall') return false; if (a.zone === 'top' && (a.h <= FLAT || b.h <= FLAT)) return false;
   const B = placedSolids(b, rectOf(b), rotOf(b)); return placedSolids(a, rectOf(a), rotOf(a)).some(p => B.some(q => Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH));
 }
+/** Obrysy części, które na siebie wchodzą, dla każdego sprzętu z kolizją. */
+export function clashParts(pr: Project): Map<string, Pt[][]> {
+  const out = new Map<string, Pt[][]>(), add = (id: string, p: Pt[]) => { const l = out.get(id) ?? []; if (!l.includes(p)) l.push(p); out.set(id, l); }, S = new Map(pr.devices.map(d => [d.id, placedSolids(d, rectOf(d), rotOf(d))]));
+  pr.devices.forEach((a, i) => pr.devices.slice(i + 1).forEach(b => { if (clash(a, b)) for (const p of S.get(a.id)!) for (const q of S.get(b.id)!) if (Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH) { add(a.id, p.p); add(b.id, q.p); } }));
+  return out;
+}
 /** Części, którymi sprzęt stoi na blacie. */
 const feet = (d: Device) => (d.zone !== 'top' || d.lift > 0 ? [] : placedSolids(d, rectOf(d), rotOf(d)).filter(s => s.z0 < 5));
 const offEdge = (pr: Project, d: Device) => { const n = notchRect(pr), t = 5; return feet(d).some(s => s.p.some(([x, y]) => x < -t || y < -t || x > pr.desk.width + t || y > pr.desk.depth + t) || (n && depth(s.p, rectPoly(n)) > t)); };
@@ -58,8 +64,13 @@ export function arrangeIssues(pr: Project): Issue[] {
 }
 
 /** Najbliższe wolne miejsce na urządzenie. Gdy nie ma żadnego, zostaje tam, gdzie miało stać. */
+/** Kara za złe miejsce: sprzęt na podkładce pod klawiaturę albo coś wysokiego przed ekranem. */
+function awkward(pr: Project, d: Device): number {
+  if (d.zone !== 'top' || d.h <= FLAT || d.lift > 0) return 0; const f = footprint(d), [cx, cy] = centre(d), low = ['keyboard', 'mouse', 'laptop', 'tablet'].includes(d.template);
+  return pr.devices.reduce((s, o) => { if (o.id === d.id || o.zone !== 'top') return s; const r = rectOf(o); if (o.h <= FLAT) return s + (!low && depth(rectPoly({ x: d.x, y: d.y, ...f }), rectPoly(r)) > TOUCH ? 400 : 0); return s + (o.template === 'monitor' && !low && d.template !== 'monitor' && d.h > 90 && cy < r.y + r.d / 2 && cx > r.x - f.w / 2 && cx < r.x + r.w + f.w / 2 ? 400 : 0); }, 0);
+}
 export function freeSpot(pr: Project, d: Device): Device {
-  const others = pr.devices.filter(o => o.id !== d.id && o.zone === d.zone), f = footprint(d), cost = (q: Device) => (others.some(o => clash(q, o)) || offEdge(pr, q) ? Infinity : Math.hypot(q.x - d.x, q.y - d.y) + covers(pr, q).length * 300);
+  const others = pr.devices.filter(o => o.id !== d.id && o.zone === d.zone), f = footprint(d), cost = (q: Device) => (others.some(o => clash(q, o)) || offEdge(pr, q) ? Infinity : Math.hypot(q.x - d.x, q.y - d.y) + covers(pr, q).length * 300 + awkward(pr, q));
   let best = d, bs = cost(d); if (!bs) return d;
   for (let y = 0; y + f.d <= pr.desk.depth; y += 20) for (let x = 0; x + f.w <= pr.desk.width; x += 20) { const q = { ...d, x: r2(x), y: r2(y) }; if (Math.hypot(q.x - d.x, q.y - d.y) >= bs) continue; const s = cost(q); if (s < bs) { bs = s; best = q; } }
   return best;
@@ -89,7 +100,7 @@ export function settle(pr: Project, d: Device): Device {
   if (d.zone === 'floor') return freeSpot(pr, { ...d, x: five(W * 0.75), y: five(D * 0.3) });
   if (d.template === 'monitor') { const q = besideMonitor(pr, d) ?? freeSpot(pr, { ...d, x: five(mid), y: back }); return clampAt(pr, q, centre(q)[0]); }
   if (d.template === 'webcam') { const m = pr.devices.find(o => o.zone === 'top' && o.template === 'monitor'); if (m) { const q = { ...d, rot: rotOf(m), lift: r2(m.lift + m.h) }, g = footprint(q), [cx, cy] = centre(m); return { ...q, x: r2(cx - g.w / 2), y: r2(cy - g.d / 2) }; } }
-  const at: Record<string, [number, number]> = { keyboard: [mid, 70], mat: [mid, 20], mouse: [W / 2 + 270, 90], tablet: [W * 0.12, 90], laptop: [mid, 60], mic: [W * 0.25, D * 0.4] }, p = at[d.template];
+  const at: Record<string, [number, number]> = { keyboard: [mid, 70], mat: [mid, 20], mouse: [W / 2 + 270, 90], tablet: [W * 0.12, 90], laptop: [mid, 60], mic: [W * 0.25, D * 0.4], 'pc-desk': [W - f.w - 30, back], headphones: [W * 0.86, D * 0.45], lamp: [W - f.w - 20, back], printer: [W - f.w - 30, back] }, p = at[d.template];
   const twin = d.template === 'speaker' ? pr.devices.filter(o => o.template === 'speaker' && o.zone === 'top') : [];
   const want = p ?? (d.template === 'speaker' ? (twin.length % 2 ? [W - twin[twin.length - 1].x - footprint(twin[twin.length - 1]).w, twin[twin.length - 1].y] : [20, back]) : [mid, back]);
   const q = { ...d, x: five(Math.max(0, want[0])), y: five(Math.max(0, Math.min(want[1], D - f.d))) }; return d.h <= FLAT ? q : freeSpot(pr, q);
