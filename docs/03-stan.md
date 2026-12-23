@@ -62,7 +62,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu dostaje miękkie cienie.
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.
-- Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund.
+- Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund, a w podglądzie wbudowanym w aplikację Claude ponad minutę.
 
 ## Założenia
 
