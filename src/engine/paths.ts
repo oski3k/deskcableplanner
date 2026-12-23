@@ -3,7 +3,6 @@ import { portWorld } from './devices';
 import { channelZ } from './ends';
 import type { Grid } from './grid';
 import type { CableRoute, P3, Project, Solution } from './types';
-import { DX, DY } from './util';
 
 /** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
 export function lanes(pr: Project, s: Solution, pack: SystemPack): Map<string, number> {
@@ -60,8 +59,8 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     const pts = [...free(q.from.map(spread)), ...rounded(q.mid.map((p): P3 => [p[0], p[1], z]), g.p / 2, 6), ...free(q.to.map(spread))];
     // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
     ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
-      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top') return;
-      const w = portWorld(d, port, at.rect, at.rot); if (w.dir === null) return; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - DX[w.dir] * 26, p[1] - DY[w.dir] * 26, H + d.h * 0.2], [w.x - DX[w.dir] * d.d * 0.46, w.y - DY[w.dir] * d.d * 0.46, H + d.h * 0.44]];
+      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top' || d.arm) return;
+      const w = portWorld(d, port, at.rect, at.rot); if (!w.u) return; const [ux, uy] = w.u; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - ux * 26, p[1] - uy * 26, H + d.lift + d.h * 0.2], [w.x - ux * d.d * 0.46, w.y - uy * d.d * 0.46, H + d.lift + d.h * 0.44]];
       if (end) pts.push(...x); else pts.unshift(...x.reverse());
     });
     const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
