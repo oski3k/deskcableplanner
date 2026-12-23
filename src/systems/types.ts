@@ -28,12 +28,14 @@ export interface ChannelSpec {
   cuts?: number[];
 }
 
-export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean }
+export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean; /** szerokość wycięcia na kabel w dnie i u dołu przodu */ cord?: number; /** przód zamknięty: pudełko, a nie uchwyt */ shut?: boolean }
 
 export interface PartInfo {
   name: Text; size: string; author: string; licence: string; source: string;
   where: Text; settings: [string, string][]; print: Text; certainty: Certainty;
 }
+
+export interface DropPart { size: Size3; mass: number; info: PartInfo }
 
 export interface CatalogEntry {
   id: string; group: Text; name: Text; source: string;
@@ -72,6 +74,12 @@ export interface SystemPack {
   holder: {
     wall: number; base: number; back: number; slack: number; holeInset: number; maxSingleDepth: number; minGrip: number;
     size(s: HolderSpec): Size3; mass(s: HolderSpec): number; info(s: HolderSpec, pair: boolean): PartInfo;
+  };
+  /** Osłony kabli schodzących spod blatu do podłogi lub ściany. */
+  drop: {
+    chain: { inner: { w: number; h: number }; outer: { w: number; h: number }; pitch: number; /** ogniwa ponad długość zejścia */ spare: number; screws: number;
+      link: DropPart; top: DropPart; foot: DropPart; screw: PartInfo };
+    sleeve(d: number, length: number): PartInfo;
   };
   plannerNotes: Text[];
   catalog: CatalogEntry[];

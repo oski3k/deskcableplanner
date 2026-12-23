@@ -50,6 +50,15 @@ const borderText = (b: PlateSpec['borders'], pl: boolean) => {
   return on.length ? on.join(' + ') : pl ? 'brak' : 'none';
 };
 
+/** Szerszy brzeg otwartego kosza, żeby zwój nie wypadł. Parametr z publicznego kodu, wartość nasza. */
+const RIM = 18, rim = (s: HolderSpec) => (s.cord ? RIM : 7);
+const chainInfo = (name: PartInfo['name'], size: string): PartInfo => ({
+  name, size, author: sources['mw-chain'].author, licence: sources['mw-chain'].licence, source: 'mw-chain', certainty: 'documented',
+  where: { pl: 'MakerWorld: „Cable Drag Chain for Adjustable Height Desk” (model 430223)', en: 'MakerWorld: “Cable Drag Chain for Adjustable Height Desk” (model 430223)' }, settings: [],
+  print: { pl: 'Ustawienia z profilu autora. Najpierw wydrukuj 2 ogniwa i sprawdź, czy się składają.', en: 'Settings from the author’s profile. Print 2 links first and check that they join.' },
+});
+const linkMass = (D.chainOuterW.v * D.chainOuterH.v - D.chainInnerW.v * D.chainInnerH.v) * D.chainPitch.v * DENSITY * 0.6, base = D.chainBase.v;
+
 export const multiboard: SystemPack = {
   id: 'multiboard-original', name: 'MultiBuild Multiboard (Original)', version: '1', pitch: P, sources,
   plate: {
@@ -137,18 +146,32 @@ export const multiboard: SystemPack = {
     wall: 2, base: 3, back: D.holderBack.v, slack: 0.6, holeInset: 13.494, maxSingleDepth: 120, minGrip: 30,
     size: s => ({ x: s.iw + 4, y: s.ih + 2 + D.holderBack.v, z: s.id + 3 }),
     mass: s => {
-      const plate = (s.iw + 4) * (s.id + 3) * D.holderBack.v, sides = 2 * 2 * s.ih * s.id, floor = 3 * s.iw * s.ih, front = 2 * (s.iw * 7 + 2 * 3 * s.id);
+      const plate = (s.iw + 4) * (s.id + 3) * D.holderBack.v, sides = 2 * 2 * s.ih * s.id, floor = 3 * s.iw * s.ih, front = s.shut ? 2 * s.iw * s.id : 2 * (s.iw * rim(s) + 2 * (s.cord ? RIM : 3) * s.id);
       return (plate + sides + floor + front) * DENSITY * D.solidity.v;
     },
     info: (s: HolderSpec, pair: boolean): PartInfo => ({
-      ...uw, name: pair ? { pl: 'Underware Item Holder, połówka', en: 'Underware Item Holder, half' } : { pl: 'Underware Item Holder', en: 'Underware Item Holder' },
+      ...uw, name: s.cord ? { pl: 'Underware Item Holder, połówka na zapas kabli', en: 'Underware Item Holder, half for spare cable' } : pair ? { pl: 'Underware Item Holder, połówka', en: 'Underware Item Holder, half' } : { pl: 'Underware Item Holder', en: 'Underware Item Holder' },
       size: `${n1(s.iw)}×${n1(s.id)}×${n1(s.ih)} mm`,
       where: { pl: 'Underware 2.0: część „Item Holder”', en: 'Underware 2.0: “Item Holder” part' },
       settings: [
         ['Mounting_Style', 'Threaded Snap'], ['Mounting_Surface', 'Multiboard'], ['Internal_Width', n1(s.iw)], ['Internal_Depth', n1(s.id)], ['Internal_Height', n1(s.ih)],
-        ['frontCutout', 'true'], ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
+        ['frontCutout', String(!s.shut)], ...(s.cord && !s.shut ? [['frontLowerCapture', String(RIM)], ['frontLateralCapture', String(RIM)]] as [string, string][] : []), ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
+        ...(s.cord ? [['cordCutout', 'true'], ['cordCutoutDiameter', String(s.cord)]] as [string, string][] : []),
       ],
       print: { pl: 'Pionowo, dnem na stole, otwarciem do góry. PETG, 3–4 obrysy. Przy wyższych sztukach włącz brim.', en: 'Upright, closed end on the bed. PETG, 3–4 walls. Use a brim on tall parts.' },
+    }),
+  },
+  drop: {
+    chain: {
+      inner: { w: D.chainInnerW.v, h: D.chainInnerH.v }, outer: { w: D.chainOuterW.v, h: D.chainOuterH.v }, pitch: D.chainPitch.v, spare: D.chainSpare.v, screws: D.chainScrews.v,
+      link: { size: { x: D.chainOuterW.v, y: D.chainLinkLength.v, z: D.chainOuterH.v }, mass: linkMass, info: chainInfo({ pl: 'Łańcuch na kable, ogniwo', en: 'Cable chain, link' }, `${D.chainInnerW.v}×${D.chainInnerH.v} mm`) },
+      top: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo({ pl: 'Łańcuch na kable, podstawa pod blat', en: 'Cable chain, deskside base' }, 'deskside base') },
+      foot: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo({ pl: 'Łańcuch na kable, podstawa przy podłodze', en: 'Cable chain, floorside base' }, 'floorside base') },
+      screw: { name: { pl: 'Wkręt do drewna 4,0 × 20 mm', en: 'Wood screw 4.0 × 20 mm' }, size: '4,0×20', author: '', licence: '', source: 'own', certainty: 'assumed', where: { pl: 'Sklep budowlany', en: 'Hardware store' }, settings: [], print: { pl: 'Do górnej podstawy łańcucha. Sprawdź grubość podstawy, żeby wkręt nie przebił blatu.', en: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' } },
+    },
+    sleeve: (d, length): PartInfo => ({
+      name: { pl: 'Osłona kabli zapinana na rzep', en: 'Hook-and-loop cable sleeve' }, size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
+      where: { pl: 'Sklep z elektroniką lub budowlany', en: 'Electronics or hardware store' }, print: { pl: 'Element do kupienia. Rozpina się wzdłuż, więc wtyczek nie trzeba przewlekać.', en: 'Buy this. It opens lengthwise, so no plug has to be threaded.' },
     }),
   },
   plannerNotes: [

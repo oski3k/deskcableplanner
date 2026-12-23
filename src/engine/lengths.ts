@@ -1,7 +1,6 @@
-import type { SystemPack } from '../systems/types';
 import { portWorld, type Placement } from './devices';
 import { floorZ } from './heights';
-import { OBSTACLE, CUT, OFF, type Grid } from './grid';
+import { OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
 import type { Cable, CableRoute, Cell, ChannelInst, Coil, Issue, P3, Plug, Project } from './types';
 import { mm, overlap, T } from './util';
 
@@ -27,16 +26,26 @@ export function freePath(pr: Project, pl: Placement, c: Cable): P3[] | null {
   return topA ? path : path.reverse();
 }
 
+export interface Busy { a: Uint8Array; /** czy pole ma siatkę, w którą wejdzie łącznik */ grid(i: number, j: number): boolean }
+export function busyCells(g: Grid, pl: Placement, channels: ChannelInst[]): Busy {
+  const a = new Uint8Array(g.nx * g.ny); for (let k = 0; k < a.length; k++) a[k] = pl.used[k] || pl.plug[k] || g.s[k] === OBSTACLE || g.s[k] === CUT || g.s[k] === OFF ? 1 : 0;
+  for (const c of channels) for (const [i, j] of c.cells) a[j * g.nx + i] = 1;
+  return { a, grid: (i, j) => g.s[j * g.nx + i] === OK };
+}
+/** Miejsca pod blatem, w których kabel jest poza kanałem i można od niego odprowadzić zapas. */
+export function coilRefs(pr: Project, g: Grid, r: CableRoute, W: number): { end: 'a' | 'b'; p: [number, number] }[] {
+  const mid = ([i, j]: Cell): [number, number] => [g.ox + (i + W / 2) * g.p, g.oy + (j + W / 2) * g.p], under = (p: P3) => p[2] < 0 && p[2] > -120 && p[0] >= 0 && p[1] >= 0 && p[0] <= pr.desk.width && p[1] <= pr.desk.depth;
+  return r.why === 'near' ? [{ end: 'a', p: [(r.startFree[1][0] + r.startFree[2][0]) / 2, (r.startFree[1][1] + r.startFree[2][1]) / 2] }] : r.direct ? [] : [{ end: 'a', p: mid(r.exitA!) }, { end: 'b', p: mid(r.exitB!) }, ...r.startFree.filter(under).map(p => ({ end: 'a' as const, p: [p[0], p[1]] as [number, number] })), ...r.endFree.filter(under).map(p => ({ end: 'b' as const, p: [p[0], p[1]] as [number, number] }))];
+}
+/** Przewód 230 V zwijamy luźniej, bo ciasny zwój się grzeje. */
+export const leastRadius = (c: Cable) => Math.max(c.minBend, c.kind === 'power' ? 55 : 35) + 5;
+
 /** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału. */
-export function planCoils(pr: Project, g: Grid, pack: SystemPack, pl: Placement, routes: CableRoute[], channels: ChannelInst[], W: number) {
-  const busy = new Uint8Array(g.nx * g.ny); for (let k = 0; k < busy.length; k++) busy[k] = pl.used[k] || pl.plug[k] || g.s[k] === OBSTACLE || g.s[k] === CUT || g.s[k] === OFF ? 1 : 0;
-  for (const c of channels) for (const [i, j] of c.cells) busy[j * g.nx + i] = 1;
+export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy }: Busy, W: number) {
   for (const r of routes) {
-    const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM) continue;
-    const spare = c.owned - r.needed, mid = ([i, j]: Cell): [number, number] => [g.ox + (i + W / 2) * g.p, g.oy + (j + W / 2) * g.p], under = (p: P3) => p[2] < 0 && p[2] > -120 && p[0] >= 0 && p[1] >= 0 && p[0] <= pr.desk.width && p[1] <= pr.desk.depth;
-    const refs: { end: 'a' | 'b'; p: [number, number] }[] = r.why === 'near' ? [{ end: 'a', p: [(r.startFree[1][0] + r.startFree[2][0]) / 2, (r.startFree[1][1] + r.startFree[2][1]) / 2] }] : r.direct ? [] : [{ end: 'a', p: mid(r.exitA!) }, { end: 'b', p: mid(r.exitB!) }, ...r.startFree.filter(under).map(p => ({ end: 'a' as const, p: [p[0], p[1]] as [number, number] })), ...r.endFree.filter(under).map(p => ({ end: 'b' as const, p: [p[0], p[1]] as [number, number] }))];
-    // przewód 230 V zwijamy luźniej, bo ciasny zwój się grzeje
-    const least = Math.max(c.minBend, c.kind === 'power' ? 55 : 35) + 5, wide = Math.min(least * 1.6, Math.max(least, spare / (2 * Math.PI * 5)));
+    const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil) continue;
+    const spare = c.owned - r.needed, refs = coilRefs(pr, g, r, W);
+    const least = leastRadius(c), wide = Math.min(least * 1.6, Math.max(least, spare / (2 * Math.PI * 5)));
     const avoid = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id)); let best = null as Coil | null, bs = Infinity;
     for (const R of wide > least + 1 ? [wide, least] : [least]) {
       const loops = Math.max(1, Math.round(spare / (2 * Math.PI * R))), n = Math.ceil((2 * R + (Math.ceil(Math.sqrt(loops)) + 1) * c.diameter + 4) / g.p);
@@ -70,7 +79,7 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
       : { level: 'warn', code: 'tight', refs: [c.id], text: T(`„${c.name}” sięgnie na styk: masz ${mm(c.owned!)}, z zapasem potrzeba ${mm(r.needed)}.`, `“${c.name}” only just reaches: you have ${mm(c.owned!)}, with slack it needs ${mm(r.needed)}.`), fix: end });
   }
   const long = routes.filter(r => r.coil), lost = long.filter(r => !r.coil!.at && !r.direct);
-  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1).map(r => r.id), text: T(`Za długie kable: ${long.length}. Do zwinięcia zostaje razem ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`, `Cables longer than needed: ${long.length}. Total spare length to coil: ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`), fix: T('Miejsca na zwoje są na rysunku. Zepnij je opaską rzepową. Przewodów 230 V nie zwijaj ciasno, bo mogą się grzać.', 'The drawing shows where the coils go. Hold them with a hook-and-loop strap. Do not coil mains leads tightly, they can heat up.') });
+  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1).map(r => r.id), text: T(`Za długie kable: ${long.length}. Do zwinięcia zostaje razem ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`, `Cables longer than needed: ${long.length}. Total spare length to coil: ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`), fix: T('Krótszy kabel nie potrzebuje miejsca na zwój. Miejsca na zapas są na rysunku. Przewodów 230 V nie zwijaj ciasno, bo mogą się grzać.', 'A shorter cable needs no place for a coil. The drawing shows where the spare goes. Do not coil mains leads tightly, they can heat up.') });
   if (lost.length) out.push({ level: 'warn', code: 'coil-place', refs: [lost[0].id], text: T(`Pod blatem nie ma miejsca na zwój: ${lost.map(r => `„${cab.get(r.id)!.name}”`).join(', ')}.`, `There is no room under the desk for the coil of: ${lost.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`), fix: T('Zostaw nadmiar poza biurkiem albo użyj krótszego kabla.', 'Leave the spare length outside the desk or use a shorter cable.') });
   return out;
 }

@@ -1,7 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import { cellMid, OK, type Grid } from './grid';
 import { floorZ } from './heights';
-import type { Area, Cable, Device, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
+import type { Area, Cable, Device, DropInst, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
 import { DX, DY, fits, grow, overlap, rng, segHits, SIDES, T } from './util';
 
 type Rot = Device['rot'];
@@ -84,7 +84,7 @@ export function inArea(pr: Project, r: Rect, a: Area): boolean {
   const [h, v] = a.split('-'), third = (k: string, c: number, all: number) => (k === 'left' || k === 'front' ? c <= all / 3 : k === 'right' || k === 'back' ? c >= all * 2 / 3 : c > all / 3 && c < all * 2 / 3);
   return third(h, r.x + r.w / 2, pr.desk.width) && third(v, r.y + r.d / 2, pr.desk.depth);
 }
-export interface Placement { placed: Map<string, PlacedDevice>; issues: Issue[]; used: Uint8Array; plug: Uint8Array }
+export interface Placement { placed: Map<string, PlacedDevice>; issues: Issue[]; used: Uint8Array; plug: Uint8Array; /** wspólne zejścia do podłogi i ściany */ drops?: DropInst[] }
 
 const markCells = (g: Grid, r: Rect, f: (k: number) => void, tol = 0.5) => {
   for (let j = Math.max(0, Math.floor((r.y - g.oy + tol) / g.p)); j < Math.min(g.ny, Math.ceil((r.y + r.d - g.oy - tol) / g.p)); j++)

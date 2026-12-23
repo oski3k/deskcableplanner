@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { channelKey, holderKey, plateKey } from '../engine/bom';
+import { channelKey, dropParts, holderKey, plateKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
 import { floorZ } from '../engine/ends';
 import { buildGrid, notchRect } from '../engine/grid';
 import { cableShapes } from '../engine/paths';
-import type { BomRow, Cell, P3, PlateInst, Project, Solution } from '../engine/types';
+import type { BomRow, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
 import { deskGeometry, gear, obstacle } from './gear';
-import { box, channelGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, ringGeometry, screwGeometry, snapGeometry, type V2 } from './shapes';
+import { box, chainBaseGeometry, channelGeometry, linkGeometry, sleeveGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, ringGeometry, screwGeometry, snapGeometry, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef;
 /** Linia łamana jako krzywa dla rury kabla. Punkty są już gęste i wygładzone. */
@@ -70,7 +70,8 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
       if (!on(c.id)) continue; const q = channelGeometry(c.spec, c.dirs, pack, c.cells.map(n => [n[0] - c.at[0], n[1] - c.at[1]] as V2)), key = channelKey(c.spec);
       for (const part of ['base', 'lid'] as const) { const m = new THREE.Mesh(q[part], fdm(WHITE, 0.55)); m.position.set(g.ox + c.at[0] * P, g.oy + c.at[1] * P, -th - pack.channel.standoff); add(m, { kind: part, id: c.id, key }); }
     }
-    for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(holderGeometry(h.rect, h.closed, h.spec, h.pair, pack), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
+    for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(holderGeometry(h.rect, h.closed, h.spec, h.pair, pack), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); if (h.spec.shut) { const c = new THREE.Mesh(holderGeometry(h.rect, h.closed, h.spec, h.pair, pack, 'cover'), fdm(WHITE, 0.55)); c.position.z = -th; add(c, { kind: 'cover', id: h.id }); } }
+    for (const q of s.drops) if (on(q.id)) add(dropObject(q, pack), { kind: 'drop', id: q.id, keys: dropParts(q, pack) });
   }
   if (o.gear !== false) for (const d of pr.devices) {
     // Sprzęt na podłodze zasłaniałby blat w widoku od spodu, dlatego rysunek pokazuje tylko jego obrys.
@@ -82,11 +83,18 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
     add(new THREE.Mesh(new THREE.TubeGeometry(line, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.2), 12), cord(c.color)), { kind: 'cable', cable: id });
     // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
-    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
+    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.inside) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
   root.traverse(q => { q.castShadow = q.receiveShadow = true; });
   return root;
+}
+/** Łańcuch albo osłona od spodu płytki do dolnego końca. */
+function dropObject(q: DropInst, pack: SystemPack): THREE.Group {
+  const g = new THREE.Group(), C = pack.drop.chain, th = pack.plate.thickness, put = (geo: THREE.BufferGeometry, m: THREE.Material, z: number) => { const o = new THREE.Mesh(geo, m); o.position.z = z; g.add(o); }; g.position.set(q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2, 0);
+  if (q.kind === 'sleeve') put(sleeveGeometry(q.d, -th - q.foot - 8), plain(0x2a2b2e, 0.95), -th - 8);
+  else { put(chainBaseGeometry(C, C.top.size), fdm(WHITE, 0.55), -th); const n = Math.floor((-th - C.top.size.z - q.foot - C.foot.size.z) / C.pitch); for (let i = 0; i < n; i++) put(linkGeometry(C), fdm(WHITE, 0.55), -th - C.top.size.z - i * C.pitch); put(chainBaseGeometry(C, C.foot.size), fdm(WHITE, 0.55), q.foot + C.foot.size.z); }
+  return g;
 }
 /** Miniatura jednej pozycji listy, z tej samej geometrii co model. */
 export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
@@ -96,7 +104,8 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
     const p = t.plate, P = pack.pitch, M = (x: number, y: number) => new THREE.Matrix4().makeTranslation(x * P, y * P, 0), inst = (geo: THREE.BufferGeometry, l: THREE.Matrix4[]) => { if (!l.length) return; const m = new THREE.InstancedMesh(geo, fdm(BOARD, 0.5), l.length); l.forEach((x, i) => m.setMatrixAt(i, x)); g.add(m); };
     const ring: THREE.Matrix4[] = [], node: THREE.Matrix4[] = []; for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.ny; j++) { ring.push(M(i + 0.5, j + 0.5)); if (i && j) node.push(M(i, j)); }
     const xs = Array.from({ length: p.nx - 1 }, (_, i) => i + 1), ys = Array.from({ length: p.ny - 1 }, (_, i) => i + 1); inst(ringGeometry(pack), ring); inst(nodeGeometry(pack), node); inst(edgeGeometry(1, pack), xs.map(x => M(x, 0))); inst(edgeGeometry(3, pack), xs.map(x => M(x, p.ny))); inst(edgeGeometry(0, pack), ys.map(y => M(0, y))); inst(edgeGeometry(2, pack), ys.map(y => M(p.nx, y)));
-  } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); }
+  } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); if (s.shut) put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack, 'cover'), fdm(WHITE, 0.55)); }
+  else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
   else if (t.screw) { const q = screwGeometry(pack.screw.length, true); put(q.head, steel()); put(q.slot, dark()); }
   g.traverse(q => { q.castShadow = q.receiveShadow = true; });

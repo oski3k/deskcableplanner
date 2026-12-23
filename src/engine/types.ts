@@ -51,7 +51,7 @@ export type Preference = 'tidy' | 'shortest' | 'bends' | 'filament' | 'easy';
 export interface Rules {
   mode: 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
   pairs: { a: string; b: string; rule: 'together' | 'apart' }[];
-  preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean;
+  preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean; /** zapas kabli w pudełkach, zejścia do podłogi i ściany w osłonie */ hide: boolean;
 }
 export interface Printer { id: string; name: string; x: number; y: number; z: number; margin: number; diagonal: boolean }
 /** w: szerokość kanału, dla której powstała blokada; cells: pola osi (początki bloków W×W) po kolei */
@@ -76,9 +76,11 @@ export interface ChannelInst {
   /** I: [kierunek osi]; pozostałe: kierunki ramion, w kolejności X, Y dla L i C */
   dirs: number[]; snaps: Cell[]; cables: string[]; comp: number; mass: number;
 }
-export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
+export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number; /** pudełko na zapas tych kabli, wtedy device jest puste */ cables?: string[] }
+/** Wspólne zejście kabli do podłogi lub ściany. rect: miejsce pod blatem, foot: wysokość dolnego końca, d: średnica pęku w osłonie. */
+export interface DropInst { id: string; kind: 'chain' | 'sleeve'; cables: string[]; rect: Rect; cells: Cell[]; foot: number; links: number; length: number; d: number }
 /** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
-export interface Coil { end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null }
+export interface Coil { end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** pudełko: jego części, otwory na kabel, warstwy i głębokość zwoju */ inside?: string[]; gates?: [number, number][]; rows?: number; z?: number }
 export interface CableRoute {
   id: string; direct: boolean; /** dlaczego bez kanału: sąsiednie urządzenia, oba końce poza biurkiem, wybór użytkownika, za krótki, brak zejścia */ why: 'near' | 'off' | 'chosen' | 'short' | 'nopass' | null; coil: Coil | null; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
   length: number; channelLength: number; bends: number; needed: number;
@@ -86,11 +88,11 @@ export interface CableRoute {
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; snap?: true; screw?: true };
+  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve'; snap?: true; screw?: true };
 }
 export interface Solution {
   id: string; title: Text; preference: Preference; width: number; ok: boolean;
-  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[];
+  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; drops: DropInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
 }
 export interface SolveResult { solutions: Solution[]; issues: Issue[] }

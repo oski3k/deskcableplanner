@@ -1,9 +1,10 @@
 import type { SystemPack } from '../systems/types';
+import { runsHot } from './boxes';
 import { usedPorts } from './devices';
 import { notchRect } from './grid';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
-import type { CableRoute, Issue, PlateInst, Project } from './types';
+import type { CableRoute, DropInst, Issue, PlateInst, Project } from './types';
 import { mm, T } from './util';
 
 /** Od tej masy prosimy o dodatkowe zabezpieczenie. To nasza ostrożność, nie nośność z dokumentacji. */
@@ -47,9 +48,12 @@ export function projectSafety(pr: Project): Issue[] {
   return out;
 }
 
-export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack): Issue[] {
+export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack, drops: DropInst[] = []): Issue[] {
   const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c]));
   out.push(...lengthIssues(pr, routes));
+  const hot = routes.filter(r => r.coil?.inside && runsHot(pr, cab.get(r.id)!));
+  if (hot.length) out.push({ level: 'info', code: 'hot-coil', refs: hot.map(r => r.id), text: T(`Zapas kabla ${hot.map(r => `„${cab.get(r.id)!.name}”`).join(', ')} leży w koszu otwartym od dołu, bo pod dużym obciążeniem zwój się grzeje.`, `The spare length of ${hot.map(r => `“${cab.get(r.id)!.name}”`).join(', ')} sits in a holder open at the bottom, because a coil warms up under a heavy load.`), fix: T('Najlepiej użyć krótszego przewodu, wtedy kosz znika.', 'A shorter lead is best; then the holder is not needed.') });
+  if (drops.some(q => q.kind === 'chain')) out.push({ level: 'info', code: 'chain-check', text: T('Wymiary ogniw łańcucha pochodzą z opisu modelu, nie z pomiaru.', 'The chain link dimensions come from the model description, not from a measurement.'), fix: T('Wydrukuj najpierw 2 ogniwa i górną podstawę. Sprawdź, czy wtyczki przechodzą.', 'Print 2 links and the top base first. Check that the plugs pass through.') });
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);
     const a = through.reduce((s, c) => s + Math.PI * c.diameter ** 2 / 4, 0), A = q.round ? Math.PI * Math.min(q.w, q.d) ** 2 / 4 : q.w * q.d;

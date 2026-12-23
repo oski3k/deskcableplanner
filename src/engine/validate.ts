@@ -2,8 +2,9 @@ import type { SystemPack } from '../systems/types';
 import { buildGrid, OK } from './grid';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
-import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
-import { channelKey, holderKey, plateKey } from './bom';
+import type { Cell, ChannelInst, HolderInst, Project, Rect, Solution } from './types';
+import { channelKey, dropParts, holderKey, plateKey } from './bom';
+import { runsHot } from './boxes';
 import { DX, DY, fits, segHits } from './util';
 
 const k = (c: Cell) => `${c[0]},${c[1]}`;
@@ -36,6 +37,15 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (!fits(pack.holder.size(h.spec), pr.printer)) err.push(`${h.id} nie mieści się na drukarce`);
   }
   for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under') for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.ox + i * P, y = g.oy + j * P; if (d.outer.x < x + P - 0.5 && d.outer.x + d.outer.w > x + 0.5 && d.outer.y < y + P - 0.5 && d.outer.y + d.outer.d > y + 0.5) { if (holderCells.has(k([i, j]))) err.push(`urządzenia nachodzą na siebie w ${i},${j}`); holderCells.add(k([i, j])); } }
+  // zejścia: osobne, wolne miejsce, długość od blatu do dolnego końca, zgodne kable
+  const dropCells = new Map<string, string>(), compatible = makeCompat(pr);
+  for (const q of s.drops) {
+    for (const c of q.cells) { if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`${q.id} poza siatką`); if (holderCells.has(k(c)) || dropCells.has(k(c))) err.push(`${q.id} na zajętym miejscu ${k(c)}`); dropCells.set(k(c), q.id); }
+    const len = -pack.plate.thickness - q.foot, area = q.cables.reduce((a, i) => a + Math.PI * cab.get(i)!.diameter ** 2 / 4, 0), C = pack.drop.chain;
+    if (q.kind === 'chain' ? q.links * C.pitch < len : q.length < len) err.push(`${q.id} za krótkie`);
+    if (area > (q.kind === 'chain' ? C.inner.w * C.inner.h * fillLimit(pr) : Math.PI * q.d ** 2 / 4) + 1e-6) err.push(`${q.id} przepełnione`);
+    for (const a of q.cables) { for (const b of q.cables) if (a < b && !compatible(a, b)) err.push(`${a} i ${b} razem w ${q.id}`); const r = s.routes.find(o => o.id === a), x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2; if (r && !r.direct && ![...r.startFree, ...r.endFree].some(p => Math.hypot(p[0] - x, p[1] - y) < 1 && Math.abs(p[2] - q.foot) < 1)) err.push(`${a} omija ${q.id}`); }
+  }
   for (const c of s.channels) {
     const q = pack.channel.prints(c.spec);
     if (!fits(q.base, pr.printer) || !fits(q.lid, pr.printer)) err.push(`${c.id} nie mieści się na drukarce`);
@@ -44,7 +54,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if ((c.spec.cuts?.length ?? 0) > pack.channel.maxCuts) err.push(`${c.id}: za dużo wycięć`);
     const own = new Set(c.cells.map(k));
     if (own.size !== c.cells.length) err.push(`${c.id}: powtórzone pola`);
-    for (const q2 of c.cells) { const o = at.get(k(q2)); if (o) err.push(`${c.id} nachodzi na ${o.id} w ${k(q2)}`); if (!cells.has(k(q2))) err.push(`${c.id} poza siatką w ${k(q2)}`); if (holderCells.has(k(q2))) err.push(`${c.id} wchodzi w urządzenie`); at.set(k(q2), c); }
+    for (const q2 of c.cells) { const o = at.get(k(q2)); if (o) err.push(`${c.id} nachodzi na ${o.id} w ${k(q2)}`); if (!cells.has(k(q2))) err.push(`${c.id} poza siatką w ${k(q2)}`); if (holderCells.has(k(q2))) err.push(`${c.id} wchodzi w urządzenie`); if (dropCells.has(k(q2))) err.push(`${c.id} wchodzi w ${dropCells.get(k(q2))}`); at.set(k(q2), c); }
     for (const q2 of c.snaps) if (!own.has(k(q2))) err.push(`${c.id}: snap poza kanałem`);
     // przejścia wewnątrz elementu, odtworzone tylko z jego opisu
     const axis = (d: number, n: number) => { const seq: Cell[] = []; for (let t = 0; t <= n; t++) seq.push([c.at[0] + DX[d] * t, c.at[1] + DY[d] * t]); return seq; };
@@ -112,12 +122,22 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   }
   // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, coils = s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : []));
+  const insideOf = (id: string) => s.routes.find(r => r.id === id)?.coil?.inside?.join(), seen = new Set<string>();
+  for (const r of s.routes) {
+    const o = r.coil; if (!o?.inside) continue; const hs = o.inside.map(i => s.holders.find(h => h.id === i)), c = cab.get(r.id)!, key = o.inside.join(); if (hs.length !== 2 || hs.some(h => !h || !h.cables?.includes(r.id))) { err.push(`${r.id}: zapas bez pudełka`); continue; }
+    const [p, q] = hs as HolderInst[], sp = p.spec, along = p.rect.x === q.rect.x ? Math.abs(p.rect.y - q.rect.y) + p.rect.d : Math.abs(p.rect.x - q.rect.x) + p.rect.w, half = o.r + Math.ceil(o.loops / o.rows!) * c.diameter / 2;
+    if (2 * half > Math.min(sp.iw, along - 2 * pack.holder.base) + 0.5) err.push(`${r.id}: zwój szerszy niż ${key}`); if (o.z! + o.rows! * c.diameter > sp.ih) err.push(`${r.id}: zwój wyższy niż ${key}`);
+    if (sp.shut && runsHot(pr, c)) err.push(`${r.id}: grzejący się przewód w zamkniętym ${key}`); if ((sp.cord ?? 0) < c.diameter) err.push(`${r.id} nie przejdzie przez wycięcie ${key}`);
+    if (seen.has(key)) continue; seen.add(key); const mates = p.cables!.map(i => s.routes.find(x => x.id === i)!.coil!).sort((a, b) => a.z! - b.z!), ids = p.cables!;
+    mates.forEach((m, i) => { const w = s.routes.find(x => x.coil === m)!, n = mates[i + 1]; if (n && m.z! + m.rows! * cab.get(w.id)!.diameter > n.z! + 0.01) err.push(`${key}: zwoje w tej samej warstwie`); }); for (const a of ids) for (const b of ids) if (a < b && !compatible(a, b)) err.push(`${a} i ${b} razem w ${key}`);
+  }
   coils.forEach(({ id, b }, i) => {
+    for (const q of s.drops) if (hit(b, q.rect)) err.push(`${id}: zwój na zejściu ${q.id}`);
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: zwój poza blatem`);
     for (const c of s.channels) if (c.cells.some(q => hit(b, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P }))) err.push(`${id}: zwój na kanale ${c.id}`);
     for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && hit(b, d.outer)) err.push(`${id}: zwój na urządzeniu ${d.id}`);
     for (const o of [...pr.obstacles, ...pr.desk.cutouts]) if (hit(b, o)) err.push(`${id}: zwój na przeszkodzie ${o.id}`);
-    for (const o of coils.slice(i + 1)) if (hit(b, o.b)) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
+    for (const o of coils.slice(i + 1)) if (hit(b, o.b) && !(insideOf(id) && insideOf(id) === insideOf(o.id))) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
   });
   // miejsca wskazane przez użytkownika
   for (const d of pr.devices) {
@@ -144,7 +164,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
 
   // lista = model
   const want = new Map<string, number>(); const inc = (q: string) => want.set(q, (want.get(q) ?? 0) + 1);
-  s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h)));
+  s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q, pack).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
   const have = new Map(s.bom.filter(r => r.ids.length).map(r => [r.key, r.qty]));
   if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('lista części nie zgadza się z modelem');
   const snaps = [...s.channels, ...s.holders].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);
