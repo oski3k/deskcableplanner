@@ -1,0 +1,16 @@
+node_modules
+dist
+.DS_Store
+*.log
+.vite
+coverage
+
+# Oryginalne pliki MultiBuild do pomiarów: tylko lokalnie, nigdy w repozytorium.
+pliki-multibuild/*
+!pliki-multibuild/CZYTAJ.md
+# Żadnych modeli 3D poza własnymi z zestaw-probny/.
+*.3mf
+*.step
+*.stp
+*.stl
+!zestaw-probny/*.stl
