@@ -138,7 +138,7 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: min(86dvh, 820px); p
 .tabbar { flex: none; display: flex; border-top: 1px solid var(--line); padding: 0 8px max(8px, env(safe-area-inset-bottom)); } .tabbar button { flex: 1; min-height: 56px; color: var(--soft); } .tabbar [aria-current] { color: var(--ink); font-weight: 600; }
 
 @media (max-width: 1240px) { .top { padding: 12px 24px; gap: 16px; } .top nav { gap: 20px; } .brand input { display: none; } .work { grid-template-columns: 316px minmax(0, 1fr); } .work aside { padding: 20px 10px 20px 24px; } .page { padding: 20px 24px 40px; } .detail { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 860px) { .top nav { gap: 14px; } .brand strong { display: none; } .work { grid-template-columns: 284px minmax(0, 1fr); } }
+@media (max-width: 860px) { .top { grid-template-columns: auto auto auto; justify-content: space-between; gap: 8px; } .top nav { gap: 12px; } .brand strong { display: none; } .work { grid-template-columns: 284px minmax(0, 1fr); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } } @keyframes fade { from { opacity: 0; } } @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } } @keyframes toast { from { opacity: 0; transform: translate(-50%, 12px); } }
 @keyframes open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } } @keyframes shut { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
