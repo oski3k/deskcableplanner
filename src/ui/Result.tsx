@@ -12,6 +12,7 @@ import { Icon } from './icons';
 import { Reveal } from './motion';
 import { PlaceBox, placeInfo } from './Place';
 import { Fact, Head, Issues, Item } from './Steps';
+import { ChannelChoice } from './Wire';
 
 type Tx = (a: string, b: string) => string;
 export const SECTIONS = (t: Tx): [BomRow['group'][], string][] => [[['straight', 'joints'], t('Kanały', 'Channels')], [['holders', 'mounts', 'buy'], t('Uchwyty i mocowanie', 'Holders and fixings')], [['plates'], t('Płytki', 'Plates')]];
@@ -64,9 +65,10 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><ChannelChoice short /><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said}</Head>
+    <ChannelChoice short />
     <Variants />
     <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Kształtki', 'Joints')} v={joints(sol)} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
     {shown}<CableList sol={sol} /><UnderList sol={sol} />
