@@ -33,3 +33,11 @@ export function randomProject(seed: number): Project {
   p.printer = { ...printer(pick(PRINTERS).id), diagonal: yes(0.3) };
   return p;
 }
+/** To samo biurko z tym, czego pilnuje użytkownik: własne długości kabli, wskazane miejsca, kable poza kanałem, bez listwy. */
+export function strictProject(seed: number): Project {
+  const p = randomProject(seed), r = rng(seed * 977 + 3), yes = (q: number) => r() < q, pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
+  p.cables = p.cables.map(c => ({ ...c, owned: yes(0.8) ? pick([500, 1000, 1500, 1800, 2000, 3000, 5000]) : null, way: yes(0.1) ? 'free' : 'auto' }));
+  p.devices = p.devices.map(d => (d.zone === 'under' && yes(0.5) ? { ...d, area: pick(['left-front', 'left-center', 'left-back', 'center-front', 'center-center', 'center-back', 'right-front', 'right-center', 'right-back'] as const), anyRot: yes(0.7), rot: pick([0, 90, 180, 270] as const) } : d));
+  if (yes(0.25)) { const w = p.devices.find(d => d.id === 'wall')!, n = p.cables.filter(c => c.from.device === 'strip').length + 1; w.ports = Array.from({ length: n }, (_, i) => ({ ...w.ports[0], id: `o${i + 1}`, offset: 10 + i * 12 })); let k = 1; p.cables = p.cables.filter(c => c.to.device !== 'strip').map(c => (c.from.device === 'strip' ? { ...c, from: { device: 'wall', port: `o${k++}` } } : c)); p.devices = p.devices.filter(d => d.id !== 'strip'); }
+  return p;
+}

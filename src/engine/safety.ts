@@ -2,6 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { usedPorts } from './devices';
 import { notchRect } from './grid';
 import { plugFits } from './ends';
+import { lengthIssues } from './lengths';
 import type { CableRoute, Issue, PlateInst, Project } from './types';
 import { mm, T } from './util';
 
@@ -20,6 +21,18 @@ export function projectSafety(pr: Project): Issue[] {
     const dst = src === a ? b : a; feeds.set(src.id, [...(feeds.get(src.id) ?? []), dst.id]);
     if (src.strip && dst.strip) out.push({ level: 'error', code: 'daisy-chain', refs: [src.id, dst.id, c.id], text: T(`Listwa „${dst.name}” jest wpięta w listwę „${src.name}”. Łączenie szeregowe grozi przegrzaniem.`, `Power strip “${dst.name}” is plugged into strip “${src.name}”. Chaining strips can overheat them.`), fix: T('Podłącz każdą listwę do osobnego gniazda w ścianie.', 'Plug each strip into its own wall outlet.') });
   }
+  // podłączenia, których nie da się zrobić naprawdę
+  const plugged = new Map<string, string[]>(); for (const c of pr.cables) for (const e of [c.from, c.to]) plugged.set(`${e.device}|${e.port}`, [...(plugged.get(`${e.device}|${e.port}`) ?? []), c.id]);
+  for (const [k, ids] of plugged) if (ids.length > 1) { const [d, p] = k.split('|'), q = dev.get(d), o = q?.ports.find(x => x.id === p); if (q && o) out.push({ level: 'warn', code: 'port-busy', refs: [ids[1], ...ids], text: T(`W jedno gniazdo wpięto ${ids.length} kable: „${q.name}”, ${o.name}.`, `${ids.length} cables share one socket: “${q.name}”, ${o.name}.`), fix: q.strip || q.zone === 'wall' ? T('Wybierz inne gniazdo, popraw liczbę gniazd albo dodaj drugą listwę lub gniazdko.', 'Pick another outlet, correct the number of outlets, or add a second strip or wall outlet.') : T('Wybierz inny port jednego z tych kabli.', 'Pick another port for one of these cables.') }); }
+  for (const c of pr.cables) {
+    const a = dev.get(c.from.device), b = dev.get(c.to.device), pa = a?.ports.find(p => p.id === c.from.port), pb = b?.ports.find(p => p.id === c.to.port); if (!a || !b || !pa || !pb) continue;
+    if (a === b) out.push({ level: 'error', code: 'self-cable', refs: [c.id], text: T(`„${c.name}” zaczyna się i kończy w tym samym urządzeniu.`, `“${c.name}” starts and ends at the same device.`), fix: T('Wybierz inne urządzenie na jednym z końców.', 'Choose a different device at one end.') });
+    else if (pa.dir !== 'both' && pa.dir === pb.dir) out.push({ level: 'warn', code: 'port-dir', refs: [c.id], text: pa.dir === 'in' ? T(`„${c.name}” łączy dwa wejścia.`, `“${c.name}” joins two inputs.`) : T(`„${c.name}” łączy dwa wyjścia.`, `“${c.name}” joins two outputs.`), fix: T('Sprawdź porty na obu końcach kabla.', 'Check the ports at both ends.') });
+    else if ((pa.kind === 'power') !== (pb.kind === 'power')) out.push({ level: 'warn', code: 'port-kind', refs: [c.id], text: T(`„${c.name}” łączy zasilanie z portem innego rodzaju.`, `“${c.name}” joins power to a different kind of port.`), fix: T('Sprawdź porty na obu końcach kabla.', 'Check the ports at both ends.') });
+  }
+  const fed = (d: Project['devices'][number]) => d.ports.some(p => p.kind === 'power' && p.dir === 'in' && plugged.has(`${d.id}|${p.id}`)), bare = pr.cables.length ? pr.devices.filter(d => d.ports.some(p => p.kind === 'power' && p.dir === 'in') && !fed(d)) : [];
+  for (const d of bare) if (d.strip) out.push({ level: 'warn', code: 'strip-lead', refs: [d.id], text: T(`„${d.name}” nie ma przewodu do gniazdka.`, `“${d.name}” has no lead to a wall outlet.`), fix: T('Dodaj kabel od gniazdka w ścianie do listwy i wpisz jego długość.', 'Add a cable from the wall outlet to the strip and enter its length.') });
+  const idle = bare.filter(d => !d.strip); if (idle.length) out.push({ level: 'info', code: 'no-power', refs: [idle[0].id], text: T(`Bez kabla zasilającego: ${idle.map(d => `„${d.name}”`).join(', ')}.`, `Without a power cable: ${idle.map(d => `“${d.name}”`).join(', ')}.`), fix: T('Dodaj kabel, jeśli to urządzenie bierze prąd.', 'Add a cable if the device needs power.') });
   const load = (id: string, seen: Set<string>): number => { if (seen.has(id)) return 0; seen.add(id); return (feeds.get(id) ?? []).reduce((s, q) => s + (dev.get(q)!.strip ? load(q, seen) : /* zasilacz tylko przekazuje moc dalej */ Math.max(dev.get(q)!.watts, load(q, seen))), 0); };
   for (const d of pr.devices) if (d.strip) {
     const l = load(d.id, new Set());
@@ -35,13 +48,8 @@ export function projectSafety(pr: Project): Issue[] {
 }
 
 export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack): Issue[] {
-  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), long: string[] = [];
-  for (const r of routes) {
-    const c = cab.get(r.id)!;
-    if (c.owned !== null && c.owned < r.needed) out.push({ level: 'warn', code: 'too-short', refs: [c.id], text: T(`„${c.name}” jest za krótki o ${mm(r.needed - c.owned)}: masz ${mm(c.owned)}, potrzeba ${mm(r.needed)} z zapasem.`, `“${c.name}” is ${mm(r.needed - c.owned)} too short: you have ${mm(c.owned)}, it needs ${mm(r.needed)} including slack.`), fix: T('Kup dłuższy kabel albo przysuń urządzenie.', 'Get a longer cable or move the device closer.') });
-    else if (c.owned !== null && c.owned > r.needed + 600) long.push(c.id);
-  }
-  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1), text: T(`Ponad ${mm(600)} nadmiaru: ${long.map(i => `„${cab.get(i)!.name}”`).join(', ')}.`, `More than ${mm(600)} to spare: ${long.map(i => `“${cab.get(i)!.name}”`).join(', ')}.`), fix: T('Zwiń nadmiar luźno poza kanałem albo użyj krótszych kabli.', 'Coil it loosely outside the channel or use shorter cables.') });
+  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c]));
+  out.push(...lengthIssues(pr, routes));
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);
     const a = through.reduce((s, c) => s + Math.PI * c.diameter ** 2 / 4, 0), A = q.round ? Math.PI * Math.min(q.w, q.d) ** 2 / 4 : q.w * q.d;

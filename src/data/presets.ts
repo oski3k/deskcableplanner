@@ -5,7 +5,7 @@ const t = (pl: string, en: string): Text => ({ pl, en });
 const port = (id: string, name: string, kind: CableKind, dir: Port['dir'], side: Port['side'], offset: number): Port => ({ id, name, kind, dir, side, offset });
 
 export interface DeviceTemplate { id: string; name: Text; make: () => Omit<Device, 'id' | 'name' | 'x' | 'y'> }
-const base = { rot: 0 as const, z: 0, pinned: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0 };
+const base = { rot: 0 as const, z: 0, pinned: true, area: null, anyRot: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0 };
 const outlets = (n: number, from: number, step: number, side: Port['side']) => Array.from({ length: n }, (_, i) => port(`out${i + 1}`, `Gniazdo ${i + 1}`, 'power', 'out', side, from + i * step));
 
 /** Wymiary wzorów to typowe wartości do poprawienia przez użytkownika, nie dane konkretnych modeli. */
@@ -46,7 +46,7 @@ export const KIND_COLORS: Record<CableKind, string[]> = {
   video: ['#6a3fd0', '#8b62e0', '#4f2ca6', '#a584ea'], audio: ['#b98a00', '#d3a520', '#8f6b00'],
 };
 export function newCable(tp: CableTemplate, id: string, lang: 'pl' | 'en', n: number): Omit<Cable, 'from' | 'to'> {
-  const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, color: c[n % c.length], via: [] };
+  const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, way: 'auto', color: c[n % c.length], via: [] };
 }
 
 /** Pole robocze według producentów. Margines i skos ustawia użytkownik. */
