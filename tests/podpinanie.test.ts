@@ -16,6 +16,7 @@ describe('podpinanie kabli', () => {
     expect(pairs(w.project, w.added)).toEqual(['pc-floor>monitor', 'pc-floor>monitor', 'strip>pc-floor']); expect(w.moved).toBe(2);
     expect(w.project.cables.filter(c => c.kind === 'video').map(c => c.owned)).toEqual([1500, 2000]); // te same kable, tylko przepięte
     expect(w.project.cables.find(c => c.to.device === a.id)!.owned).toBeNull(); expect(w.notes.some(n => n.pl.includes('Stacja dokująca'))).toBe(true); clean(w.project);
+    expect(autowire(w.project, 'pl').added).toEqual([]); // stacja bez laptopa nie dostaje prądu
   });
   it('w gotowym biurku dopina tylko brakujący prąd stacji, a drugie naciśnięcie nic nie dodaje', () => {
     const s = autowire(sampleProject(), 'pl'); expect(pairs(s.project, s.added)).toEqual(['strip>dock']); expect(s.project.cables.slice(0, 9)).toEqual(sampleProject().cables);

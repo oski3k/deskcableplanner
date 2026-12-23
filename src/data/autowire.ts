@@ -60,7 +60,8 @@ export function autowire(p0: Project, lang: Lang, only?: string): Wired {
     const s = all(d => d.template === 'psu' || d.template === 'charger').find(id => free(id, 'power', 'out').length && !p.cables.some(c => c.from.device === id));
     if (s) { if (ours(l, s)) join(s, l); } else if (ours(l)) say(T(`„${dev(l).name}” potrzebuje zasilacza. Dodaj go w kroku Sprzęt i podepnij kable jeszcze raz.`, `“${dev(l).name}” needs a power brick. Add one in the Devices step, then connect the cables again.`));
   }
-  for (const d of all(q => !q.strip && q.template !== 'laptop' && !isMains(q))) if (lacks(d)) {
+  // stacja, do której nic nie jest podłączone, nie potrzebuje prądu
+  for (const d of all(q => !q.strip && q.template !== 'laptop' && !isMains(q))) if (lacks(d) && !idle(d)) {
     const mains = [...all(q => q.strip), ...all(q => !q.strip && isMains(q))], s = mains.find(id => freeOutlets(p, dev(id)).length);
     if (s) { if (ours(d, s)) join(s, d); } else if (ours(d)) say(mains.length ? T(`Zabrakło wolnego gniazda dla „${dev(d).name}”. Dodaj gniazda albo odepnij coś niepotrzebnego.`, `No free socket was left for “${dev(d).name}”. Add sockets or unplug something you do not need.`) : T('Na biurku nie ma listwy ani gniazdka, więc nie ma skąd wziąć prądu.', 'There is no power strip or outlet, so there is nowhere to take power from.'));
   }

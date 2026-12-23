@@ -9,7 +9,8 @@ Stan na 2026-12-23.
   szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
 - Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
-- Wycięcie boczne zostaje w tym celu tylko tam, gdzie T się nie mieści, np. w ostatnim rzędzie przy krawędzi blatu.
+- We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
+  nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
   Gdy nie sięga kanałem, próbuje krótszej drogi poza kanałem. Gdy i to nie wystarcza, układ ma błąd z brakującą długością i radą, co kupić
   albo z którym kablem zamienić. Nadmiar od 300 mm dostaje miejsce na zwój pod blatem, a gdy go brakuje, aplikacja to mówi.
@@ -18,7 +19,11 @@ Stan na 2026-12-23.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
 - Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
 - Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
-- Tryby osobno, razem i auto, zasilanie z dala od danych, pary kabli.
+- Wybór przed układaniem: kilka kabli w jednej prowadnicy albo każdy we własnej. Stoi na górze kroku Kable i w Układzie, a pojedynczy kabel
+  może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
+- „Podepnij kable automatycznie” (`src/data/autowire.ts`) dla nowego urządzenia albo całego biurka: prąd, monitory, stacja z laptopem,
+  dźwięk, hub i sieć. Najpierw pokazuje listę kabli, potem pyta o długości. Kable od stacji bez laptopa przepina na komputer.
+- Zasilanie z dala od danych, pary kabli.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
 - Strony w liście i instrukcji są takie same w widoku z góry i od spodu.

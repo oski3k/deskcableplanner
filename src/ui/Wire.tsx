@@ -21,7 +21,7 @@ export function WireBox({ only }: { only?: string }) {
   const go = () => { edit(() => plan.project); setDone(plan); };
   if (!plan.added.length && !mine.length) return plan.notes.length ? <div className="wire">{plan.notes.map((n, i) => <p className="note" key={i}>{t(n)}</p>)}</div> : null;
   return <div className="wire">
-    {plan.added.length > 0 && <><button type="button" className="second" onClick={go}>{t('Podepnij kable automatycznie', 'Connect cables automatically')}</button><ul aria-label={t('Kable do dodania', 'Cables to add')}>{names(plan).map(c => <li key={c.id}>{c.name}</li>)}</ul></>}
+    {plan.added.length > 0 && <><button type="button" className="second" onClick={go}>{t('Podepnij kable automatycznie', 'Connect cables automatically')}</button><ul aria-label={t('Kable do dodania', 'Cables to add')}>{names(plan).map(c => <li key={c.id}>{c.name}</li>)}</ul>{plan.moved > 0 && <p className="note">{t('Zastąpi kable od stacji dokującej, do której nic nie jest podłączone.', 'This replaces the cables from a dock that has nothing connected to it.')}</p>}</>}
     {mine.length > 0 && done && <><div className="said" role="status"><p>{t('Kable podpięte.', 'Cables connected.')}</p>{done.notes.map((n, i) => <p key={i}>{t(n)}</p>)}</div><Lengths ids={mine} /></>}
   </div>;
 }
