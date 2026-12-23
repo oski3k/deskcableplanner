@@ -12,23 +12,27 @@ import type { Cable, CableRoute, Cell, ChannelInst, HolderInst, Issue, Metrics, 
 import { mm, opp, overlap, polyLen, rng, T } from './util';
 
 export const WEIGHTS: Record<Preference, Weights> = {
+  tidy: { len: 0.4, fresh: 0.6, bend: 40, joint: 0, cut: 300, cross: 30, near: 20 },
   shortest: { len: 1, fresh: 0.25, bend: 12, joint: 10, cut: 15, cross: 40, near: 6 },
   bends: { len: 0.5, fresh: 0.3, bend: 260, joint: 50, cut: 15, cross: 60, near: 6 },
   filament: { len: 0.2, fresh: 2.2, bend: 15, joint: 15, cut: 10, cross: 40, near: 6 },
   easy: { len: 0.4, fresh: 1.1, bend: 110, joint: 120, cut: 40, cross: 200, near: 12 },
 };
 export const PREF_TITLE = {
+  tidy: T('Połączona sieć', 'Connected network'),
   shortest: T('Najkrótsze kable', 'Shortest cables'), bends: T('Najmniej zakrętów', 'Fewest bends'),
   filament: T('Najmniej filamentu', 'Least filament'), easy: T('Najłatwiejszy montaż', 'Easiest assembly'),
 };
 const SEEDS = 8, PASSES = 3;
 
 const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
-type Rough = Metrics & { failed: number; loose: number };
+/** nets: osobne sieci kanałów, cuts: wycięcia boczne */
+type Rough = Metrics & { failed: number; loose: number; nets: number; cuts: number };
 /** Mniej znaczy lepiej. Najpierw komplet kabli, potem główny cel, na końcu drobne przewagi (m.in. mało kabla luzem). */
-const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.loose * 0.12 + (p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
+const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.loose * 0.12 + (p === 'tidy' ? m.nets * 250 + m.cuts * 120 + m.loose * 0.5 + m.cableLength * 0.3 + m.parts * 10 + m.bends * 10 : p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
   : p === 'filament' ? m.filament * 12 + m.cableLength * 0.1 : m.parts * 90 + m.bends * 40 + m.cableLength * 0.1);
-const goalOf = (p: Preference, m: Metrics) => (p === 'shortest' ? m.cableLength : p === 'bends' ? m.bends : p === 'filament' ? m.filament : m.parts);
+export const netsOf = (l: ChannelInst[]) => new Set(l.map(c => c.comp)).size;
+const goalOf = (p: Preference, m: Metrics, nets: number) => (p === 'tidy' ? nets : p === 'shortest' ? m.cableLength : p === 'bends' ? m.bends : p === 'filament' ? m.filament : m.parts);
 
 export function pairRule(pr: Project, a: string, b: string) { return pr.rules.pairs.find(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))?.rule; }
 export function makeCompat(pr: Project) {
@@ -125,10 +129,10 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
   net.build(routes); heights = assignHeights(net, routes, cables, pack, pr, W).heights;
   for (const id of order) if (!routes.has(id) && cables.has(id)) fail(pr.cables.find(c => c.id === id)!, runLocks.has(id) ? lockIssue(pr.cables.find(c => c.id === id)!) : explain(pr, net, routes, cables.get(id)!, w));
   const ch = makeChannels(net, g, pack, pr.printer, heights, new Set(), new Set());
-  const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, rough: { cableLength: 0, bends: 0, parts: 0, filament: 0, failed: 0, loose: 0 }, channels: ch.list, tooBig: ch.tooBig };
+  const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, rough: { cableLength: 0, bends: 0, parts: 0, filament: 0, failed: 0, loose: 0, nets: 0, cuts: 0 }, channels: ch.list, tooBig: ch.tooBig };
   const rs = toRoutes(pr, d, pack);
   let loose = 0; for (const r of routes.values()) loose += r.a.cost + r.b.cost;
-  d.rough = { cableLength: rs.reduce((a, r) => a + r.length, 0), bends: rs.reduce((a, r) => a + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((a, c) => a + c.mass, 0), loose, failed: failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0) };
+  d.rough = { cableLength: rs.reduce((a, r) => a + r.length, 0), bends: rs.reduce((a, r) => a + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((a, c) => a + c.mass, 0), loose, nets: netsOf(ch.list), cuts: ch.list.reduce((a, c) => a + (c.spec.cuts?.length ?? 0), 0), failed: failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0) };
   return d;
 }
 const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs: [c.id], text: T(`„${c.name}” nie da się poprowadzić przez przesunięty odcinek: brakuje tam miejsca na zakręty, wolnej siatki albo pojemności kanału.`, `“${c.name}” cannot be routed through the moved section: there is no room for corners, no free grid, or no channel capacity there.`), fix: T('Cofnij przesunięcie, wybierz inne miejsce albo usuń blokadę.', 'Undo the move, pick another place, or remove the lock.') });
@@ -223,7 +227,7 @@ export function solve(pr: Project, onProgress: (p: number) => void = () => {}, s
 export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
   const g = buildGrid(pr, pack), base = [...gridIssues(pr, g, pack), ...projectSafety(pr)];
   if (!g.s.some(v => v === OK)) return { solutions: [], issues: base };
-  const first = pr.rules.preference, prefs = [first, ...(['shortest', 'filament', 'bends', 'easy'] as Preference[]).filter(p => p !== first)];
+  const first = pr.rules.preference, prefs = [first, ...(['tidy', 'shortest', 'filament', 'bends', 'easy'] as Preference[]).filter(p => p !== first)];
   const lockW = pr.locks[0]?.w;
   const plan = lockW ? prefs.slice(0, 3).map(p => ({ p, W: lockW })) : [...prefs.map(p => ({ p, W: 1 })), ...pack.channel.widths.filter(w => w > 1).slice(0, 1).map(W => ({ p: first, W }))];
   const pool: Draft[] = []; let done = 0; const total = plan.length * seeds;
@@ -233,7 +237,7 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
   const cellsOf = (d: Draft) => new Set(d.channels.flatMap(c => c.cells.map(String)));
   const same = (a: Set<string>, b: Set<string>) => { let k = 0; a.forEach(x => { if (b.has(x)) k++; }); return a.size + b.size === 0 ? 1 : k / (a.size + b.size - k); };
   const fewest = Math.min(...pool.map(d => d.rough.failed)), out: Solution[] = [], shown: { d: Draft; c: Set<string> }[] = [];
-  const beaten = (d: Draft) => shown.some(o => (['cableLength', 'bends', 'parts', 'filament'] as const).every(k => o.d.rough[k] <= d.rough[k] + 1e-6));
+  const beaten = (d: Draft) => shown.some(o => (['cableLength', 'bends', 'parts', 'filament', 'nets', 'cuts'] as const).every(k => o.d.rough[k] <= d.rough[k] + 1e-6));
   for (const strict of [true, false]) for (const { p, W } of plan) {
     if (out.length >= (strict ? 3 : 2)) break;
     const l = pool.filter(d => d.W === W && d.rough.failed === fewest).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough));
@@ -243,7 +247,7 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
     }
   }
   // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
-  for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics) < goalOf(v.preference, v.metrics) - 0.5)) v.title = T('Wyważony układ', 'Balanced layout');
+  for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics, netsOf(o.channels)) < goalOf(v.preference, v.metrics, netsOf(v.channels)) - 0.5)) v.title = T('Wyważony układ', 'Balanced layout');
   onProgress(1);
   return { solutions: out, issues: base };
 }

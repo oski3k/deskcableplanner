@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { printer } from '../src/data/presets';
 import { cable, device, emptyProject, sampleProject, smallProject } from '../src/data/sample';
-import { makeCompat, solve, solveWith } from '../src/engine/solve';
+import { makeCompat, netsOf, solve, solveWith } from '../src/engine/solve';
 import type { Project, Solution } from '../src/engine/types';
 import { fits } from '../src/engine/util';
 import { validate } from '../src/engine/validate';
@@ -25,6 +25,23 @@ describe('przykładowe biurka', () => {
 describe('warianty', () => {
   it('nazwa wariantu odpowiada liczbom', () => {
     for (const p of [sampleProject(), smallProject()]) { const l = solve(p).solutions; for (const s of l) { if (s.title.pl === 'Najkrótsze kable') expect(s.metrics.cableLength).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.cableLength)) + 1); if (s.title.pl === 'Najmniej zakrętów') expect(s.metrics.bends).toBe(Math.min(...l.map(q => q.metrics.bends))); if (s.title.pl === 'Najmniej filamentu') expect(s.metrics.filament).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.filament)) + 1); } }
+  });
+});
+describe('połączona sieć', () => {
+  const kinds = (s: Solution, k: string) => s.channels.filter(c => c.spec.kind === k).length, cuts = (s: Solution) => s.channels.reduce((a, c) => a + (c.spec.cuts?.length ?? 0), 0);
+  it('ma mniej osobnych sieci niż najkrótszy układ, a rozgałęzia je trójnikami, nie wycięciami', () => {
+    let tees = 0, holes = 0; // wycięcie zostaje tylko tam, gdzie T się nie mieści, np. przy krawędzi blatu
+    for (const mk of [sampleProject, smallProject]) {
+      const run = (q: Project['rules']['preference']) => { const p = mk(); p.rules.preference = q; const s = solve(p).solutions[0]; check(p, s); expect(s.failed).toEqual([]); return s; }, tidy = run('tidy'), short = run('shortest');
+      expect(tidy.preference).toBe('tidy'); expect(netsOf(tidy.channels)).toBeLessThan(netsOf(short.channels)); tees += kinds(tidy, 'T'); holes += cuts(tidy);
+    }
+    expect(tees).toBeGreaterThan(2); expect(tees).toBeGreaterThan(holes);
+  });
+  it('cztery kable z czterech stron spotykają się w krzyżaku', () => {
+    const p = emptyProject(); p.desk.wallGap = 5; p.rules.separatePower = false;
+    p.devices = [device('hub', 'a', 'A', 100, 330, { pinned: true, rot: 90 }), device('hub', 'b', 'B', 1200, 330, { pinned: true, rot: 270 }), device('hub', 'c', 'C', 650, 60, { pinned: true }), device('hub', 'd', 'D', 650, 600, { pinned: true, rot: 180 })];
+    p.cables = [cable('usbc', 'c1', '1', 'a.p1', 'b.p1'), cable('usbc', 'c2', '2', 'c.p1', 'd.p1')];
+    const l = solve(p, undefined, 4).solutions; for (const s of l) check(p, s); expect(l.some(s => kinds(s, 'X') > 0)).toBe(true);
   });
 });
 describe('zasady', () => {

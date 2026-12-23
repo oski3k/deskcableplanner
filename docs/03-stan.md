@@ -7,6 +7,9 @@ Stan na 2026-12-23.
 - Siatka z resztą na brzegach, kształt L, przelotki, przeszkody z marginesem, ręczne usuwanie pól.
 - Rozmieszczanie listwy, zasilaczy i huba oraz prowadzenie kabli na 320 losowych biurkach. Osobny program kontrolny
   szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
+- Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych
+  kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
+- Wycięcie boczne zostaje w tym celu tylko tam, gdzie T się nie mieści, np. w ostatnim rzędzie przy krawędzi blatu.
 - Tryby osobno, razem i auto, zasilanie z dala od danych, pary kabli.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
@@ -53,6 +56,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 - Kabel po blacie i do gniazdka jest rysowany jako prosta linia, a jego długość liczona z zapasem.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
+- Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
 - Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.
 - Telefon służy do oglądania układu, listy części i montażu. Biurko, sprzęt i kable edytuje się na komputerze lub tablecie.
 - Zmiana języka nie tłumaczy nazw w już otwartym projekcie.

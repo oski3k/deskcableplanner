@@ -12,6 +12,8 @@ import { Fact, Head, Issues, Item } from './Steps';
 
 type Tx = (a: string, b: string) => string;
 export const SECTIONS = (t: Tx): [BomRow['group'][], string][] => [[['straight', 'joints'], t('Kanały', 'Channels')], [['holders', 'mounts', 'buy'], t('Uchwyty i mocowanie', 'Holders and fixings')], [['plates'], t('Płytki', 'Plates')]];
+/** Zakręty i rozgałęzienia użyte w układzie, np. „4× L, 1× T”. */
+const joints = (s: Solution) => (['L', 'C', 'T', 'X'] as const).map(k => [k, s.channels.filter(c => c.spec.kind === k).length] as const).filter(q => q[1]).map(([k, n]) => `${n}× ${k}`).join(', ') || '0';
 export const kg = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2).replace('.', useStore.getState().lang === 'pl' ? ',' : '.')} kg` : `${Math.round(g)} g`);
 /** Ta część rozmiaru, której nie ma jeszcze w nazwie. */
 export const rest = (r: BomRow, name: string) => r.info.size.split(' ').filter(q => q !== 'MU' && !name.replace(/ /g, '').includes(q)).join(' ').replace(/\./g, useStore.getState().lang === 'pl' ? ',' : '.');
@@ -55,7 +57,7 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said}</Head>
     <Variants />
-    <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
+    <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Kształtki', 'Joints')} v={joints(sol)} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
     {shown}<CableList sol={sol} />
     {pr.locks.length > 0 && <p className="note">{t(`Zablokowane fragmenty: ${pr.locks.length}.`, `Locked sections: ${pr.locks.length}.`)} <button className="link" onClick={() => { clearLocks(); solve(); }}>{t('Odblokuj i ułóż od nowa', 'Unlock and route again')}</button></p>}
     <Issues list={issues} />
