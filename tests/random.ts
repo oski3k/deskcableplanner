@@ -49,5 +49,6 @@ export function mixedProject(seed: number): Project {
     if (d.zone === 'floor') return { ...d, rot: turn() };
     return d.zone === 'under' && yes(0.6) ? { ...d, mount: 'own', rot: turn(), anyRot: yes(0.3) } : d;
   });
+  p.cables = p.cables.map(c => (yes(0.15) ? { ...c, solo: yes(0.7) } : c));
   return p;
 }

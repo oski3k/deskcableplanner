@@ -19,11 +19,11 @@ export const cableTemplate = (c: Cable): CableTemplate | null => CABLES.find(t =
 export function guessCable(a: Device, b: Device): CableTemplate['id'] {
   const is = (d: Device, ...t: string[]) => t.includes(d.template), any = (...t: string[]) => is(a, ...t) || is(b, ...t), has = (d: Device, k: Port['kind']) => d.ports.some(p => p.kind === k);
   if (isMains(a) || isMains(b)) { const o = isMains(a) ? b : a; return isMains(a) && isMains(b) ? 'strip-lead' : is(o, 'monitor', 'pc-floor') || o.watts > 120 ? 'c13' : 'flat'; }
-  if (any('charger') && any('laptop')) return 'usbc';
+  if (any('charger') && any('laptop', 'tablet')) return 'usbc';
   if (any('psu', 'charger')) return 'dc';
-  if (any('wall-lan', 'router')) return 'lan';
+  if (any('wall-lan', 'router', 'switch', 'nas')) return 'lan';
   if (any('monitor') && (has(a, 'video') && has(b, 'video'))) { const s = is(a, 'monitor') ? b : a; return s.ports.some(p => p.kind === 'video' && !/HDMI/i.test(p.name)) ? 'dp' : 'hdmi'; }
-  if (any('speaker')) return 'audio';
+  if (any('speaker', 'soundbar', 'subwoofer', 'headphones')) return 'audio';
   if (any('dock') && any('laptop')) return 'usbc';
   return 'usba';
 }

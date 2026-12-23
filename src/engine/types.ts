@@ -51,6 +51,7 @@ export interface Cable {
   id: string; name: string; kind: CableKind; from: End; to: End;
   diameter: number; minBend: number; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
   /** free: bez kanału, po blacie, ścianie lub podłodze */ way: 'auto' | 'free';
+  /** true: własna prowadnica, false: może dzielić, brak: jak zasada dla biurka */ solo?: boolean;
   via: Cell[];
 }
 export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
