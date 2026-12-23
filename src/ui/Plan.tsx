@@ -36,7 +36,7 @@ export default function Plan() {
   const res = step === 'result' && !stale, [box, setBox] = useState<Box | null>(null), [drag, setDrag] = useState<Drag>(null), [aspect, setAspect] = useState(1.6), [from, setFrom] = useState<[string, string] | null>(null);
   const touches = useRef(new Map<number, [number, number]>()), pinch = useRef<{ d: number; b: Box } | null>(null);
   const back = pr.devices.some(d => d.zone === 'wall') ? Math.max(70, pr.desk.wallGap + 50) : 50, fit: Box = { x: -90, y: -back, w: pr.desk.width + 140, h: pr.desk.depth + back + 90 };
-  useEffect(() => { const ro = new ResizeObserver(([e]) => setAspect(e.contentRect.width / Math.max(1, e.contentRect.height))); ro.observe(svg.current!); return () => ro.disconnect(); }, []);
+  useEffect(() => { const ro = new ResizeObserver(([e]) => { const { width, height } = e.contentRect; if (width && height) setAspect(width / height); }); ro.observe(svg.current!); return () => ro.disconnect(); }, []);
   useEffect(() => setBox(null), [pr.desk.width, pr.desk.depth, bottom]);
   useEffect(() => { if (step !== 'cables') setFrom(null); }, [step]);
   const full = ((b: Box): Box => (b.w / b.h < aspect ? { x: b.x - (b.h * aspect - b.w) / 2, y: b.y, w: b.h * aspect, h: b.h } : { x: b.x, y: b.y - (b.w / aspect - b.h) / 2, w: b.w, h: b.w / aspect }))(fit), vb = box ?? full;

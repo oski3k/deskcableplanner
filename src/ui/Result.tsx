@@ -48,7 +48,7 @@ function Count({ label, n, of, set }: { label: string; n: number; of: number; se
   const { t } = useT();
   return <div className={`count${n >= of ? ' full' : ''}`}><label><input type="checkbox" checked={n >= of} ref={e => { if (e) e.indeterminate = n > 0 && n < of; }} onChange={() => set(n >= of ? 0 : of)} />{label}</label>{of > 1 && <span><button aria-label={t(`${label}: mniej`, `${label}: fewer`)} disabled={n <= 0} onClick={() => set(n - 1)}>−</button><output>{Math.min(n, of)}/{of}</output><button aria-label={t(`${label}: więcej`, `${label}: more`)} disabled={n >= of} onClick={() => set(n + 1)}>+</button></span>}</div>;
 }
-export const kg = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${Math.round(g)} g`);
+export const kg = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2).replace('.', useStore.getState().lang === 'pl' ? ',' : '.')} kg` : `${Math.round(g)} g`);
 function Parts({ sol }: { sol: Solution }) {
   const { t, lang } = useT(), { project: pr, sel } = useStore(), { set, mark } = useStore.getState(), pack = getSystem(pr.system), [open, setOpen] = useState<string | null>(null), box = useRef<HTMLDivElement>(null);
   const cur = sel?.t === 'parts' ? sel.key ?? sol.bom.find(r => sel.ids.some(i => r.ids.includes(i)))?.key ?? null : null;
