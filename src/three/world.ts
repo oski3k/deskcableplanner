@@ -14,7 +14,7 @@ export interface Pick { cable?: string | null; device?: string | null; ids?: Set
 /** Rysunek 2D to ten sam model z tak długim obiektywem, że perspektywa znika. */
 const FLAT = 0.6, LENS = 24.5;
 /** Kolejność składania: opóźnienie (0..1) i odległość w mm, z której część nadjeżdża. */
-const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cable: [0.42, 0] };
+const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cable: [0.42, 0], strap: [0.45, 20] };
 const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
 type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } } };
@@ -84,7 +84,7 @@ export class World {
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
     this.veil(0); this.showLids(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
-    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = q.userData.kind === 'lid'; q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)); } } this.stage.draw(true); };
+    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = q.userData.kind === 'lid'; q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)) && /* opaska dopiero na gotowym zwoju */ (q.userData.kind !== 'strap' || k > 0.85); } } this.stage.draw(true); };
     step(0); this.run('join', tween(1500, step));
   }
   /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */

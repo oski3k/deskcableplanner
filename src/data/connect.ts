@@ -78,12 +78,23 @@ export function connect(p: Project, lang: Lang, q: { from: string; to: string; c
 }
 const added = (d: Device, o: Port) => T(`„${d.name}” dostał port ${o.name} na środku wolnej części tyłu. Jeśli jest gdzie indziej, popraw to w kroku Sprzęt.`, `“${d.name}” got a ${o.name} port in the middle of the free part of its back. If it sits elsewhere, correct it in the Devices step.`);
 
+const autoName = (p: Project, c: Cable) => { const n = (id: string) => p.devices.find(d => d.id === id)?.name; return `${n(c.from.device)} → ${n(c.to.device)}`; };
+/** Nazwy kabli złożone z nazw urządzeń idą za zmianą nazwy lub końca kabla. Wpisane ręcznie zostają. */
+export function followNames(old: Project, p: Project): Project {
+  if (old.devices === p.devices && old.cables === p.cables) return p; const was = new Map(old.cables.map(c => [c.id, c])); let hit = false;
+  const cables = p.cables.map(c => { const o = was.get(c.id); if (!o || o.name !== c.name) return c; const a = autoName(old, o), b = autoName(p, c); if (a === b || !(c.name === a || c.name.startsWith(`${a}, `))) return c; hit = true; return { ...c, name: b + c.name.slice(a.length) }; });
+  return hit ? { ...p, cables } : p;
+}
+
 /** Nowe urządzenie w pierwszym wolnym miejscu, od środka na boki. */
 export function addDevice(p: Project, lang: Lang, template: string): { project: Project; id: string } {
   const tp = DEVICES.find(d => d.id === template)!, m = portsIn(lang, tp.make()), id = fresh('d', p.devices), same = p.devices.filter(d => d.template === template).length, W = p.desk.width, D = p.desk.depth;
   const y = m.zone === 'wall' ? D + p.desk.wallGap : m.zone === 'floor' ? Math.max(0, Math.round((D - m.d) / 2)) : Math.max(0, Math.round((D - m.d - 30) / 5) * 5), others = p.devices.filter(d => d.zone === m.zone && (d.zone !== 'under' || d.pinned)).map(d => ({ x: d.x, y: d.y, ...{ w: footprint(d).w, d: footprint(d).d } }));
   const mid = Math.round((W - m.w) / 2 / 5) * 5; let x = mid; for (let k = 0; k <= W; k += 5) { const s = [mid + k, mid - k].find(v => v >= 0 && v + m.w <= W && !others.some(o => overlap(o, { x: v, y, w: m.w, d: m.d }, 0))); if (s !== undefined) { x = s; break; } if (mid + k + m.w > W && mid - k < 0) break; }
-  return { id, project: { ...p, devices: [...p.devices, { ...m, id, name: tp.name[lang] + (same ? ` ${same + 1}` : ''), x, y }] } };
+  // drugi taki sam obok pierwszego: jeśli tamten stoi tam, gdzie postawiła go aplikacja, robimy miejsce dla obu
+  const twin = p.devices.filter(d => d.template === template), spot = { x, y, w: m.w, d: m.d }; let devices = p.devices;
+  if (m.zone === 'top' && twin.length === 1 && twin[0].x === mid && twin[0].y === y && others.some(o => overlap(o, spot, 0)) && others.length === 1 && 2 * m.w + 20 <= W) { const gap = Math.min(40, W - 2 * m.w), l = Math.round((W - 2 * m.w - gap) / 2 / 5) * 5; x = l + m.w + gap; devices = devices.map(d => (d === twin[0] ? { ...d, x: l } : d)); }
+  return { id, project: { ...p, devices: [...devices, { ...m, id, name: tp.name[lang] + (same ? ` ${same + 1}` : ''), x, y }] } };
 }
 
 /** Rozkłada n gniazd równo. Zajętych nie usuwa, więc wynik może mieć ich więcej, niż wpisano. */

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { BRAND } from '../config/brand';
+import { followNames } from '../data/connect';
 import { namesIn } from '../data/names';
 import { sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
@@ -40,7 +41,7 @@ export const useStore = create<State>((set, get) => ({
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), n = f(s.project); if (n === s.project) return;
+    const s = get(), n = followNames(s.project, f(s.project)); if (n === s.project) return;
     // przeciąganie i pisanie w jednym polu to jeden krok cofania
     const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
     set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });

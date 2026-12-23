@@ -76,7 +76,7 @@ export function CableForm({ link }: { link: ReactNode }) {
     if (from && to) { A = make(from); B = make(to); }
     const r = connect(p, lang, { from: A, to: B, cable: cable || 'usba', owned }); if (!r.ok) { setBad(r.text); setSaid([]); return; }
     const c = r.project.cables.find(x => x.id === r.id)!; edit(() => r.project); set({ sel: null, tool: 'select' }); setBad(null); setFrom(A); setTo(''); setKind(''); setOwned(null);
-    setSaid([{ pl: `Dodano: ${c.name}.`, en: `Added: ${c.name}.` }, ...r.notes, ...(from.startsWith('+') || to.startsWith('+') ? [{ pl: 'Nowy sprzęt stoi w wolnym miejscu. Popraw je w kroku Sprzęt.', en: 'The new device sits in a free spot. Correct its place in the Devices step.' }] : [])]);
+    setSaid([{ pl: `Dodano: ${c.name}.`, en: `Added: ${c.name}.` }, ...r.notes, ...(from.startsWith('+') || to.startsWith('+') ? [{ pl: 'Miejsce nowego sprzętu wybrała aplikacja. Popraw je w kroku Sprzęt.', en: 'The app picked a place for the new device. Correct it in the Devices step.' }] : [])]);
   };
   return <form className="cable-form" onSubmit={e => { e.preventDefault(); add(); }}>
     <Pick label={t('Od', 'From')} value={from} set={v => { setFrom(v); setKind(''); setBad(null); }} options={opts} /><Pick label={t('Do', 'To')} value={to} set={v => { setTo(v); setKind(''); setBad(null); }} options={opts} />
