@@ -1,0 +1,77 @@
+import type { SystemPack, Text } from '../systems/types';
+import { buildGrid } from './grid';
+import type { Project, Rect, Solution } from './types';
+import { mm, T } from './util';
+
+export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'bases' | 'cables' | 'lids' | 'check'; title: Text; lines: Text[]; ids: string[]; cables: string[] }
+
+const list = (ids: string[]) => ids.length > 8 ? `${ids.slice(0, 8).join(', ')}…` : ids.join(', ');
+/**
+ * Strony biurka zawsze nazywamy oczami osoby siedzącej i dopowiadamy, gdzie to jest na rysunku od spodu.
+ * Dzięki temu lewa i prawa nie zamieniają się po położeniu się pod biurkiem.
+ */
+export function where(pr: Project, x: number, y: number): Text {
+  const left = x <= pr.desk.width / 2, d = left ? x : pr.desk.width - x;
+  return T(`${mm(d)} od ${left ? 'lewej' : 'prawej'} krawędzi biurka i ${mm(y)} od przedniej (na rysunku od spodu: po ${left ? 'prawej' : 'lewej'})`, `${mm(d)} from the ${left ? 'left' : 'right'} desk edge and ${mm(y)} from the front (on the bottom-view drawing: on the ${left ? 'right' : 'left'})`);
+}
+const join = (a: Text, b: Text, c: Text = T('', '')): Text => T(a.pl + b.pl + c.pl, a.en + b.en + c.en);
+
+export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
+  const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
+  const corner = (r: Rect) => where(pr, r.x + r.w / 2, r.y + r.d / 2);
+  const screws = s.plates.reduce((a, p) => a + p.screws.length, 0);
+  out.push({ id: 'prep', phase: 'prepare', ids: [], cables: [], title: T('Przygotuj części i miejsce', 'Prepare the parts and the space'), lines: [
+    T('Najpierw wydrukuj zestaw próbny: dwie małe płytki, dwa snapy i krótki kanał. Sprawdź, czy wszystko się łączy.', 'Print the test set first: two small plates, two snaps and a short channel. Check that everything fits together.'),
+    T('Odłącz wszystko od prądu. Zdejmij rzeczy z blatu, a jeśli możesz, połóż biurko blatem w dół.', 'Unplug everything. Clear the desk and, if you can, lay it upside down.'),
+    T('Rysunki pokazują biurko od spodu: przednia krawędź jest na dole, a lewa strona biurka po prawej stronie rysunku.', 'The drawings show the desk from below: the front edge is at the bottom and the left side of the desk is on the right of the drawing.'),
+    T('Podpisz wydruki numerami z listy: P to płytki, K kanały, U uchwyty.', 'Label the prints with the numbers from the list: P plates, K channels, U holders.')] });
+  const bands = new Map<number, typeof s.plates>(); for (const p of s.plates) bands.set(p.j, [...(bands.get(p.j) ?? []), p]);
+  let first = true;
+  for (const [j, ps] of [...bands].sort((a, b) => b[0] - a[0])) for (let k = 0; k < ps.length; k += 6) {
+    const part = ps.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
+    const lines: Text[] = [];
+    if (first) lines.push(T(`Zacznij od ${p.id}. Jej lewy tylny róg wypada ${mm(x0)} od lewej i ${mm(pr.desk.depth - y1)} od tylnej krawędzi biurka. Narysuj ołówkiem linię bazową.`, `Start with ${p.id}. Its left rear corner sits ${mm(x0)} from the left and ${mm(pr.desk.depth - y1)} from the rear desk edge. Draw a pencil reference line.`));
+    lines.push(T(`Przyłóż ${list(part.map(q => q.id))} w miejscach z rysunku. Zaczepy wchodzą w sąsiednią płytkę.`, `Hold ${list(part.map(q => q.id))} in the positions shown. The teeth lock into the next plate.`));
+    lines.push(T(`Nawierć płytko i wkręć ${n} wkrętów w zaznaczone małe otwory. Nie dokręcaj na siłę.`, `Drill shallow pilot holes and drive ${n} screws into the marked small holes. Do not overtighten.`));
+    out.push({ id: `plates-${j}-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: T(`Płytki ${part[0].id}–${part[part.length - 1].id}`, `Plates ${part[0].id}–${part[part.length - 1].id}`), lines }); first = false;
+  }
+  for (const d of s.devices) {
+    const q = dev.get(d.id)!; if (q.zone !== 'under') continue;
+    const hs = s.holders.filter(h => h.device === d.id), n = hs.reduce((a, h) => a + h.snaps.length, 0), ids = [d.id, ...hs.map(h => h.id)], lines: Text[] = [];
+    lines.push(join(T('Środek urządzenia: ', 'Device centre: '), corner(d.rect), T('.', '.')));
+    if (hs.length) {
+      lines.push(T(`Wkręć ${n} snapów w tył uchwytu (${hs.map(h => h.id).join(', ')}).`, `Screw ${n} snaps into the back of the holder (${hs.map(h => h.id).join(', ')}).`));
+      lines.push(hs.length > 1 ? T('Załóż obie połówki na końce urządzenia i wciśnij całość w siatkę, aż kliknie.', 'Slip both halves over the ends of the device and press the assembly into the grid until it clicks.') : T('Wciśnij uchwyt w siatkę, aż kliknie, i wsuń urządzenie.', 'Press the holder into the grid until it clicks and slide the device in.'));
+    } else lines.push(T('Zamocuj po swojemu, dokładnie w tym miejscu.', 'Mount it your own way, exactly in this place.'));
+    if (q.strip || q.weight >= 1000) lines.push(T('Dodaj drugie zabezpieczenie przykręcone wprost do blatu: opaskę albo kątownik.', 'Add a second safeguard screwed straight into the desk: a strap or a bracket.'));
+    if (q.airGap) lines.push(T(`Zostaw wokół ${mm(q.airGap)} wolnego miejsca na chłodzenie.`, `Leave ${mm(q.airGap)} of free space around it for cooling.`));
+    out.push({ id: `dev-${d.id}`, phase: 'devices', ids, cables: [], title: T(`${q.name}`, `${q.name}`), lines });
+  }
+  const comps = new Map<number, typeof s.channels>(); for (const c of s.channels) comps.set(c.comp, [...(comps.get(c.comp) ?? []), c]);
+  const cname = (id: string) => pr.cables.find(c => c.id === id)?.name ?? id;
+  let k = 0;
+  for (const cs of comps.values()) {
+    k++; const n = cs.reduce((a, c) => a + c.snaps.length, 0), ids = cs.map(c => c.id), names = [...new Set(cs.flatMap(c => c.cables))].map(cname), a = cs[0].at;
+    out.push({ id: `base-${ids[0]}`, phase: 'bases', ids, cables: [], title: T(`Podstawy kanałów, trasa ${k}`, `Channel bases, run ${k}`), lines: [
+      T(`Elementy: ${ids.join(', ')}. Kable w środku: ${names.join(', ')}.`, `Parts: ${ids.join(', ')}. Cables inside: ${names.join(', ')}.`),
+      join(T(`Pole początkowe elementu ${ids[0]}: `, `First cell of part ${ids[0]}: `), where(pr, g.ox + (a[0] + 0.5) * g.p, g.oy + (a[1] + 0.5) * g.p), T('.', '.')),
+      T(`Wkręć ${n} snapów w podstawy (miejsca zaznaczone kółkami) i wciskaj element po elemencie. Pokrywy odłóż na później.`, `Screw ${n} snaps into the bases (marked with circles) and press the parts in one by one. Keep the lids for later.`)] });
+  }
+  const order = [...s.routes].sort((a, b) => Number(a.direct) - Number(b.direct) || b.length - a.length);
+  for (const r of order) {
+    const c = pr.cables.find(q => q.id === r.id)!, parts: string[] = [];
+    for (const n of r.nodes) { const h = s.channels.find(q => q.cells.some(x => x[0] === n[0] && x[1] === n[1])); if (h && parts[parts.length - 1] !== h.id) parts.push(h.id); }
+    const A = `${dev.get(c.from.device)!.name} (${port(c.from.device, c.from.port)})`, B = `${dev.get(c.to.device)!.name} (${port(c.to.device, c.to.port)})`;
+    out.push({ id: `cable-${c.id}`, phase: 'cables', ids: parts, cables: [c.id], title: T(`Kabel „${c.name}”`, `Cable “${c.name}”`), lines: [
+      T(`Od: ${A}. Do: ${B}.`, `From: ${A}. To: ${B}.`),
+      r.direct ? T('Ten kabel idzie wprost, bez kanału.', 'This cable runs directly, without a channel.') : T(`Połóż go w podstawach: ${parts.join(' → ')}.`, `Lay it in the bases: ${parts.join(' → ')}.`),
+      T(`Potrzebna długość z zapasem: ${mm(r.needed)}. Zostaw ${mm(pr.rules.slack)} luzu przy każdej wtyczce i nie zginaj ciaśniej niż ${mm(c.minBend)}.`, `Length needed including slack: ${mm(r.needed)}. Leave ${mm(pr.rules.slack)} loose at each plug and do not bend tighter than ${mm(c.minBend)}.`)] });
+  }
+  if (s.channels.length) out.push({ id: 'lids', phase: 'lids', ids: s.channels.map(c => c.id), cables: [], title: T('Pokrywy', 'Lids'), lines: [T('Sprawdź, czy żaden kabel nie wystaje, i wciśnij pokrywy na podstawy o tych samych numerach.', 'Check that no cable sticks out and press the lids onto the bases with the same numbers.')] });
+  const last: Text[] = [T('Pociągnij lekko każdy element w dół. Sprawdź ponownie po dobie.', 'Pull each part down gently. Check again after a day.')];
+  if (pr.desk.sitStand) last.push(T('Przejedź biurkiem powoli przez cały zakres. Żaden kabel nie może się napiąć ani zahaczyć.', 'Move the desk slowly through its full travel. No cable may tighten or snag.'));
+  last.push(T('Na końcu podłącz listwę do gniazdka w ścianie.', 'Finally, plug the power strip into the wall outlet.'));
+  out.push({ id: 'check', phase: 'check', ids: [], cables: [], title: T('Kontrola i podłączenie', 'Check and power up'), lines: last });
+  void screws;
+  return out;
+}

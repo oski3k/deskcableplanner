@@ -1,0 +1,16 @@
+import { useStore } from '../state/store';
+import type { Text } from '../systems/types';
+
+const inch = (mm: number, d = 2) => `${(mm / 25.4).toFixed(d)} in`;
+/** Teksty stoją obok miejsca użycia: t('po polsku', 'in English') albo t(Text). */
+export function useT() {
+  const lang = useStore(s => s.lang), unit = useStore(s => s.unit);
+  const t = (a: string | Text, b?: string) => (typeof a === 'string' ? (lang === 'pl' ? a : b ?? a) : a[lang]);
+  /** wymiar w wybranej jednostce */
+  const len = (mm: number) => (unit === 'in' ? inch(mm) : `${Math.round(mm)} mm`);
+  /** komunikat silnika: „123 mm” zamienia na cale, gdy trzeba */
+  const msg = (x: Text) => { const s = x[lang]; return unit === 'in' ? s.replace(/(\d+(?:[.,]\d+)?) mm/g, (_, v: string) => inch(Number(v.replace(',', '.')))) : s; };
+  const long = (mm: number) => (unit === 'in' ? `${(mm / 304.8).toFixed(1)} ft` : `${(mm / 1000).toFixed(1).replace('.', lang === 'pl' ? ',' : '.')} m`);
+  return { t, lang, unit, len, msg, long };
+}
+export const plural = (n: number, one: string, few: string, many: string) => { const d = n % 10, h = n % 100; return `${n} ${n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`; };

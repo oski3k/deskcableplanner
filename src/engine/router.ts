@@ -134,6 +134,7 @@ export class Net {
     return null;
   }
 
+  /* Najgorętsza pętla programu. */
   private search(c: RCable, w: Weights, ban: Set<number>): Route | null {
     const { W, rmax, mask } = this, N = this.mx * this.my, F = 2 * rmax + 1, LY = c.via.length + 1, S = N * 4 * F * LY;
     if (this.dist.length < S) { this.dist = new Float64Array(S); this.prev = new Int32Array(S); }
