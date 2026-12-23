@@ -1,7 +1,9 @@
 import type { SystemPack } from '../systems/types';
+import { portWorld } from './devices';
 import { channelZ } from './ends';
 import type { Grid } from './grid';
 import type { CableRoute, P3, Project, Solution } from './types';
+import { DX, DY } from './util';
 
 /** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
 export function lanes(pr: Project, s: Solution, pack: SystemPack): Map<string, number> {
@@ -28,4 +30,42 @@ export function rounded(p: P3[], r: number, n = 5): P3[] {
     for (let k = 0; k <= n; k++) { const u = k / n; out.push(b.map((v, m) => A[m] * (1 - u) ** 2 + 2 * v * u * (1 - u) + C[m] * u * u) as P3); }
   }
   out.push(q[q.length - 1]); return out;
+}
+
+const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Gładka krzywa przez punkty (Catmull–Rom, wariant centripetalny), próbkowana co `step` mm. */
+export function smooth(p: P3[], step = 5): P3[] {
+  if (p.length < 3) return p; const out: P3[] = [p[0]], ext = [p[0].map((v, k) => 2 * v - p[1][k]) as P3, ...p, p[p.length - 1].map((v, k) => 2 * v - p[p.length - 2][k]) as P3];
+  for (let i = 1; i + 2 < ext.length; i++) {
+    const [a, b, c, d] = [ext[i - 1], ext[i], ext[i + 1], ext[i + 2]], t1 = Math.sqrt(dist(a, b)) || 1, t2 = t1 + (Math.sqrt(dist(b, c)) || 1), t3 = t2 + (Math.sqrt(dist(c, d)) || 1), n = Math.max(1, Math.ceil(dist(b, c) / step));
+    for (let k = 1; k <= n; k++) {
+      const t = t1 + (t2 - t1) * k / n, mix = (u: P3, v: P3, x: number, y: number) => u.map((q, m) => (q * (y - t) + v[m] * (t - x)) / (y - x)) as P3;
+      const A = mix(a, b, 0, t1), B = mix(b, c, t1, t2), C = mix(c, d, t2, t3); out.push(mix(mix(A, B, 0, t2), mix(B, C, t1, t3), t1, t2));
+    }
+  }
+  return out;
+}
+/** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
+export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
+  const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack), H = pr.desk.thickness;
+  s.routes.forEach((r, ri) => {
+    const c = pr.cables.find(q => q.id === r.id); if (!c) return;
+    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), z = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), a = ri * 1.55 + 0.4;
+    const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
+    const free = (l: P3[]) => l.flatMap((p, i): P3[] => {
+      const b = l[i + 1]; if (!b) return [p]; const L = dist(p, b); if (L <= 70) return [p];
+      const n = Math.min(9, Math.round(L / 45)), sag = Math.min(p[2], b[2]) < 0 ? Math.min(34, L * 0.09) : 0, lx = -(b[1] - p[1]) / L, ly = (b[0] - p[0]) / L;
+      return [p, ...Array.from({ length: n - 1 }, (_, k): P3 => { const t = (k + 1) / n, w = Math.min(16, L * 0.05) * Math.sin(Math.PI * 2 * t); return [p[0] + (b[0] - p[0]) * t + lx * w, p[1] + (b[1] - p[1]) * t + ly * w, p[2] + (b[2] - p[2]) * t - sag * Math.sin(Math.PI * t)]; })];
+    });
+    const pts = [...free(q.from.map(spread)), ...rounded(q.mid.map((p): P3 => [p[0], p[1], z]), g.p / 2, 6), ...free(q.to.map(spread))];
+    // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
+    ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
+      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top') return;
+      const w = portWorld(d, port, at.rect, at.rot); if (w.dir === null) return; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - DX[w.dir] * 26, p[1] - DY[w.dir] * 26, H + d.h * 0.2], [w.x - DX[w.dir] * d.d * 0.46, w.y - DY[w.dir] * d.d * 0.46, H + d.h * 0.44]];
+      if (end) pts.push(...x); else pts.unshift(...x.reverse());
+    });
+    const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
+    if (keep.length > 1) out.set(r.id, smooth(keep));
+  });
+  return out;
 }

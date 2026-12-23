@@ -1,6 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import { cellMid, OK, type Grid } from './grid';
-import type { Cable, Device, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side } from './types';
+import type { Cable, Device, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
 import { DX, DY, fits, grow, overlap, rng, SIDES, T } from './util';
 
 type Rot = Device['rot'];
@@ -18,6 +18,11 @@ function localPort(dv: Device, p: Port): [number, number] {
     case 'front': return [o, 0]; case 'back': return [o, dv.d]; case 'left': return [0, o]; case 'right': return [dv.w, o]; case 'bottom': return [o, dv.d / 2];
   }
 }
+/** Miejsce urządzenia teraz: z projektu albo, gdy wybiera je aplikacja, z ostatniego układu. */
+export const placedNow = (d: Device, sol: Solution | null): PlacedDevice | null => {
+  if (d.zone === 'under' && !d.pinned) return sol?.devices.find(q => q.id === d.id) ?? null;
+  const q = footprint(d), rect = { x: d.x, y: d.y, ...q }; return { id: d.id, rect, rot: d.rot, outer: rect, holder: null };
+};
 /** Położenie portu i kierunek, w którym wychodzi wtyczka (null: w dół). */
 export function portWorld(dv: Device, port: Port, rect: Rect, rot: Rot): { x: number; y: number; dir: number | null; z: number } {
   const [lx, ly] = localPort(dv, port), [x, y] = rotPt(lx, ly, dv.w, dv.d, rot), s = rotSide(port.side, rot);
