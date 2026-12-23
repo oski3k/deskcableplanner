@@ -1,0 +1,19 @@
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useT } from './i18n';
+
+/** Pole liczbowe. Dane są zawsze w mm, pole pokazuje mm albo cale. */
+export function Num({ label, value, set, min = 0, max = 99999, unit = 'len', step }: { label: string; value: number; set: (v: number) => void; min?: number; max?: number; unit?: 'len' | string; step?: number }) {
+  const { unit: u, lang } = useT(), id = useId(), inch = unit === 'len' && u === 'in', show = (v: number) => { const s = inch ? String(Math.round(v / 25.4 * 100) / 100) : String(Math.round(v * 100) / 100); return lang === 'pl' ? s.replace('.', ',') : s; };
+  const [txt, setTxt] = useState(show(value)), [foc, setFoc] = useState(false);
+  useEffect(() => { if (!foc) setTxt(show(value)); }, [value, foc, u, lang]);
+  const parse = (s: string) => { const v = Number(s.replace(',', '.')); return s.trim() === '' || !Number.isFinite(v) ? null : Math.min(max, Math.max(min, inch ? v * 25.4 : v)); };
+  const bump = (d: number) => { const n = Math.min(max, Math.max(min, value + d * (step ?? (inch ? 25.4 / 8 : 1)))); set(n); setTxt(show(n)); };
+  return <div className="field num"><label htmlFor={id}>{label}</label><span className="inp"><input id={id} inputMode="decimal" value={txt} onFocus={e => { setFoc(true); e.target.select(); }} onBlur={() => setFoc(false)} onChange={e => { setTxt(e.target.value); const v = parse(e.target.value); if (v !== null && v !== value) set(v); }} onKeyDown={e => { if (e.key === 'ArrowUp') { e.preventDefault(); bump(e.shiftKey ? 10 : 1); } if (e.key === 'ArrowDown') { e.preventDefault(); bump(e.shiftKey ? -10 : -1); } if (e.key === 'Enter') e.currentTarget.blur(); }} />{(unit === 'len' ? (inch ? 'in' : 'mm') : unit) && <i>{unit === 'len' ? (inch ? 'in' : 'mm') : unit}</i>}</span></div>;
+}
+export function Txt({ label, value, set }: { label: string; value: string; set: (v: string) => void }) { const id = useId(); return <div className="field"><label htmlFor={id}>{label}</label><input id={id} value={value} maxLength={80} onChange={e => set(e.target.value)} /></div>; }
+export function Pick<T extends string>({ label, value, set, options }: { label: string; value: T; set: (v: T) => void; options: [T, string][] }) { const id = useId(); return <div className="field"><label htmlFor={id}>{label}</label><select id={id} value={value} onChange={e => set(e.target.value as T)}>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>; }
+export function Seg<T extends string | number>({ label, value, set, options }: { label?: string; value: T; set: (v: T) => void; options: [T, string][] }) { return <div className="field seg-f">{label && <span className="lab">{label}</span>}<div className="seg" role="group" aria-label={label}>{options.map(([v, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{n}</button>)}</div></div>; }
+export function Check({ label, value, set, hint }: { label: string; value: boolean; set: (v: boolean) => void; hint?: string }) { return <label className="check"><input type="checkbox" checked={value} onChange={e => set(e.target.checked)} /><span>{label}{hint && <small>{hint}</small>}</span></label>; }
+export const Row = ({ children }: { children: ReactNode }) => <div className="row">{children}</div>;
+export const More = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => <details className="more" open={open}><summary>{title}</summary><div>{children}</div></details>;
+export const Slide = ({ label, value, set, min, max, step, show }: { label: string; value: number; set: (v: number) => void; min: number; max: number; step: number; show: string }) => { const id = useId(); return <div className="field slide"><label htmlFor={id}>{label}<b>{show}</b></label><input id={id} type="range" min={min} max={max} step={step} value={value} onChange={e => set(Number(e.target.value))} /></div>; };

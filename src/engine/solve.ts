@@ -61,7 +61,7 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
     const zones = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id));
     const avoid = zones.length ? blocked(k => { const r = { x: g.ox + (k % g.nx) * g.p, y: g.oy + ((k / g.nx) | 0) * g.p, w: g.p, d: g.p }; return zones.some(z => overlap(z, r, 1)); }) : null;
     const node = ([i, j]: Cell) => Math.floor(j / W) * lat.mx + Math.floor(i / W);
-    cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands, ends: B.cands, via: c.via.map(node), avoid, canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
+    cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands, ends: B.cands, via: c.via.map(node), avoid, bonus: pr.rules.pairs.some(q => q.rule === 'together' && (q.a === c.id || q.b === c.id)), canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
   }
   const compat = makeCompat(pr), bonus = (a: string, b: string) => pairRule(pr, a, b) === 'together';
   const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => pl.used[k] === 1 || g.s[k] === OBSTACLE));
@@ -124,7 +124,8 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
   const ch = makeChannels(net, g, pack, pr.printer, heights, new Set(), new Set());
   const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, score: 0, channels: ch.list, tooBig: ch.tooBig };
   const rs = toRoutes(pr, d, pack);
-  d.score = scoreOf(pref, { cableLength: rs.reduce((s, r) => s + r.length, 0), bends: rs.reduce((s, r) => s + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((s, c) => s + c.mass, 0) }, failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0));
+  let loose = 0; for (const r of routes.values()) loose += r.a.cost + r.b.cost;
+  d.score = loose * 0.6 + scoreOf(pref, { cableLength: rs.reduce((s, r) => s + r.length, 0), bends: rs.reduce((s, r) => s + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((s, c) => s + c.mass, 0) }, failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0));
   return d;
 }
 const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs: [c.id], text: T(`„${c.name}” nie da się poprowadzić przez przesunięty odcinek: brakuje tam miejsca na zakręty, wolnej siatki albo pojemności kanału.`, `“${c.name}” cannot be routed through the moved section: there is no room for corners, no free grid, or no channel capacity there.`), fix: T('Cofnij przesunięcie, wybierz inne miejsce albo usuń blokadę.', 'Undo the move, pick another place, or remove the lock.') });
@@ -183,11 +184,21 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
     holders.forEach(h => h.snaps.forEach(([i, j]) => need.add(j * g.nx + i)));
     cells = minimalCells(g, need, okCell);
   }
-  const ck = [...cells].sort((a, b) => a - b).join(), plates = cache.get(ck) ?? makePlates(g, (i, j) => cells.has(j * g.nx + i), pack, pr.printer); cache.set(ck, plates);
+  const cut = () => { const ck = [...cells].sort((a, b) => a - b).join(), p = cache.get(ck) ?? makePlates(g, (i, j) => cells.has(j * g.nx + i), pack, pr.printer); cache.set(ck, p); return p; };
+  // skrawki, których nie da się przykręcić i które niczego nie trzymają, tylko by przeszkadzały
+  const busy = new Set<number>(); [...d.channels, ...holders].forEach(c => c.snaps.forEach(([i, j]) => busy.add(j * g.nx + i))); d.channels.forEach(c => c.cells.forEach(([i, j]) => busy.add(j * g.nx + i)));
+  let plates = cut(), skipped = 0;
+  for (let t = 0; t < 4; t++) {
+    const bad = plates.filter(p => { if (p.screws.length >= pack.plate.minScrews) return false; for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) if (busy.has((p.j + b) * g.nx + p.i + a)) return false; return true; });
+    if (!bad.length || bad.length === plates.length) break;
+    for (const p of bad) for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) { cells.delete((p.j + b) * g.nx + p.i + a); skipped++; }
+    plates = cut();
+  }
   const own = new Map<string, string>(); plates.forEach(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) own.set(`${p.i + a},${p.j + b}`, p.id); });
   const sx = new Set<string>(), sy = new Set<string>(); for (const [k, v] of own) { const [i, j] = k.split(',').map(Number); if (own.get(`${i - 1},${j}`) !== v) sx.add(k); if (own.get(`${i},${j - 1}`) !== v) sy.add(k); }
   const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), bom = makeBom(pack, plates, ch.list, holders);
   const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack)];
+  if (skipped) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
   if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
   if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: T('Na tej drukarce nie mieści się nawet najmniejsza płytka.', 'Not even the smallest plate fits this printer.') });
   for (const q of pr.rules.pairs) if (q.rule === 'together') {

@@ -32,12 +32,13 @@ export function projectSafety(pr: Project): Issue[] {
 }
 
 export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack): Issue[] {
-  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c]));
+  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), long: string[] = [];
   for (const r of routes) {
     const c = cab.get(r.id)!;
     if (c.owned !== null && c.owned < r.needed) out.push({ level: 'warn', code: 'too-short', refs: [c.id], text: T(`„${c.name}” jest za krótki o ${mm(r.needed - c.owned)}: masz ${mm(c.owned)}, potrzeba ${mm(r.needed)} z zapasem.`, `“${c.name}” is ${mm(r.needed - c.owned)} too short: you have ${mm(c.owned)}, it needs ${mm(r.needed)} including slack.`), fix: T('Kup dłuższy kabel albo przysuń urządzenie.', 'Get a longer cable or move the device closer.') });
-    else if (c.owned !== null && c.owned > r.needed + 600) out.push({ level: 'info', code: 'too-long', refs: [c.id], text: T(`„${c.name}” ma ${mm(c.owned - r.needed)} nadmiaru.`, `“${c.name}” has ${mm(c.owned - r.needed)} to spare.`), fix: T('Zwiń nadmiar luźno poza kanałem albo użyj krótszego kabla.', 'Coil it loosely outside the channel or use a shorter cable.') });
+    else if (c.owned !== null && c.owned > r.needed + 600) long.push(c.id);
   }
+  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1), text: T(`Ponad ${mm(600)} nadmiaru: ${long.map(i => `„${cab.get(i)!.name}”`).join(', ')}.`, `More than ${mm(600)} to spare: ${long.map(i => `“${cab.get(i)!.name}”`).join(', ')}.`), fix: T('Zwiń nadmiar luźno poza kanałem albo użyj krótszych kabli.', 'Coil it loosely outside the channel or use shorter cables.') });
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);
     const a = through.reduce((s, c) => s + Math.PI * c.diameter ** 2 / 4, 0), A = q.round ? Math.PI * Math.min(q.w, q.d) ** 2 / 4 : q.w * q.d;

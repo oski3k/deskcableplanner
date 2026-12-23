@@ -14,6 +14,8 @@ export const channelZ = (pack: SystemPack) => -(pack.plate.thickness + pack.chan
 export const floorZ = (pr: Project) => -((pr.desk.sitStand ? pr.desk.heightMax : pr.desk.heightMin) - pr.desk.thickness);
 
 export const plugFits = (p: Plug, c: Cutout) => c.round ? Math.hypot(p.w, p.h) <= Math.min(c.w, c.d) : (p.w <= c.w && p.h <= c.d) || (p.h <= c.w && p.w <= c.d);
+/** Milimetr kabla luzem pod blatem albo widoczny na biurku kosztuje więcej niż w kanale. */
+const LOOSE = 3, VISIBLE = 3.2;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }
@@ -43,11 +45,11 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
         if (along < plug.l + half - g.p * 0.5 || along > plug.l + half + 130 || side > 130) continue;
         const px = w.x + DX[w.dir] * plug.l, py = w.y + DY[w.dir] * plug.l;
         if (!free(px, py, x, y) || segHits(px, py, x, y, at.rect)) continue;
-        out.push({ n, cost: (plug.l + Math.hypot(x - px, y - py)) * 1.6, path: [[w.x, w.y, w.z], [px, py, w.z], [x, y, zc]] });
+        out.push({ n, cost: plug.l + Math.hypot(x - px, y - py) * LOOSE, path: [[w.x, w.y, w.z], [px, py, w.z], [x, y, zc]] });
       } else {
         const r = at.outer, ox = Math.max(r.x - x, 0, x - r.x - r.w), oy = Math.max(r.y - y, 0, y - r.y - r.d), o = Math.hypot(ox, oy);
         if (o > 140 || o < half - 1 || !free(w.x, w.y, x, y)) continue;
-        out.push({ n, cost: (Math.hypot(dx, dy) + plug.l) * 1.6, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - Math.min(plug.l, 30)], [x, y, zc]] });
+        out.push({ n, cost: Math.hypot(dx, dy) * LOOSE + plug.l, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - Math.min(plug.l, 30)], [x, y, zc]] });
       }
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Przy porcie „${port.name}” urządzenia „${dv.name}” nie ma wolnego pola siatki na początek kanału (wtyczka potrzebuje ${mm(plug.l)}).`, `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`), fix: T('Odsuń urządzenie od przeszkód, obróć je albo przywróć siatkę obok portu.', 'Move the device away from obstacles, rotate it, or restore the grid next to the port.') } };
@@ -62,14 +64,14 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
         if (!avail[n]) continue;
         const [x, y] = lat.mid(n), f = Math.hypot(x - m[0], y - m[1]);
         if (f > Math.max(q.w, q.d) / 2 + 110 || !free(m[0], m[1], x, y)) continue;
-        out.push({ n, cost: run * 1.1 + t + f * 1.5, path: [[w.x, w.y, t + 5], [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
+        out.push({ n, cost: run * VISIBLE + t + f * LOOSE, path: [[w.x, w.y, t + 5], [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
       }
     }
     if (either(p => rearOk(p, pr.desk.wallGap))) for (let i = 0; i < lat.mx; i++) for (let j = lat.my - 1, k = 0; j >= 0 && k < 4; j--, k++) {
       const n = j * lat.mx + i; if (!avail[n]) continue;
       const [x, y] = lat.mid(n), D = pr.desk.depth, yb = D + Math.min(pr.desk.wallGap / 2, 10);
       if (!free(x, D, x, y)) break;
-      out.push({ n, cost: Math.hypot(x - w.x, D - w.y) * 1.1 + t + (D - y) * 1.5, path: [[w.x, w.y, t + 5], [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
+      out.push({ n, cost: Math.max(0, D - w.y) * 1.2 + Math.abs(x - w.x) * VISIBLE + t + (D - y) * LOOSE, path: [[w.x, w.y, t + 5], [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
       break;
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? T(`Wtyczka kabla „${c.name}” nie przejdzie przez żadną przelotkę, a za blatem jest za mało miejsca (${mm(pr.desk.wallGap)}).`, `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).`) : any ? T(`Przy przelotce nie ma wolnej siatki dla kabla „${c.name}”.`, `There is no free grid near the grommet for “${c.name}”.`) : T(`Kabel „${c.name}” nie ma jak zejść z blatu: brakuje przelotki, a szczelina za biurkiem ma ${mm(pr.desk.wallGap)}.`, `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`), fix: T(`Dodaj przelotkę albo odsuń biurko od ściany o co najmniej ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)}.`, `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.`) } };
@@ -82,8 +84,8 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
       const [x, y] = lat.mid(n), h = Math.hypot(x - w.x, y - w.y);
       if (dv.zone === 'wall') {
         if (!free(x, y, w.x, w.y)) continue;
-        out.push({ n, cost: h * 2 + drop * 0.3, path: [[w.x, w.y, fz], [w.x, w.y, zc], [x, y, zc]] });
-      } else out.push({ n, cost: h * 1.5 + drop * 0.3, path: [[w.x, w.y, fz], [x, y, fz], [x, y, zc]] });
+        out.push({ n, cost: Math.abs(x - w.x) * LOOSE + Math.abs(y - w.y) * 2 + drop * 0.3, path: [[w.x, w.y, fz], [w.x, w.y, zc], [x, y, zc]] });
+      } else out.push({ n, cost: h * 2.2 + drop * 0.3, path: [[w.x, w.y, fz], [x, y, fz], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Pod blatem nie ma wolnego pola, z którego „${c.name}” mógłby zejść do „${dv.name}”.`, `There is no free cell under the desk from which “${c.name}” could drop to “${dv.name}”.`), fix: T('Przywróć siatkę przy tylnej krawędzi.', 'Restore the grid near the back edge.') } };
   }

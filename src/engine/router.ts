@@ -7,7 +7,7 @@ export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kan
 export interface RCable {
   id: string; d: number; area: number; minBend: number;
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;
-  starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean;
+  starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
 export interface Weights { len: number; fresh: number; bend: number; joint: number; cut: number; cross: number; near: number }
 export interface Route { nodes: number[]; a: Cand; b: Cand; needR: number }
@@ -151,6 +151,11 @@ export class Net {
     /** Kara, gdy kabel po wyjściu z kanału musi zawrócić w stronę portu. */
     const awkward = (e: Cand, out: number) => { const [x, y] = e.dir, t = x * DX[out] + y * DY[out]; return x === 0 && y === 0 ? 0 : t < -0.3 ? 90 : t < 0.3 ? 18 : 0; };
     let best = Infinity, bestS = -1, bestZero = -1;
+    // A*: najtańszy możliwy koszt do końca, policzony transformatą odległości (nigdy nie zawyża)
+    const low = pitch * w.len * (c.bonus ? 0.7 : 1), h = new Float64Array(N).fill(Infinity), { mx, my } = this;
+    for (const e of c.ends) if (e.cost < h[e.n]) h[e.n] = e.cost;
+    for (let n = 0; n < N; n++) { if (n % mx) h[n] = Math.min(h[n], h[n - 1] + low); if (n >= mx) h[n] = Math.min(h[n], h[n - mx] + low); }
+    for (let n = N - 1; n >= 0; n--) { if (n % mx < mx - 1) h[n] = Math.min(h[n], h[n + 1] + low); if (n < mx * (my - 1)) h[n] = Math.min(h[n], h[n + mx] + low); }
 
     /** Krok z n w stronę o; f to wolne pola od ostatniego kształtu. */
     const go = (from: number, base: number, n: number, o: number, f: number, layer: number) => {
@@ -167,7 +172,7 @@ export class Net {
       }
       const lay = layer < c.via.length && m === c.via[layer] ? layer + 1 : layer;
       const st = (((lay * N + m) * 4 + o) * F) + Math.min(rmax, Math.max(-rmax, f)) + rmax;
-      if (k < dist[st] - 1e-9 && k < best) { dist[st] = k; prev[st] = from; push(k, st); }
+      if (k < dist[st] - 1e-9 && k + h[m] < best) { dist[st] = k; prev[st] = from; push(k + h[m], st); }
     };
 
     for (const [n, ci] of startOf) {
@@ -187,9 +192,9 @@ export class Net {
       }
     }
     while (heapK.length) {
-      const top = heapK[0]; if (top >= best) break;
-      const st = pop(); if (top > dist[st] + 1e-9) continue;
-      const f = st % F - rmax; let r = (st / F) | 0; const din = r & 3; r >>= 2; const n = r % N, layer = (r / N) | 0;
+      const key = heapK[0]; if (key >= best) break;
+      const st = pop(), top = dist[st];
+      const f = st % F - rmax; let r = (st / F) | 0; const din = r & 3; r >>= 2; const n = r % N, layer = (r / N) | 0; if (key > top + h[n] + 1e-9) continue;
       const m0 = mask[n], back = opp(din), inBit = 1 << back, inNew = !(m0 & inBit), here = this.nodeCables.get(n);
       // koniec trasy
       const g = goal.get(n);

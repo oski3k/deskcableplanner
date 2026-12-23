@@ -18,7 +18,7 @@ export default function View3D() {
   useEffect(() => {
     const el = box.current!; let gl: THREE.WebGLRenderer;
     try { gl = new THREE.WebGLRenderer({ antialias: true }); } catch { setFail(true); return; }
-    gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setClearColor(0x17332c); el.appendChild(gl.domElement);
+    gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setClearColor(0xd7dfd9); el.appendChild(gl.domElement);
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, 5, 20000); cam.up.set(0, 0, 1);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xbfcfc6, 1.7)); const a = new THREE.DirectionalLight(0xffffff, 1.7), b = new THREE.DirectionalLight(0xffffff, 0.9); a.position.set(-1, -1.6, -2.4); b.position.set(2, 1, 3); scene.add(a, b);
     const ctl = new OrbitControls(cam, gl.domElement); let q = 0; const draw = () => { if (!q) q = requestAnimationFrame(() => { q = 0; gl.render(scene, cam); }); }; ctl.addEventListener('change', draw); ctl.minDistance = 80; ctl.maxDistance = 9000;
