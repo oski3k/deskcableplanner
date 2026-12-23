@@ -21,6 +21,16 @@ Stan na 2026-12-23.
 
 Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, milimetry i cale. Tylko w Chromium.
 
+## Wygląd i ruch
+
+- Jedyny motyw jest jasny, niezależnie od ustawień systemu. Wydruk i PDF są białe.
+- Rysunek z góry, od spodu i widok 3D to ten sam model: drewniany blat, wydruki z widocznymi warstwami, gwinty, profile kanałów, sprzęt. Na wierzchu leżą wymiary, linijka i podpisy.
+- Ekrany: Biurko, Sprzęt, Kable, Układ, Części, Montaż. Na telefonie na dole są Układ, Kable, Części i Montaż, a blat stoi pionowo.
+- Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu dostaje miękkie cienie.
+- Przy systemowym ograniczeniu ruchu animacje są wyłączone.
+- Bez WebGL zostaje płaski rysunek.
+- Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund.
+
 ## Założenia
 
 - Części: płytki Original Octagon i kanały Underware 2.0. Nowe płytki MultiBuild nie mają gwintu i nie są obsługiwane.
@@ -43,5 +53,6 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 - Kabel po blacie i do gniazdka jest rysowany jako prosta linia, a jego długość liczona z zapasem.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
-- Widok 3D pokazuje uproszczone bryły bez gwintów i zatrzasków.
+- Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.
+- Telefon służy do oglądania układu, listy części i montażu. Biurko, sprzęt i kable edytuje się na komputerze lub tablecie.
 - Zmiana języka nie tłumaczy nazw w już otwartym projekcie.

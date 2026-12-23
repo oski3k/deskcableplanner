@@ -7,7 +7,7 @@
 | React, React DOM | interfejs | MIT |
 | three | model 3D i miniatury | MIT |
 | zustand | stan, cofanie, autozapis | MIT |
-| @fontsource/barlow, barlow-semi-condensed | krój pisma bez zewnętrznego serwera | OFL-1.1 |
+| @fontsource/geist, geist-mono | krój pisma bez zewnętrznego serwera | OFL-1.1 |
 
 ## Do pracy nad kodem
 

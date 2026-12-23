@@ -14,7 +14,10 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 ## Układ kodu
 - `src/systems/`: wymienny pakiet systemu (rozstaw, katalog, wymiary). `src/engine/` nie może znać liczby 25 ani nazw części.
 - `src/engine/`: czysty, deterministyczny silnik bez DOM. Wejście: `solve()`. `validate.ts` sprawdza gotowy wynik od zera; z silnika bierze tylko wzory (zgięcie, wypełnienie, zgodność kabli). `check.ts` uruchamia go w aplikacji.
-- `src/ui/`, `src/three/`, `src/state/`: interfejs, 3D, stan. `Drawing.tsx` rysuje i ekran, i wydruk.
+- `src/ui/`, `src/three/`, `src/state/`: interfejs, 3D, stan. Widok to jedno okno `Plan.tsx`: na dole model 3D (`world.ts` sceny i kamera, `stage.ts` renderer), na wierzchu `Drawing.tsx` z wymiarami i uchwytami. Wydruk (`PrintSheet.tsx`) bierze zdjęcia tego samego modelu z `thumbs.ts` i ten sam `Drawing.tsx`.
+- Modele: `model.ts` składa scenę, `shapes.ts` kształty wydruków, `gear.ts` sprzęt i nogi, `materials.ts` drewno i warstwy druku. `tests/model.test.ts` pilnuje zgodności z listą części.
+- Wygląd: tylko jasny motyw, minimalistyczny i realistyczny, bez zieleni; wydruk biały. Kolory i czasy ruchu są zmiennymi w `styles.css`, rysunek i widok w `drawing.css`. Jeden czarny przycisk główny na ekran, pola dotyku co najmniej 44 px na telefonie.
+- Ruch: jedna krzywa i pomocniki w `src/ui/motion.tsx`. Nowa animacja musi działać też przy ograniczonym ruchu (`calm()`).
 - Współrzędne wszędzie jak z góry: x w prawo, y od przodu do tyłu, z=0 spód blatu, w dół ujemne. Widok od spodu odbija tylko rysunek.
 - Teksty: `t('pl', 'en')` obok miejsca użycia, komunikaty silnika przez `msg()`.
 
