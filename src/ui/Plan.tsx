@@ -55,7 +55,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   // Kroki montażu: na blacie jest tylko to, co już zamontowano.
   const steps = useMemo(() => (build && sol ? instructions(pr, sol, pack) : []), [build, sol, pr.desk, pr.devices, pr.cables]), n = Math.max(0, steps.findIndex(s => s.id === stepId)), cur = steps[n];
   const focus = useMemo(() => {
-    if (!turn || !build || !cur || !sol) return null; const has = new Set(cur.ids), l: Rect[] = [...sol.plates.filter(p => has.has(p.id)).map(p => ({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p })), ...sol.holders.filter(o => has.has(o.id)).map(o => o.rect), ...[...sol.channels, ...sol.spools].filter(o => has.has(o.id)).flatMap(o => o.cells.map(v => ({ x: g.ox + v[0] * g.p, y: g.oy + v[1] * g.p, w: g.p, d: g.p })))].map(r => { const o = q.r(r); return { x: o.x, y: o.y, w: o.width, d: o.height }; });
+    if (!turn || !build || !cur || !sol) return null; const has = new Set(cur.ids), l: Rect[] = [...sol.plates.filter(p => has.has(p.id)).map(p => ({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p })), ...[...sol.holders, ...sol.drops].filter(o => has.has(o.id)).map(o => o.rect), ...[...sol.channels, ...sol.spools].filter(o => has.has(o.id)).flatMap(o => o.cells.map(v => ({ x: g.ox + v[0] * g.p, y: g.oy + v[1] * g.p, w: g.p, d: g.p })))].map(r => { const o = q.r(r); return { x: o.x, y: o.y, w: o.width, d: o.height }; });
     if (!l.length) return { x: 0, w: q.W }; const x = Math.min(...l.map(r => r.x)); return { x, w: Math.max(...l.map(r => r.x + r.w)) - x };
   }, [turn, build, cur, sol, q, g]);
 

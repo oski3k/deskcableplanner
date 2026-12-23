@@ -38,7 +38,7 @@ const lang0: Lang = (read('lang') as Lang) || (navigator.language.startsWith('pl
 export const useStore = create<State>((set, get) => ({
   project: saved ?? namesIn(lang0, sampleProject()), past: [], future: [], tag: '', tagAt: 0,
   step: 'layout', view: 'bottom', sel: null, tool: 'select', stepId: null, mesh: false,
-  lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
+  lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), n = followNames(s.project, f(s.project)); if (n === s.project) return;

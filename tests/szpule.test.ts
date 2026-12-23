@@ -36,14 +36,14 @@ describe('szpula na nadmiar kabla', () => {
   it('promień podany przez użytkownika jest święty, typowy można na szpuli zmniejszyć do 4 średnic i trzeba to powiedzieć', async () => {
     expect(woundBend({ diameter: 7, minBend: 35 })).toBe(28); expect(woundBend({ diameter: 7, minBend: 35, bendKnown: true })).toBe(35);
     const p = one('hdmi', 0), c = p.cables[0], need = solve(p, undefined, 2).solutions[0].routes[0].needed; c.owned = Math.round(need) + 500; const s = best(p); expect(s.spools).toHaveLength(1); expect(codes(s)).toContain('spool-bend');
-    c.bendKnown = true; const t = best(p); expect(t.spools).toHaveLength(0); expect(t.routes[0].coil).toMatchObject({ spool: null, why: 'stiff' }); expect(codes(t)).toContain('spool-stiff');
+    c.bendKnown = true; const t = best(p); expect(t.spools).toHaveLength(0); expect(t.routes[0].coil).toMatchObject({ spool: null, why: 'stiff' }); expect(t.routes[0].coil!.inside).toHaveLength(2); expect(codes(t)).not.toContain('spool-stiff'); p.rules.hide = false; expect(best(p).routes[0].coil!.inside).toBeUndefined(); p.rules.hide = true;
     expect(await decodeProject(await encodeProject(p))).toMatchObject({ cables: [{ bendKnown: true }] });
   });
   it('przewód do mocnego sprzętu i przewód listwy zostają w luźnym zwoju', () => {
     const p = sampleProject(), k = p.cables.find(c => c.to.device === 'strip')!; expect(spoolsFor(p, pack, k, 500).why).toBe('hot');
     const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!; expect(spoolsFor(p, pack, m, 400).why).toBeNull(); p.devices.find(d => d.id === m.to.device)!.watts = 450; expect(spoolsFor(p, pack, m, 400).why).toBe('hot');
   });
-  it('za niski limit wysokości: luźny zwój i jasny powód', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(codes(s)).toContain('spool-low'); });
+  it('za niski limit wysokości: zamiast szpuli płaskie pudełko', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spool: null, why: 'low' }); expect(s.routes[0].coil!.inside).toHaveLength(2); });
   it('wolny kabel do szpuli nie przechodzi nad inną szpulą', () => {
     const p = sampleProject(); for (const s of solve(p, undefined, 2).solutions) {
       expect(validate(p, s, pack)).toEqual([]); const g = buildGrid(p, pack), lines = cableShapes(p, s, g, pack);

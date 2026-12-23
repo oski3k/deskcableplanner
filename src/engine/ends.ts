@@ -3,6 +3,7 @@ import { clearLine, entry, plugRect, portWorld, topLead, type Placement } from '
 import type { Grid } from './grid';
 import { floorZ } from './heights';
 import type { Cand } from './router';
+import { beside } from './drops';
 import { freePath } from './lengths';
 import type { Cable, CableRoute, Cutout, End, Issue, P3, Plug, Project } from './types';
 import { mm, polyLen, T } from './util';
@@ -70,6 +71,12 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? T(`Wtyczka kabla „${c.name}” nie przejdzie przez żadną przelotkę, a za blatem jest za mało miejsca (${mm(pr.desk.wallGap)}).`, `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).`) : any ? T(`Przy przelotce nie ma wolnej siatki dla kabla „${c.name}”.`, `There is no free grid near the grommet for “${c.name}”.`) : T(`Kabel „${c.name}” nie ma jak zejść z blatu: brakuje przelotki, a szczelina za biurkiem ma ${mm(pr.desk.wallGap)}.`, `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`), fix: T(`Dodaj przelotkę albo odsuń biurko od ściany o co najmniej ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)}.`, `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.`) } };
   } else {
     const fz = floorZ(pr) + (dv.zone === 'wall' ? dv.z : 0) + w.z, drop = Math.abs(fz - zc);
+    const dr = pl.drops?.find(q => q.cables.includes(c.id));
+    if (dr) {
+      const bx = dr.rect.x + dr.rect.w / 2, by = dr.rect.y + dr.rect.d / 2, s = lat.W * g.p;
+      for (let n = 0; n < N; n++) { const [x, y] = lat.mid(n); if (avail[n] && beside(dr.rect, { x: x - s / 2, y: y - s / 2, w: s, d: s }, g.p)) out.push({ n, cost: Math.hypot(x - bx, y - by) * LOOSE, path: [[w.x, w.y, fz], [w.x, w.y, dr.foot], [bx, by, dr.foot], [bx, by, zc], [x, y, zc]] }); }
+      if (out.length) return { cands: out.sort((a, b) => a.cost - b.cost || a.n - b.n) };
+    }
     let rows = new Set<number>();
     if (dv.zone === 'wall') { for (let j = lat.my - 1; j >= 0 && rows.size < 4; j--) for (let i = 0; i < lat.mx; i++) if (avail[j * lat.mx + i]) { rows.add(j); break; } } else rows = new Set(Array.from({ length: lat.my }, (_, j) => j));
     for (let n = 0; n < N; n++) {

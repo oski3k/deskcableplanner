@@ -33,10 +33,16 @@ const watts = (pr: Project, id: string, seen = new Set<string>()): number => {
   if (seen.has(id)) return 0; seen.add(id); const d = pr.devices.find(q => q.id === id); if (!d) return 0; const out = (e: Cable['from']) => e.device === id && d.ports.find(o => o.id === e.port)?.dir === 'out';
   return Math.max(d.watts, pr.cables.reduce((a, c) => a + (c.kind !== 'power' ? 0 : out(c.from) ? watts(pr, c.to.device, seen) : out(c.to) ? watts(pr, c.from.device, seen) : 0), 0));
 };
+/** Przewód 230 V, który w zwoju może się grzać: zasila listwę, mocny sprzęt albo sprzęt o nieznanej mocy. */
+export function runsHot(pr: Project, c: Cable): boolean {
+  if (c.kind !== 'power') return false;
+  const e = [c.from, c.to].find(q => pr.devices.find(d => d.id === q.device)?.ports.find(o => o.id === q.port)?.dir === 'in') ?? c.to, to = pr.devices.find(d => d.id === e.device), load = to ? watts(pr, to.id) : 0;
+  return !to || !!to.strip || !load || load > SPOOL_WATTS;
+}
 /** Szpule pasujące do tego kabla, od najlepszej, albo powód, dla którego żadna się nie nadaje. */
 export function spoolsFor(pr: Project, pack: SystemPack, c: Cable, spare: number): { sizes: SpoolSpec[]; why: Coil['why'] } {
   const S = pack.spool, no = (why: Coil['why']) => ({ sizes: [], why }); if (!S || S.inner > pr.rules.maxHeight) return no('low');
-  const e = [c.from, c.to].find(q => pr.devices.find(d => d.id === q.device)?.ports.find(o => o.id === q.port)?.dir === 'in') ?? c.to, to = pr.devices.find(d => d.id === e.device), load = to ? watts(pr, to.id) : 0; if (c.kind === 'power' && (!to || to.strip || !load || load > SPOOL_WATTS)) return no('hot');
+  if (runsHot(pr, c)) return no('hot');
   const w = S.sizes.map(s => ({ s, w: winding(pack, s, c) })); if (w.every(q => !q.w.most)) return no('stiff');
   // gdy brakuje niewiele, reszta zostaje jako zwykły luz przy wtyczkach
   const sizes = [...w.filter(q => q.w.capacity >= spare), ...w.filter(q => q.w.capacity < spare && spare - q.w.capacity < COIL_FROM).reverse()].map(q => q.s); return sizes.length ? { sizes, why: null } : no('long');

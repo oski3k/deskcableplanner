@@ -384,11 +384,35 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - Pojemność: Jedno urządzenie
 - Mocowanie: Threaded Snap co 25 mm, wyśrodkowane na tylnej ściance
 - Druk: Pionowo, dnem na stole
-- Uwaga: Długie urządzenia trzymają dwie takie same połówki.
+- Uwaga: Długie urządzenia trzymają dwie takie same połówki. Dwie połówki z zamkniętym przodem i wycięciem na kabel tworzą pudełko na zapas kabli.
 
 | Wymiar | Wartość | Pewność | Źródło | Uwaga |
 |---|---|---|---|---|
 | Tylna ścianka | 3,59 | z dokumentacji | Underware 2.0 (QuackWorks) |  |
+
+### Cable Drag Chain for Adjustable Height Desk
+
+- Status: używana przez planer
+- Autor i licencja: user_78182441 (MakerWorld), sprawdź na stronie modelu / check the model page
+- Źródło: Cable Drag Chain for Adjustable Height Desk
+- Długości i rozmiary: Dowolna liczba ogniw
+- Pojemność: Światło 30 × 19 mm
+- Mocowanie: Góra na 4 wkręty, dół taśmą dwustronną do nogi biurka
+- Druk: jak w pliku
+- Uwaga: Do biurka regulowanego. Wtyczka musi przejść przez ogniwo, dlatego kable z większymi wtyczkami dostają osłonę na rzep.
+
+| Wymiar | Wartość | Pewność | Źródło | Uwaga |
+|---|---|---|---|---|
+| Szerokość wewnątrz | 30 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk | Z opisu modelu widocznego w wyszukiwarce. Pliku nie zmierzono. |
+| Wysokość wewnątrz | 19 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk |  |
+| Szerokość zewnętrzna | 42 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk |  |
+| Wysokość zewnętrzna | 26 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk |  |
+| Rozstaw osi ogniw | 35 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk | Odległość między osiami ogniw. |
+| Długość ogniwa | 55 | założony | GridRoute | Długość całego ogniwa z zawiasem. Autor podaje tylko rozstaw osi. |
+| Obrys podstaw | 50 | założony | GridRoute | Obrys podstaw łańcucha. Sprawdź w pliku przed drukiem. |
+| Wkręty w górnej podstawie | 4 | z dokumentacji | Cable Drag Chain for Adjustable Height Desk | Otwory w górnej podstawie. |
+| Długość wkręta | 20 | założony | GridRoute | Wkręt przechodzi przez podstawę i oczko płytki (6,4 mm), a w blat wchodzi ok. 9 mm. |
+| Zapasowe ogniwa | 2 | założony | GridRoute | Zapasowe ogniwa na łuk łańcucha. |
 
 ### Hooks
 
@@ -430,5 +454,6 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - [multiboard-parametric-stacked](https://github.com/asciipip/multiboard-parametric-stacked): asciipip, brak pliku licencji / no licence file
 - [Underware 2.0 (QuackWorks)](https://github.com/AndyLevesque/QuackWorks): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
 - [Underware 2.0 User Documentation](https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
+- [Cable Drag Chain for Adjustable Height Desk](https://makerworld.com/en/models/430223): user_78182441 (MakerWorld), sprawdź na stronie modelu / check the model page
 - [Underware Cable Spool](https://makerworld.com/en/models/1419947-underware-cable-spool): JoshPrints, MakerWorld Exclusive License
 - [Underware Cable Spool [3x6]](https://makerworld.com/en/models/1539678-underware-cable-spool-3x6): JoshPrints, MakerWorld Exclusive License

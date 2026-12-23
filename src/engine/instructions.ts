@@ -1,9 +1,10 @@
 import type { SystemPack, Text } from '../systems/types';
 import { buildGrid } from './grid';
+import { floorZ } from './heights';
 import type { Coil, Project, Rect, Solution, SpoolInst } from './types';
 import { mm, T } from './util';
 
-export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'bases' | 'cables' | 'lids' | 'check'; title: Text; lines: Text[]; ids: string[]; cables: string[] }
+export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'bases' | 'cables' | 'lids' | 'hide' | 'check'; title: Text; lines: Text[]; ids: string[]; cables: string[] }
 
 const list = (ids: string[]) => ids.length > 8 ? `${ids.slice(0, 8).join(', ')}…` : ids.join(', ');
 /**
@@ -19,6 +20,7 @@ const join = (a: Text, b: Text, c: Text = T('', '')): Text => T(a.pl + b.pl + c.
 /** Czy kabel poza kanałem schodzi z blatu za tylną krawędź. */
 const over = (pr: Project, c: Project['cables'][number]) => { const z = [c.from, c.to].map(e => pr.devices.find(d => d.id === e.device)?.zone); return z.filter(q => q === 'top').length === 1; };
 const coilLine = (pr: Project, k: Coil, power: boolean, near: string): Text => {
+  if (k.inside) return join(T(`Zostanie ${mm(k.spare)} nadmiaru. Zwiń go luźno (${form(k.loops, 'pętla', 'pętle', 'pętli')}), zepnij opaską i schowaj w ${k.inside.join(' i ')}: `, `${mm(k.spare)} will be left over. Coil it loosely (${k.loops} ${k.loops === 1 ? 'loop' : 'loops'}), strap it and put it inside ${k.inside.join(' and ')}: `), where(pr, ...k.at!), T('. Kabel wchodzi i wychodzi przez wycięcia w końcach.', '. The cable enters and leaves through the cutouts at the ends.'));
   if (k.spool) return T(`Nadmiar, około ${mm(k.spare - k.left)}, nawiń na szpulę ${k.spool}: wejdź jednym końcem prostego kanału, zrób ${form(k.loops, 'luźną pętlę', 'luźne pętle', 'luźnych pętli')} wokół rdzenia i wyjdź drugim końcem. ${k.left >= 20 ? `Pozostałe ${mm(k.left)} zostaw jako luz przy wtyczkach. ` : ''}Potem załóż pokrywę szpuli.`, `Wind the spare length, about ${mm(k.spare - k.left)}, onto spool ${k.spool}: enter one end of its straight channel, make ${k.loops} loose ${k.loops === 1 ? 'loop' : 'loops'} around the core and leave through the other end. ${k.left >= 20 ? `Leave the other ${mm(k.left)} as slack at the plugs. ` : ''}Then fit the spool lid.`);
   const a = T(`Zostanie ${mm(k.spare)} nadmiaru. `, `${mm(k.spare)} will be left over. `), b = k.at ? join(T(`Zwiń go luźno (${form(k.loops, 'pętla', 'pętle', 'pętli')}) i zepnij opaską przy „${near}”: `, `Coil it loosely (${k.loops} ${k.loops === 1 ? 'loop' : 'loops'}) and strap it near “${near}”: `), where(pr, ...k.at), T('.', '.')) : T('Pod blatem nie ma na niego miejsca, więc zwiń go poza biurkiem.', 'There is no room for it under the desk, so coil it elsewhere.');
   return join(a, b, power ? T(' Przewodu zasilającego nie zwijaj ciasno, bo może się grzać.', ' Do not coil a power lead tightly, it can heat up.') : T('', ''));
@@ -87,6 +89,21 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
       ...(r.coil ? [coilLine(pr, r.coil, c.kind === 'power', dev.get((r.coil.end === 'a' ? c.from : c.to).device)!.name)] : [])] });
   }
   if (s.channels.length || s.spools.length) out.push({ id: 'lids', phase: 'lids', ids: [...s.channels, ...s.spools].map(c => c.id), cables: [], title: T('Załóż pokrywy', 'Fit the lids'), lines: [T('Sprawdź, czy żaden kabel nie wystaje, i wciśnij pokrywy na podstawy o tych samych numerach.', 'Check that no cable sticks out and press the lids onto the bases with the same numbers.')] });
+  const boxes = new Map<string, typeof s.holders>(); for (const h of s.holders) if (h.cables) { const key = h.cables.join(); boxes.set(key, [...(boxes.get(key) ?? []), h]); }
+  for (const hs of boxes.values()) {
+    const ids = hs.map(h => h.id), n = hs.reduce((a, h) => a + h.snaps.length, 0), r = hs[0].rect, q = hs[hs.length - 1].rect, open = !hs[0].spec.shut;
+    out.push({ id: `box-${ids[0]}`, phase: 'hide', ids, cables: [], title: open ? T(`Zawieś kosz na zapas: ${ids.join(' i ')}`, `Hang the spare-cable holder: ${ids.join(' and ')}`) : T(`Zamknij zapas kabli w ${ids.join(' i ')}`, `Close the spare cable in ${ids.join(' and ')}`), lines: [
+      T(`W środku: ${hs[0].cables!.map(cname).join(', ')}.`, `Inside: ${hs[0].cables!.map(cname).join(', ')}.`),
+      T(`Wkręć ${form(n, 'snap', 'snapy', 'snapów')} w narożne otwory połówek, nałóż je z obu stron na zwój i wciśnij całość w siatkę, aż kliknie.`, `Screw ${n} snaps into the corner holes of the halves, slip them over the coil from both sides and press the assembly into the grid until it clicks.`),
+      join(T('Środek: ', 'Centre: '), where(pr, (Math.min(r.x, q.x) + Math.max(r.x + r.w, q.x + q.w)) / 2, (Math.min(r.y, q.y) + Math.max(r.y + r.d, q.y + q.d)) / 2), T('.', '.')),
+      ...(open ? [T('Spód zostaje otwarty, bo ten przewód pod obciążeniem się grzeje. Nie zakrywaj go.', 'The bottom stays open because this lead warms up under load. Do not cover it.')] : [])] });
+  }
+  for (const q of s.drops) {
+    const at = where(pr, q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), names = q.cables.map(cname).join(', '), up = mm(q.foot - floorZ(pr));
+    out.push({ id: `drop-${q.id}`, phase: 'hide', ids: [q.id], cables: [], title: q.kind === 'chain' ? T(`Załóż łańcuch na kable ${q.id}`, `Fit the cable chain ${q.id}`) : T(`Zapnij osłonę kabli ${q.id}`, `Close the cable sleeve ${q.id}`), lines: [T(`W środku: ${names}.`, `Inside: ${names}.`), join(T('Miejsce pod blatem: ', 'Place under the desk: '), at, T('.', '.')),
+      ...(q.kind === 'chain' ? [T(`Złóż ${form(q.links, 'ogniwo', 'ogniwa', 'ogniw')} i przewlecz kable mniejszą wtyczką naprzód.`, `Join ${q.links} links and thread the cables, smaller plug first.`), T(`Górną podstawę przykręć ${pack.drop.chain.screws} wkrętami przez oczka siatki do blatu. Dolną przyklej taśmą dwustronną do nogi biurka, ${up} nad podłogą.`, `Screw the top base into the desk with ${pack.drop.chain.screws} screws through the grid openings. Tape the bottom base to the desk leg, ${up} above the floor.`)]
+        : [T(`Zbierz kable w jeden pęk, owiń osłoną ⌀${q.d} mm i zapnij ją od wylotu kanału do ${up} nad podłogą (${mm(q.length)}).`, `Gather the cables into one bundle, wrap the ⌀${q.d} mm sleeve around it and close it from the channel exit down to ${up} above the floor (${mm(q.length)}).`), pr.desk.sitStand ? T('Zostaw łuk luzu, żeby biurko mogło się podnosić.', 'Leave a loose bend so the desk can rise.') : T('W połowie wysokości przypnij pęk opaską do nogi biurka, jeśli stoi obok.', 'Halfway down, strap the bundle to the desk leg if one is near.')])] });
+  }
   const last: Text[] = [T('Pociągnij lekko każdy element w dół. Sprawdź ponownie po dobie.', 'Pull each part down gently. Check again after a day.')];
   if (pr.desk.sitStand) last.push(T('Przejedź biurkiem powoli przez cały zakres. Żaden kabel nie może się napiąć ani zahaczyć.', 'Move the desk slowly through its full travel. No cable may tighten or snag.'));
   last.push(pr.devices.some(d => d.strip) ? T('Na końcu podłącz listwę do gniazdka w ścianie.', 'Finally, plug the power strip into the wall outlet.') : T('Na końcu włóż wtyczki do gniazdka w ścianie.', 'Finally, plug everything into the wall outlet.'));

@@ -70,7 +70,13 @@ export const catalog: CatalogEntry[] = [
   {
     id: 'holder', group: G.hold, name: t('Item Holder', 'Item Holder'), source: 'uw-code', use: 'used', lengths: t('Wymiar wnętrza co 0,1 mm', 'Inner size in 0.1 mm steps'), capacity: t('Jedno urządzenie', 'One device'),
     mounting: t('Threaded Snap co 25 mm, wyśrodkowane na tylnej ściance', 'Threaded Snaps every 25 mm, centred on the back'), printing: t('Pionowo, dnem na stole', 'Upright, closed end on the bed'), dims: [L('Tylna ścianka', 'Back wall', D.holderBack)],
-    note: t('Długie urządzenia trzymają dwie takie same połówki.', 'Long devices use two identical halves.'),
+    note: t('Długie urządzenia trzymają dwie takie same połówki. Dwie połówki z zamkniętym przodem i wycięciem na kabel tworzą pudełko na zapas kabli.', 'Long devices use two identical halves. Two halves with a closed front and a cord cutout make a box for spare cable.'),
+  },
+  {
+    id: 'chain', group: G.hold, name: t('Cable Drag Chain for Adjustable Height Desk', 'Cable Drag Chain for Adjustable Height Desk'), source: 'mw-chain', use: 'used', lengths: t('Dowolna liczba ogniw', 'Any number of links'), capacity: t('Światło 30 × 19 mm', '30 × 19 mm opening'),
+    mounting: t('Góra na 4 wkręty, dół taśmą dwustronną do nogi biurka', 'Top with 4 screws, bottom taped to the desk leg'), printing: t('jak w pliku', 'as in the file'),
+    dims: [L('Szerokość wewnątrz', 'Inner width', D.chainInnerW), L('Wysokość wewnątrz', 'Inner height', D.chainInnerH), L('Szerokość zewnętrzna', 'Outer width', D.chainOuterW), L('Wysokość zewnętrzna', 'Outer height', D.chainOuterH), L('Rozstaw osi ogniw', 'Link pitch', D.chainPitch), L('Długość ogniwa', 'Link length', D.chainLinkLength), L('Obrys podstaw', 'Base outline', D.chainBase), L('Wkręty w górnej podstawie', 'Top base screws', D.chainScrews), L('Długość wkręta', 'Screw length', D.chainScrew), L('Zapasowe ogniwa', 'Spare links', D.chainSpare)],
+    note: t('Do biurka regulowanego. Wtyczka musi przejść przez ogniwo, dlatego kable z większymi wtyczkami dostają osłonę na rzep.', 'For height-adjustable desks. The plug must pass through a link, so cables with larger plugs get a hook-and-loop sleeve.'),
   },
   ...([['hooks', 'Hooks'], ['cable-loop', 'Cable Loop Holder'], ['keyhole', 'Snap Keyhole']] as const).map(([id, n]): CatalogEntry => ({
     id, group: G.hold, name: t(n, n), source: 'uw-code', use: 'catalog', lengths: t('Parametryczny', 'Parametric'), capacity: t('zależnie od parametrów', 'depends on parameters'), mounting: t(id === 'keyhole' ? 'Threaded Snap' : 'Multiconnect', id === 'keyhole' ? 'Threaded Snap' : 'Multiconnect'), printing: flat, dims: [],
