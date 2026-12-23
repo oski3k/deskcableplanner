@@ -40,7 +40,8 @@ export interface Cable {
   via: Cell[];
 }
 export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
-export type Preference = 'shortest' | 'bends' | 'filament' | 'easy';
+/** tidy: połączona sieć z odgałęzieniami zamiast osobnych kawałków i wycięć */
+export type Preference = 'tidy' | 'shortest' | 'bends' | 'filament' | 'easy';
 export interface Rules {
   mode: 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
   pairs: { a: string; b: string; rule: 'together' | 'apart' }[];
