@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
+import { placedNow } from '../engine/devices';
 import { instructions, type Step } from '../engine/instructions';
+import { shopLength, shortage } from '../engine/lengths';
 import { printBeds } from '../engine/printbeds';
 import type { BomRow, Issue, Solution } from '../engine/types';
-import { useSolution, useStale, useStore } from '../state/store';
+import { useSolution, useStale, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
 import { plural, useT } from './i18n';
 import { Icon } from './icons';
 import { Reveal } from './motion';
+import { PlaceBox, placeInfo } from './Place';
 import { Fact, Head, Issues, Item } from './Steps';
 
 type Tx = (a: string, b: string) => string;
@@ -35,15 +38,23 @@ function Variants() {
   const { t, long } = useT(), { result, variant } = useStore(), set = useStore(s => s.set), list = result!.solutions;
   return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{long(s.metrics.cableLength)}</b></button>)}</div>;
 }
+/** Kabla idącego po blacie nie widać od spodu, a kabla w kanale z góry. */
+const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length ? { view: 'bottom' } : {}; };
 export function CableList({ sol }: { sol: Solution }) {
-  const { t, len } = useT(), { project: pr, sel } = useStore(), { set, addLock, clearLocks, solve } = useStore.getState();
+  const { t, len, metres } = useT(), { project: pr, sel } = useStore(), { set, addLock, clearLocks, solve } = useStore.getState();
   return <ul className="list" aria-label={t('Kable', 'Cables')}>{pr.cables.map(c => {
-    const r = sol.routes.find(q => q.id === c.id), f = sol.failed.find(q => q.cable === c.id), on = sel?.t === 'cable' && sel.id === c.id, locked = pr.locks.some(l => l.cables.includes(c.id)), short = r && c.owned !== null && c.owned < r.needed;
+    const r = sol.routes.find(q => q.id === c.id), f = sol.failed.find(q => q.cable === c.id), on = sel?.t === 'cable' && sel.id === c.id, locked = pr.locks.some(l => l.cables.includes(c.id)), k = r ? shortage(c, r.length, pr.rules.slack) : 0;
     const lock = () => { if (locked) clearLocks(c.id); else addLock({ kind: 'cable', cables: [c.id], cells: r!.nodes, w: sol.width }); solve(); set({ sel: { t: 'cable', id: c.id } }); };
-    return <Item key={c.id} dash={c.color} name={c.name} bad={!!f || !!short} info={f ? t('brak drogi', 'no route') : short ? t(`brakuje ${len(r!.needed - c.owned!)}`, `${len(r!.needed - c.owned!)} short`) : len(r!.needed)} on={on} pick={() => set({ sel: on ? null : { t: 'cable', id: c.id } })}>
-      {f && <Issues list={[f.issue]} />}{r && <dl className="facts"><Fact k={t('Potrzeba z zapasem', 'Needed with slack')} v={len(r.needed)} /><Fact k={t('W kanale', 'In channels')} v={len(r.channelLength)} /><Fact k={t('Zakręty', 'Bends')} v={r.bends} />{c.owned !== null && <Fact k={t('Masz', 'You have')} v={len(c.owned)} />}</dl>}
+    return <Item key={c.id} dash={c.color} name={c.name} bad={!!f || k === 2} info={f ? t('brak drogi', 'no route') : k === 2 ? t(`brakuje ${len(r!.needed - c.owned!)}`, `${len(r!.needed - c.owned!)} short`) : k ? t('na styk', 'only just') : c.owned === null ? t(`kup ${metres(shopLength(r!.needed))}`, `buy ${metres(shopLength(r!.needed))}`) : metres(c.owned)} on={on} pick={() => set({ sel: on ? null : { t: 'cable', id: c.id }, ...(!on && r ? seen(r) : {}) })}>
+      {f && <Issues list={[f.issue]} />}{r && <dl className="facts"><Fact k={t('Potrzeba z zapasem', 'Needed with slack')} v={len(r.needed)} />{c.owned === null ? <Fact k={t('Kup co najmniej', 'Buy at least')} v={metres(shopLength(r.needed))} /> : <Fact k={t('Masz', 'You have')} v={metres(c.owned)} />}{r.coil && <Fact k={t('Do zwinięcia', 'To coil up')} v={len(r.coil.spare)} />}{r.direct ? <Fact k={t('Droga', 'Route')} v={r.why === 'near' ? t('wprost, bez kanału', 'direct, no channel') : t('poza kanałami', 'outside the channels')} /> : <><Fact k={t('W kanale', 'In channels')} v={len(r.channelLength)} /><Fact k={t('Zakręty', 'Bends')} v={r.bends} /></>}</dl>}
       {r && r.nodes.length > 0 && <button className="quiet strong" onClick={lock}>{locked ? t('Odblokuj trasę', 'Unlock route') : t('Zablokuj tę trasę', 'Lock this route')}</button>}
     </Item>; })}</ul>;
+}
+
+/** Sprzęt pod blatem i to, kto wybiera jego miejsce. */
+export function UnderList({ sol }: { sol: Solution }) {
+  const { t } = useT(), { project: pr, sel } = useStore(), set = useStore(s => s.set), l = pr.devices.filter(d => d.zone === 'under' && placedNow(d, sol)); if (!l.length) return null;
+  return <section><h2>{t('Sprzęt pod blatem', 'Devices under the desk')}</h2><ul className="list">{l.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={placeInfo(d, t)} on={on} pick={() => set({ sel: on ? null : { t: 'device', id: d.id }, ...(on ? {} : { view: 'bottom' as const }) })}><PlaceBox d={d} /></Item>; })}</ul><p className="note">{t('Coś ma być gdzie indziej? Wybierz rejon albo przeciągnij to na rysunku.', 'Want something elsewhere? Choose an area or drag it on the drawing.')}</p></section>;
 }
 
 export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
@@ -53,12 +64,12 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><Variants /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said}</Head>
     <Variants />
     <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Kształtki', 'Joints')} v={joints(sol)} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
-    {shown}<CableList sol={sol} />
+    {shown}<CableList sol={sol} /><UnderList sol={sol} />
     {pr.locks.length > 0 && <p className="note">{t(`Zablokowane fragmenty: ${pr.locks.length}.`, `Locked sections: ${pr.locks.length}.`)} <button className="link" onClick={() => { clearLocks(); solve(); }}>{t('Odblokuj i ułóż od nowa', 'Unlock and route again')}</button></p>}
     <Issues list={issues} />
   </>;

@@ -1,7 +1,8 @@
 import type { SystemPack } from '../systems/types';
 import { cellMid, OK, type Grid } from './grid';
-import type { Cable, Device, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
-import { DX, DY, fits, grow, overlap, rng, SIDES, T } from './util';
+import { floorZ } from './heights';
+import type { Area, Cable, Device, HolderPlan, Issue, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
+import { DX, DY, fits, grow, overlap, rng, segHits, SIDES, T } from './util';
 
 type Rot = Device['rot'];
 const rotPt = (x: number, y: number, w: number, d: number, r: Rot): [number, number] => r === 0 ? [x, y] : r === 90 ? [d - y, x] : r === 180 ? [w - x, d - y] : [y, w - x];
@@ -26,7 +27,8 @@ export const placedNow = (d: Device, sol: Solution | null): PlacedDevice | null 
 /** Położenie portu i kierunek, w którym wychodzi wtyczka (null: w dół). */
 export function portWorld(dv: Device, port: Port, rect: Rect, rot: Rot): { x: number; y: number; dir: number | null; z: number } {
   const [lx, ly] = localPort(dv, port), [x, y] = rotPt(lx, ly, dv.w, dv.d, rot), s = rotSide(port.side, rot);
-  const z = dv.zone === 'under' ? -(6 + (s === 'bottom' ? dv.h : dv.h / 2)) : dv.h / 2;
+  // Wysokość gniazda nad podstawą to założenie: monitor ma je w plecach, małe rzeczy na biurku tuż nad blatem.
+  const z = dv.zone === 'under' ? -(6 + (s === 'bottom' ? dv.h : dv.h / 2)) : dv.zone !== 'top' ? dv.h / 2 : dv.template === 'monitor' ? dv.h * 0.44 : Math.min(dv.h / 2, 60);
   return { x: rect.x + x, y: rect.y + y, dir: s === 'bottom' ? null : SIDES.indexOf(s), z };
 }
 export const usedPorts = (pr: Project, id: string) => {
@@ -72,6 +74,16 @@ export function planHolder(dv: Device, pr: Project, pack: SystemPack): { plan: H
   return null;
 }
 
+/** Ile brakuje obrysowi do wskazanego rejonu: do krawędzi, rogu albo środka blatu. */
+export function areaGap(pr: Project, r: Rect, a: Area): number {
+  const [h, v] = a.split('-'), W = pr.desk.width, D = pr.desk.depth, one = (k: string, lo: number, len: number, all: number) => (k === 'left' || k === 'front' ? Math.max(0, lo) : k === 'right' || k === 'back' ? Math.max(0, all - lo - len) : Math.abs(lo + len / 2 - all / 2));
+  return one(h, r.x, r.w, W) + one(v, r.y, r.d, D);
+}
+/** Czy środek obrysu leży w tej z dziewięciu części blatu. */
+export function inArea(pr: Project, r: Rect, a: Area): boolean {
+  const [h, v] = a.split('-'), third = (k: string, c: number, all: number) => (k === 'left' || k === 'front' ? c <= all / 3 : k === 'right' || k === 'back' ? c >= all * 2 / 3 : c > all / 3 && c < all * 2 / 3);
+  return third(h, r.x + r.w / 2, pr.desk.width) && third(v, r.y + r.d / 2, pr.desk.depth);
+}
 export interface Placement { placed: Map<string, PlacedDevice>; issues: Issue[]; used: Uint8Array; plug: Uint8Array }
 
 const markCells = (g: Grid, r: Rect, f: (k: number) => void, tol = 0.5) => {
@@ -82,6 +94,17 @@ export function plugRect(pw: { x: number; y: number; dir: number | null }, l: nu
   if (pw.dir === null) return null;
   const L = l + 5;
   return { x: DX[pw.dir] ? (DX[pw.dir] > 0 ? pw.x : pw.x - L) : pw.x - w / 2, y: DY[pw.dir] ? (DY[pw.dir] > 0 ? pw.y : pw.y - L) : pw.y - w / 2, w: DX[pw.dir] ? L : w, d: DY[pw.dir] ? L : w };
+}
+/** Czy z portu pod blatem da się wejść do kanału o środku w (x, y). Zwraca koniec wtyczki albo null. half: pół szerokości kanału. */
+export function entry(w: ReturnType<typeof portWorld>, l: number, x: number, y: number, half: number, pitch: number, at: PlacedDevice, free: (x1: number, y1: number, x2: number, y2: number) => boolean): [number, number] | null {
+  const dx = x - w.x, dy = y - w.y;
+  if (w.dir !== null) {
+    const along = dx * DX[w.dir] + dy * DY[w.dir], side = Math.abs(dx * DY[w.dir]) + Math.abs(dy * DX[w.dir]);
+    if (along < l + half - pitch * 0.5 || along > l + half + 130 || side > 130) return null;
+    const px = w.x + DX[w.dir] * l, py = w.y + DY[w.dir] * l; return free(px, py, x, y) && !segHits(px, py, x, y, at.rect) ? [px, py] : null;
+  }
+  const r = at.outer, o = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.d));
+  return o > 140 || o < half - 1 || !free(w.x, w.y, x, y) ? null : [w.x, w.y];
 }
 const plugOf = (c: Cable, id: string) => c.from.device === id ? c.plugA : c.plugB;
 
@@ -126,7 +149,8 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
     for (const q of placed.values()) if (byId.get(q.id)!.zone === 'under' && overlap(grow(p.outer, Math.max(d.airGap, byId.get(q.id)!.airGap)), q.outer, 0.01)) return 'device';
     return null;
   };
-  const anchor = (c: Cable, self: string): [number, number] | null => {
+  /** Punkt, do którego ciągnie kabel, i długość, którą kabel zużyje poza spodem blatu. */
+  const anchor = (c: Cable, self: string): [number, number, number] | null => {
     const e = c.from.device === self ? c.to : c.from, o = byId.get(e.device); if (!o) return null;
     const p = placed.get(o.id); if (!p) return null;
     const port = o.ports.find(q => q.id === e.port); if (!port) return null;
@@ -134,9 +158,27 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
     if (o.zone === 'top') {
       let best: [number, number] = [w.x, pr.desk.depth], bd = Math.hypot(0, pr.desk.depth - w.y);
       for (const q of pr.desk.cutouts) { const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], dd = Math.hypot(m[0] - w.x, m[1] - w.y); if (q.kind === 'grommet' && dd < bd + 200) { best = m; bd = dd; } }
-      return best;
+      return [...best, bd + pr.desk.thickness + w.z + 20];
     }
-    return [Math.min(pr.desk.width, Math.max(0, w.x)), Math.min(pr.desk.depth, Math.max(0, w.y))];
+    const x = Math.min(pr.desk.width, Math.max(0, w.x)), y = Math.min(pr.desk.depth, Math.max(0, w.y));
+    return [x, y, o.zone === 'under' ? 0 : Math.abs(floorZ(pr) + (o.zone === 'wall' ? o.z : 0) + w.z) + Math.hypot(w.x - x, w.y - y)];
+  };
+
+  /** Ile podłączonych portów straciłoby ostatnie wolne pole na początek kanału, gdyby d stanęło w p. */
+  const choked = (d: Device, p: PlacedDevice): number => {
+    const all = [...[...placed.values()].filter(q => byId.get(q.id)!.zone === 'under').map(q => ({ o: byId.get(q.id)!, q })), { o: d, q: p }], mine = new Set<number>(); let n = 0;
+    markCells(g, p.outer, k => mine.add(k)); if (d.airGap > 0) markCells(g, grow(p.outer, d.airGap), k => mine.add(k));
+    const ends = ({ o, q }: (typeof all)[number]) => [...usedPorts(pr, o.id)].flatMap(([pid, cs]) => { const port = o.ports.find(x => x.id === pid); return port ? cs.map(c => ({ w: portWorld(o, port, q.rect, q.rot), plug: plugOf(c, o.id) })) : []; });
+    for (const e of ends({ o: d, q: p })) { const r = plugRect(e.w, e.plug.l, e.plug.w); if (r) markCells(g, r, k => mine.add(k), 2); }
+    for (const a of all) {
+      const walls = [...pr.obstacles, ...all.filter(b => b !== a).map(b => b.q.rect)], free = (x1: number, y1: number, x2: number, y2: number) => !walls.some(r => segHits(x1, y1, x2, y2, r));
+      for (const { w, plug: u } of ends(a)) {
+        const R = 270, i0 = Math.max(0, Math.floor((w.x - R - g.ox) / g.p)), i1 = Math.min(g.nx, Math.ceil((w.x + R - g.ox) / g.p)), j0 = Math.max(0, Math.floor((w.y - R - g.oy) / g.p)), j1 = Math.min(g.ny, Math.ceil((w.y + R - g.oy) / g.p)); let ok = false;
+        for (let j = j0; j < j1 && !ok; j++) for (let i = i0; i < i1; i++) { const k = j * g.nx + i; if (g.s[k] !== OK || used[k] || plug[k] || mine.has(k)) continue; const [x, y] = cellMid(g, i, j); if (entry(w, u.l, x, y, g.p / 2, g.p, a.q, free)) { ok = true; break; } }
+        if (!ok) n++;
+      }
+    }
+    return n;
   };
 
   for (const d of under.filter(q => q.pinned)) {
@@ -145,22 +187,24 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
     if (bad) issues.push({ level: 'error', code: 'device-pinned', refs: [d.id], text: bad === 'grid' ? T(`„${d.name}” stoi na brakującej siatce albo poza nią.`, `“${d.name}” sits on missing grid cells or outside the grid.`) : T(`„${d.name}” nachodzi na inne urządzenie lub miejsce na jego wtyczkę.`, `“${d.name}” overlaps another device or its plug space.`), fix: T('Przesuń urządzenie albo odepnij je, a aplikacja znajdzie miejsce.', 'Move the device, or unpin it and let the app find a place.') });
     commit(d, p);
   }
-  const auto = under.filter(q => !q.pinned).sort((a, b) => b.w * b.d - a.w * a.d || (a.id < b.id ? -1 : 1));
+  const auto = under.filter(q => !q.pinned).sort((a, b) => Number(!!b.area) - Number(!!a.area) || b.w * b.d - a.w * a.d || (a.id < b.id ? -1 : 1));
   for (const d of auto) {
     if (d.mount === 'holder' && !planOf(d)) issues.push(noHolder(d));
     const cs = pr.cables.filter(c => c.from.device === d.id || c.to.device === d.id);
     let best: PlacedDevice | null = null, bs = Infinity;
-    for (const rot of [0, 90, 180, 270] as Rot[]) {
+    for (const rot of d.anyRot ? [0, 90, 180, 270] as Rot[] : [d.rot]) {
       const anchors = cs.map(c => ({ c, a: anchor(c, d.id), port: d.ports.find(p => p.id === (c.from.device === d.id ? c.from : c.to).port) }));
       const step = g.nx * g.ny > 3000 ? 2 : 1;
       for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
         const [cx, cy] = cellMid(g, i, j), p = at(d, rot, cx, cy);
         if (problem(d, p)) continue;
         let s = seed ? rand() * (seed % 2 ? 90 : 220) : 0;
+        // rejon wskazany przez użytkownika jest ważniejszy niż krótkie kable
+        if (d.area) s += areaGap(pr, p.outer, d.area) * (12 + 2 * cs.length);
         for (const { c, a, port } of anchors) {
           if (!port) continue;
           const w = portWorld(d, port, p.rect, rot);
-          if (a) s += Math.abs(a[0] - w.x) + Math.abs(a[1] - w.y);
+          if (a) { const l = Math.abs(a[0] - w.x) + Math.abs(a[1] - w.y); s += l; if (c.owned !== null) s += Math.max(0, l + a[2] + c.plugA.l + c.plugB.l + 2 * pr.rules.slack - c.owned) * 8; }
           const q = plugOf(c, d.id), r = plugRect(w, q.l + g.p * 2, q.w);
           if (r) {
             if (r.x < g.ox || r.y < g.oy || r.x + r.w > g.ox + g.nx * g.p || r.y + r.d > g.oy + g.ny * g.p) s += 900;
@@ -171,10 +215,12 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
         markCells(g, grow(p.outer, g.p * 2), k => { if (used[k] || plug[k]) s += 9; else if (g.s[k] !== OK) s += 2; });
         // z dala od kolan
         s += Math.max(0, pr.desk.depth * 0.45 - (p.rect.y + p.rect.d / 2)) * 0.8;
+        // zatkany port to kabel bez drogi: gorsze niż jakakolwiek odległość
+        if (s < bs) s += choked(d, p) * 1e5;
         if (s < bs) { bs = s; best = p; }
       }
     }
-    if (best) commit(d, best);
+    if (best) { commit(d, best); if (d.area && !inArea(pr, best.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: T(`„${d.name}” nie zmieści się w wybranym rejonie, więc stoi w najbliższym wolnym miejscu.`, `“${d.name}” does not fit in the chosen area, so it sits in the nearest free place.`), fix: T('Zwolnij ten rejon, zmniejsz margines przeszkody albo ustaw urządzenie ręcznie.', 'Clear that area, reduce an obstacle margin, or place the device by hand.') }); }
     else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: T(`Pod blatem nie ma wolnego miejsca na „${d.name}” (${d.w}×${d.d} mm z uchwytem i miejscem na wtyczki).`, `There is no free space under the desk for “${d.name}” (${d.w}×${d.d} mm plus holder and plug space).`), fix: T('Przywróć część siatki, zmniejsz margines przeszkód albo postaw urządzenie na podłodze.', 'Restore some grid, reduce obstacle margins, or put the device on the floor.') });
   }
   return { placed, issues, used, plug };

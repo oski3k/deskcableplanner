@@ -2,7 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { buildGrid, OK } from './grid';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
-import type { Cell, ChannelInst, Project, Solution } from './types';
+import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
 import { channelKey, holderKey, plateKey } from './bom';
 import { DX, DY, fits, segHits } from './util';
 
@@ -99,6 +99,32 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     const cf = pr.cables.find(q => q.id === r.id)!, others = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under' && d.id !== cf.from.device && d.id !== cf.to.device).map(d => d.rect);
     for (const path of [r.startFree, r.endFree]) for (let i = 1; i < path.length; i++) if (path[i][2] < 0 && path[i - 1][2] < 0 && path[i][2] > -120 && path[i - 1][2] > -120 && [...pr.obstacles, ...others].some(q => segHits(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q))) err.push(`${c.id}: wolny odcinek przechodzi przez przeszkodę`);
     if (r.needed + 1e-6 < r.length) err.push(`${c.id}: zapas ujemny`);
+  }
+  // długości: każdy brak musi być nazwany, a długość policzona z tego samego przebiegu, który widać
+  const said = (id: string, code: string) => s.issues.some(q => q.code === code && q.refs?.includes(id)), run = (p: readonly (readonly number[])[]) => p.reduce((q, a, i) => (i ? q + Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) : 0), 0);
+  for (const r of s.routes) {
+    const c = cab.get(r.id)!, l = run(r.startFree) + run(r.endFree) + Math.max(0, r.nodes.length - 1) * W * P;
+    if (Math.abs(l - r.length) > 1) err.push(`${c.id}: długość nie zgadza się z trasą`);
+    if (c.owned !== null && c.owned < l && !said(c.id, 'too-short')) err.push(`${c.id}: za krótki bez ostrzeżenia`);
+    if (c.owned !== null && c.owned < l && s.ok) err.push(`${c.id}: nie sięga, a układ uchodzi za gotowy`);
+    if (r.coil && (c.owned === null || Math.abs(r.coil.spare - (c.owned - r.needed)) > 1)) err.push(`${c.id}: zwój nie zgadza się z nadmiarem`);
+    if (r.coil && r.coil.r < c.minBend) err.push(`${c.id}: zwój ciaśniejszy niż wolno zginać kabel`);
+  }
+  // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, coils = s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : []));
+  coils.forEach(({ id, b }, i) => {
+    if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: zwój poza blatem`);
+    for (const c of s.channels) if (c.cells.some(q => hit(b, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P }))) err.push(`${id}: zwój na kanale ${c.id}`);
+    for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && hit(b, d.outer)) err.push(`${id}: zwój na urządzeniu ${d.id}`);
+    for (const o of [...pr.obstacles, ...pr.desk.cutouts]) if (hit(b, o)) err.push(`${id}: zwój na przeszkodzie ${o.id}`);
+    for (const o of coils.slice(i + 1)) if (hit(b, o.b)) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
+  });
+  // miejsca wskazane przez użytkownika
+  for (const d of pr.devices) {
+    const q = s.devices.find(o => o.id === d.id); if (!q || d.zone !== 'under') continue;
+    if (d.pinned && (Math.abs(q.rect.x - d.x) > P / 2 + 0.6 || Math.abs(q.rect.y - d.y) > P / 2 + 0.6 || q.rot !== d.rot)) err.push(`${d.id}: przypięte urządzenie zmieniło miejsce`);
+    if (!d.pinned && !d.anyRot && q.rot !== d.rot) err.push(`${d.id}: urządzenie obrócone mimo zakazu`);
+    if (!d.pinned && d.area) { const [h, v] = d.area.split('-'), x = q.outer.x + q.outer.w / 2, y = q.outer.y + q.outer.d / 2, W3 = pr.desk.width / 3, D3 = pr.desk.depth / 3, col = x <= W3 ? 'left' : x >= 2 * W3 ? 'right' : 'center', row = y <= D3 ? 'front' : y >= 2 * D3 ? 'back' : 'center'; if ((col !== h || row !== v) && !said(d.id, 'area-far')) err.push(`${d.id}: poza wybranym rejonem bez ostrzeżenia`); }
   }
   const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;
   for (const [e, ids] of load) {

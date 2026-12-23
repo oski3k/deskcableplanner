@@ -103,7 +103,8 @@ export function Drawing(p: DrawingProps) {
     </g>}
     {target && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, my = target.y + target.d / 2, gap = 16 * k, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
       {'id' in target && !isObstacle && pr.avoid.some(z => z.id === (target as { id?: string }).id) ? null : <Corners r={r} k={k} />}
-      <Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} />
+      {/* na małym rysunku (telefon) zostają tylko odległości, bo wymiary sprzętu by je zasłoniły */}
+      {W / k > 420 && <><Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} /></>}
       {target.x > 0 && <Dim q={q} k={k} a={[0, my]} b={[target.x - 5 * k, my]} s={len(target.x)} />}{front > 24 * k && <Dim q={q} k={k} a={[mx, 0]} b={[mx, target.y - gap - 13 * k]} s={len(target.y)} />}
     </g>; })()}
     {pr.avoid.length > 0 && p.ports !== undefined && pr.avoid.map(z => <rect key={z.id} data-h={`avoid:${z.id}`} className={`avoid${p.other === z.id ? ' on' : ''}`} {...q.r(z)} />)}

@@ -11,6 +11,8 @@ export function useT() {
   /** komunikat silnika: „123 mm” zamienia na cale, gdy trzeba */
   const msg = (x: Text) => { const s = x[lang]; return unit === 'in' ? s.replace(/(\d+(?:[.,]\d+)?) mm/g, (_, v: string) => inch(Number(v.replace(',', '.')))) : s; };
   const long = (mm: number) => (unit === 'in' ? `${dot((mm / 304.8).toFixed(1))} ft` : `${dot((mm / 1000).toFixed(1))} m`);
-  return { t, lang, unit, len, msg, long };
+  /** długość kabla: 1,5 m, 1,25 m */
+  const metres = (mm: number) => (unit === 'in' ? `${dot(String(Math.round(mm / 304.8 * 10) / 10))} ft` : `${dot(String(Math.round(mm / 10) / 100))} m`);
+  return { t, lang, unit, len, msg, long, metres };
 }
 export const plural = (n: number, one: string, few: string, many: string) => { const d = n % 10, h = n % 100; return `${n} ${n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`; };

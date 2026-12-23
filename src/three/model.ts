@@ -81,6 +81,9 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
     add(new THREE.Mesh(new THREE.TubeGeometry(line, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.2), 12), cord(c.color)), { kind: 'cable', cable: id });
+    // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
+    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
+    const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
   root.traverse(q => { q.castShadow = q.receiveShadow = true; });
   return root;

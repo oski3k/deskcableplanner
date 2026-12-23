@@ -1,6 +1,6 @@
 import type { SystemPack, Text } from '../systems/types';
 import { buildGrid } from './grid';
-import type { Project, Rect, Solution } from './types';
+import type { Coil, Project, Rect, Solution } from './types';
 import { mm, T } from './util';
 
 export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'bases' | 'cables' | 'lids' | 'check'; title: Text; lines: Text[]; ids: string[]; cables: string[] }
@@ -16,6 +16,13 @@ export function where(pr: Project, x: number, y: number): Text {
 }
 const join = (a: Text, b: Text, c: Text = T('', '')): Text => T(a.pl + b.pl + c.pl, a.en + b.en + c.en);
 
+/** Czy kabel poza kanałem schodzi z blatu za tylną krawędź. */
+const over = (pr: Project, c: Project['cables'][number]) => { const z = [c.from, c.to].map(e => pr.devices.find(d => d.id === e.device)?.zone); return z.filter(q => q === 'top').length === 1; };
+const coilLine = (pr: Project, k: Coil, power: boolean, near: string): Text => {
+  const a = T(`Zostanie ${mm(k.spare)} nadmiaru. `, `${mm(k.spare)} will be left over. `), b = k.at ? join(T(`Zwiń go luźno (${form(k.loops, 'pętla', 'pętle', 'pętli')}) i zepnij opaską przy „${near}”: `, `Coil it loosely (${k.loops} ${k.loops === 1 ? 'loop' : 'loops'}) and strap it near “${near}”: `), where(pr, ...k.at), T('.', '.')) : T('Pod blatem nie ma na niego miejsca, więc zwiń go poza biurkiem.', 'There is no room for it under the desk, so coil it elsewhere.');
+  return join(a, b, power ? T(' Przewodu zasilającego nie zwijaj ciasno, bo może się grzać.', ' Do not coil a power lead tightly, it can heat up.') : T('', ''));
+};
+
 /** Polska odmiana liczebnika: 1 snap, 3 snapy, 12 snapów. */
 const form = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
 export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
@@ -27,6 +34,8 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     T('Odłącz wszystko od prądu. Zdejmij rzeczy z blatu, a jeśli możesz, połóż biurko blatem w dół.', 'Unplug everything. Clear the desk and, if you can, lay it upside down.'),
     T('Rysunki pokazują biurko od spodu: przednia krawędź jest na dole, a lewa strona biurka po prawej stronie rysunku.', 'The drawings show the desk from below: the front edge is at the bottom and the left side of the desk is on the right of the drawing.'),
     T('Podpisz wydruki numerami z listy: P to płytki, K kanały, U uchwyty.', 'Label the prints with the numbers from the list: P plates, K channels, U holders.')] });
+  const coils = s.routes.filter(q => q.coil).length;
+  if (coils) out[0].lines.push(T(`Przygotuj ${form(coils, 'opaskę rzepową', 'opaski rzepowe', 'opasek rzepowych')} na nadmiar kabli.`, `Have ${coils} hook-and-loop ${coils === 1 ? 'strap' : 'straps'} ready for the spare cable.`));
   let first = true;
   for (let k = 0; k < s.plates.length; k += 6) {
     const part = s.plates.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
@@ -65,13 +74,14 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     const A = `${dev.get(c.from.device)!.name} (${port(c.from.device, c.from.port)})`, B = `${dev.get(c.to.device)!.name} (${port(c.to.device, c.to.port)})`;
     out.push({ id: `cable-${c.id}`, phase: 'cables', ids: parts, cables: [c.id], title: T(`Połóż kabel „${c.name}”`, `Lay the cable “${c.name}”`), lines: [
       T(`Od: ${A}. Do: ${B}.`, `From: ${A}. To: ${B}.`),
-      r.direct ? T('Ten kabel idzie wprost, bez kanału.', 'This cable runs directly, without a channel.') : T(`Połóż go w podstawach: ${parts.join(' → ')}.`, `Lay it in the bases: ${parts.join(' → ')}.`),
-      T(`Potrzebna długość z zapasem: ${mm(r.needed)}. Zostaw ${mm(pr.rules.slack)} luzu przy każdej wtyczce i nie zginaj ciaśniej niż ${mm(c.minBend)}.`, `Length needed including slack: ${mm(r.needed)}. Leave ${mm(pr.rules.slack)} loose at each plug and do not bend tighter than ${mm(c.minBend)}.`)] });
+      r.direct ? r.why === 'near' ? T('Urządzenia są obok siebie, więc ten kabel idzie wprost, bez kanału.', 'The devices sit side by side, so this cable runs directly, without a channel.') : over(pr, c) ? T('Ten kabel nie wchodzi pod blat. Poprowadź go po blacie, a potem za tylną krawędzią.', 'This cable does not go under the desk. Run it on the desktop and then behind the rear edge.') : T('Ten kabel nie wchodzi pod blat. Poprowadź go wprost między urządzeniami.', 'This cable does not go under the desk. Run it straight between the devices.') : T(`Połóż go w podstawach: ${parts.join(' → ')}.`, `Lay it in the bases: ${parts.join(' → ')}.`),
+      T(`Potrzebna długość z zapasem: ${mm(r.needed)}. Zostaw ${mm(pr.rules.slack)} luzu przy każdej wtyczce i nie zginaj ciaśniej niż ${mm(c.minBend)}.`, `Length needed including slack: ${mm(r.needed)}. Leave ${mm(pr.rules.slack)} loose at each plug and do not bend tighter than ${mm(c.minBend)}.`),
+      ...(r.coil ? [coilLine(pr, r.coil, c.kind === 'power', dev.get((r.coil.end === 'a' ? c.from : c.to).device)!.name)] : [])] });
   }
   if (s.channels.length) out.push({ id: 'lids', phase: 'lids', ids: s.channels.map(c => c.id), cables: [], title: T('Załóż pokrywy', 'Fit the lids'), lines: [T('Sprawdź, czy żaden kabel nie wystaje, i wciśnij pokrywy na podstawy o tych samych numerach.', 'Check that no cable sticks out and press the lids onto the bases with the same numbers.')] });
   const last: Text[] = [T('Pociągnij lekko każdy element w dół. Sprawdź ponownie po dobie.', 'Pull each part down gently. Check again after a day.')];
   if (pr.desk.sitStand) last.push(T('Przejedź biurkiem powoli przez cały zakres. Żaden kabel nie może się napiąć ani zahaczyć.', 'Move the desk slowly through its full travel. No cable may tighten or snag.'));
-  last.push(T('Na końcu podłącz listwę do gniazdka w ścianie.', 'Finally, plug the power strip into the wall outlet.'));
+  last.push(pr.devices.some(d => d.strip) ? T('Na końcu podłącz listwę do gniazdka w ścianie.', 'Finally, plug the power strip into the wall outlet.') : T('Na końcu włóż wtyczki do gniazdka w ścianie.', 'Finally, plug everything into the wall outlet.'));
   out.push({ id: 'check', phase: 'check', ids: [], cables: [], title: T('Kontrola i podłączenie', 'Check and power up'), lines: last });
   void screws;
   return out;
