@@ -34,7 +34,7 @@ export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.l
 export const useStore = create<State>((set, get) => ({
   project: saved ?? sampleProject(), past: [], future: [], tag: '', tagAt: 0,
   step: 'result', view: 'bottom', sel: null, tool: 'select', tab: 'summary', stepId: null,
-  lang: (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en'), unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
+  lang: (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en'), unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), n = f(s.project); if (n === s.project) return;

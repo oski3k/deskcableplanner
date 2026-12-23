@@ -23,7 +23,7 @@ export function sampleProject(): Project {
   const p = emptyProject();
   p.name = 'Przykładowe biurko';
   p.desk = { ...p.desk, width: 1600, depth: 750, sitStand: true, heightMin: 720, heightMax: 1180, cutouts: [
-    { id: 'g1', name: 'Przelotka lewa', kind: 'grommet', round: true, x: 230, y: 640, w: 80, d: 80 }, { id: 'g2', name: 'Przelotka prawa', kind: 'grommet', round: true, x: 1290, y: 640, w: 80, d: 80 }] };
+    { id: 'g1', name: 'Przelotka lewa', kind: 'grommet', round: true, x: 230, y: 610, w: 80, d: 80 }, { id: 'g2', name: 'Przelotka prawa', kind: 'grommet', round: true, x: 1290, y: 610, w: 80, d: 80 }] };
   p.obstacles = [
     { id: 'o1', name: 'Noga lewa', kind: 'leg', x: 60, y: 90, w: 80, d: 560, h: 700, margin: 10 }, { id: 'o2', name: 'Noga prawa', kind: 'leg', x: 1460, y: 90, w: 80, d: 560, h: 700, margin: 10 },
     { id: 'o3', name: 'Belka ramy', kind: 'beam', x: 140, y: 350, w: 1320, d: 50, h: 40, margin: 5 }];

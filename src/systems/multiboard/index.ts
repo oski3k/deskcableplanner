@@ -109,10 +109,10 @@ export const multiboard: SystemPack = {
           ] : [];
           return { ...uw, name: { pl: `Underware Straight Channel ${s.w}×${s.len}${cuts.length ? ' z wycięciem' : ''}`, en: `Underware Straight Channel ${s.w}×${s.len}${cuts.length ? ' with cutout' : ''}` }, size: `${s.w}×${s.len} ${hx}`, settings: [...common, w, h, ['Channel_Length_Units', String(s.len)], mount, ...c] };
         }
-        case 'L': return { ...uw, name: { pl: `Underware L Channel ${s.lx}×${s.ly}`, en: `Underware L Channel ${s.lx}×${s.ly}` }, size: `${s.w} (${s.lx}×${s.ly}) ${hx}`, settings: [...common, w, h, ['L_Channel_Length_in_Units_X_Axis', String(s.lx)], ['L_Channel_Length_in_Units_Y_Axis', String(s.ly)], mount] };
-        case 'T': return { ...uw, name: { pl: 'Underware T Intersection', en: 'Underware T Intersection' }, size: `${s.w} ${hx}`, settings: [...common, w, h, mount, ['Corner_Style', 'Sharp']] };
+        case 'L': return { ...uw, name: { pl: `Underware L Channel ${s.lx}×${s.ly}`, en: `Underware L Channel ${s.lx}×${s.ly}` }, size: `w${s.w} ${s.lx}×${s.ly} ${hx}`, settings: [...common, w, h, ['L_Channel_Length_in_Units_X_Axis', String(s.lx)], ['L_Channel_Length_in_Units_Y_Axis', String(s.ly)], mount] };
+        case 'T': return { ...uw, name: { pl: 'Underware T Intersection', en: 'Underware T Intersection' }, size: `w${s.w} ${hx}`, settings: [...common, w, h, mount, ['Corner_Style', 'Sharp']] };
         case 'X': return { ...uw, name: { pl: 'Underware X Intersection', en: 'Underware X Intersection' }, size: `${s.w}×${s.w} ${hx}`, settings: [...common, ['Channel_X_Width_X_in_Units', String(s.w)], ['Channel_Y_Width_in_Units', String(s.w)], h, mount] };
-        case 'C': return { ...uw, name: { pl: `Underware C Curve Channel R${s.r}`, en: `Underware C Curve Channel R${s.r}` }, size: `${s.w} R${s.r} ${hx}`, settings: [...common, w, h, ['Curve_Radius_in_Units', String(s.r)], mount] };
+        case 'C': return { ...uw, name: { pl: `Underware C Curve Channel R${s.r}`, en: `Underware C Curve Channel R${s.r}` }, size: `w${s.w} R${s.r} ${hx}`, settings: [...common, w, h, ['Curve_Radius_in_Units', String(s.r)], mount] };
       }
     },
   },

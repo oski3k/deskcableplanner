@@ -12,7 +12,7 @@ import type { ChannelSpec, HolderSpec, SystemPack } from '../systems/types';
  * Model poglądowy budowany wyłącznie z wymiarów i z instancji układu. Kształty są nasze i uproszczone.
  * Osie jak w danych: x w prawo, y do tyłu, z w górę, 0 to spód blatu.
  */
-export const COLORS = { plate: 0xd9dfd8, plate2: 0xc6cfc7, base: 0xf0ede2, lid: 0xb9c7be, holder: 0x7f968c, snap: 0xf2a33a, screw: 0x59615e, desk: 0xc8a57a, leg: 0x4a5250, device: 0x39423f, select: 0xffd23f };
+export const COLORS = { plate: 0xd9dfd8, plate2: 0xc6cfc7, base: 0xf0ede2, lid: 0xb9c7be, holder: 0x7f968c, snap: 0xf2a33a, screw: 0x59615e, desk: 0xbcab90, leg: 0x4a5250, device: 0x39423f, select: 0xffd23f };
 type V = [number, number];
 
 function outline(s: ChannelSpec, dirs: number[], W: number, P: number, arm: number): { poly: V[]; walls: V[][] } {
@@ -109,7 +109,7 @@ export function buildScene(pr: Project, s: Solution, pack: SystemPack): THREE.Gr
   for (const h of s.holders) { const m = new THREE.Mesh(holderGeometry(h.rect, h.closed, h.spec, pack), mat(COLORS.holder)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
 
   const F = floorZ(pr);
-  for (const o of pr.obstacles) add(new THREE.Mesh(box(o.x, o.y, 0, o.w, o.d, Math.min(o.h, -F)), mat(COLORS.leg)), { kind: 'obstacle' });
+  for (const o of pr.obstacles) add(new THREE.Mesh(box(o.x, o.y, 0, o.w, o.d, Math.min(o.h, 110)), mat(COLORS.leg)), { kind: 'obstacle' });
   for (const d of s.devices) {
     const q = pr.devices.find(x => x.id === d.id)!, r = d.rect, z = q.zone === 'under' ? -th - pack.holder.back : q.zone === 'top' ? D.thickness + q.h : F + (q.zone === 'wall' ? q.z : 0) + q.h;
     let geo = box(r.x, r.y, z, r.w, r.d, q.h);

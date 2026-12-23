@@ -69,7 +69,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       mark(DX[d] ? [c.at[0] + off, c.at[1] + u] : [c.at[0] + u, c.at[1] + off], d);
     }
   }
-  for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q)!, B = at.get(k(n))!; if (A !== B && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} i ${B.id} mają różne przekroje`); join([i, j], n); } } }
+  for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q), B = at.get(k(n)); if (!A || !B) { err.push(`otwarty koniec bez kanału w ${q}`); continue; } if (A !== B && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} i ${B.id} mają różne przekroje`); join([i, j], n); } } }
 
   // kable
   const load = new Map<string, string[]>(), compat = makeCompat(pr), routed = new Set(s.routes.map(r => r.id)), failed = new Set(s.failed.map(f => f.cable));

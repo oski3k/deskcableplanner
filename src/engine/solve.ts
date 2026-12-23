@@ -24,8 +24,11 @@ export const PREF_TITLE = {
 const SEEDS = 8, PASSES = 3;
 
 const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
-const scoreOf = (p: Preference, m: Metrics, failed: number) => failed * 1e7 + (p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 300 + m.cableLength * 0.3 + m.parts * 15
-  : p === 'filament' ? m.filament * 10 + m.cableLength * 0.1 : m.parts * 70 + m.bends * 40 + m.cableLength * 0.1);
+type Rough = Metrics & { failed: number; loose: number };
+/** Mniej znaczy lepiej. Najpierw komplet kabli, potem główny cel, na końcu drobne przewagi (m.in. mało kabla luzem). */
+const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.loose * 0.12 + (p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
+  : p === 'filament' ? m.filament * 12 + m.cableLength * 0.1 : m.parts * 90 + m.bends * 40 + m.cableLength * 0.1);
+const goalOf = (p: Preference, m: Metrics) => (p === 'shortest' ? m.cableLength : p === 'bends' ? m.bends : p === 'filament' ? m.filament : m.parts);
 
 export function pairRule(pr: Project, a: string, b: string) { return pr.rules.pairs.find(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))?.rule; }
 export function makeCompat(pr: Project) {
@@ -40,7 +43,7 @@ export function makeCompat(pr: Project) {
 export const fillLimit = (pr: Project) => pr.rules.maxFill * (1 - pr.rules.spare);
 export const maxHeight = (pr: Project, pack: SystemPack) => Math.max(pack.channel.heights[0], ...pack.channel.heights.filter(h => h <= pr.rules.maxHeight));
 
-interface Draft { placement: Placement; net: Net; lat: Lattice; routes: Map<string, Route>; direct: Map<string, P3[]>; failed: { cable: string; issue: Issue }[]; heights: Map<number, number>; W: number; score: number; channels: ChannelInst[]; tooBig: string | null }
+interface Draft { placement: Placement; net: Net; lat: Lattice; routes: Map<string, Route>; direct: Map<string, P3[]>; failed: { cable: string; issue: Issue }[]; heights: Map<number, number>; W: number; rough: Rough; channels: ChannelInst[]; tooBig: string | null }
 
 function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preference, seed: number, pl: Placement): Draft {
   const lat = lattice(g, W), N = lat.mx * lat.my;
@@ -122,10 +125,10 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
   net.build(routes); heights = assignHeights(net, routes, cables, pack, pr, W).heights;
   for (const id of order) if (!routes.has(id) && cables.has(id)) fail(pr.cables.find(c => c.id === id)!, runLocks.has(id) ? lockIssue(pr.cables.find(c => c.id === id)!) : explain(pr, net, routes, cables.get(id)!, w));
   const ch = makeChannels(net, g, pack, pr.printer, heights, new Set(), new Set());
-  const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, score: 0, channels: ch.list, tooBig: ch.tooBig };
+  const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, rough: { cableLength: 0, bends: 0, parts: 0, filament: 0, failed: 0, loose: 0 }, channels: ch.list, tooBig: ch.tooBig };
   const rs = toRoutes(pr, d, pack);
   let loose = 0; for (const r of routes.values()) loose += r.a.cost + r.b.cost;
-  d.score = loose * 0.6 + scoreOf(pref, { cableLength: rs.reduce((s, r) => s + r.length, 0), bends: rs.reduce((s, r) => s + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((s, c) => s + c.mass, 0) }, failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0));
+  d.rough = { cableLength: rs.reduce((a, r) => a + r.length, 0), bends: rs.reduce((a, r) => a + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((a, c) => a + c.mass, 0), loose, failed: failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0) };
   return d;
 }
 const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs: [c.id], text: T(`„${c.name}” nie da się poprowadzić przez przesunięty odcinek: brakuje tam miejsca na zakręty, wolnej siatki albo pojemności kanału.`, `“${c.name}” cannot be routed through the moved section: there is no room for corners, no free grid, or no channel capacity there.`), fix: T('Cofnij przesunięcie, wybierz inne miejsce albo usuń blokadę.', 'Undo the move, pick another place, or remove the lock.') });
@@ -223,21 +226,24 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
   const first = pr.rules.preference, prefs = [first, ...(['shortest', 'filament', 'bends', 'easy'] as Preference[]).filter(p => p !== first)];
   const lockW = pr.locks[0]?.w;
   const plan = lockW ? prefs.slice(0, 3).map(p => ({ p, W: lockW })) : [...prefs.map(p => ({ p, W: 1 })), ...pack.channel.widths.filter(w => w > 1).slice(0, 1).map(W => ({ p: first, W }))];
-  const drafts: { d: Draft; p: Preference; W: number }[] = []; let done = 0; const total = plan.length * seeds;
+  const pool: Draft[] = []; let done = 0; const total = plan.length * seeds;
   const placements: Placement[] = [], plateCache = new Map<string, PlateInst[]>();
-  for (const { p, W } of plan) {
-    let best: Draft | null = null;
-    for (let s = 0; s < seeds; s++) { const d = draft(pr, g, pack, W, p, s, placements[s] ??= placeDevices(pr, g, pack, s)); if (!best || d.score < best.score - 1e-6) best = d; onProgress(++done / total * 0.95); }
-    drafts.push({ d: best!, p, W });
-  }
+  for (const { p, W } of plan) for (let k = 0; k < seeds; k++) { pool.push(draft(pr, g, pack, W, p, k, placements[k] ??= placeDevices(pr, g, pack, k))); onProgress(++done / total * 0.95); }
+  // dla każdego celu najlepszy szkic ze wszystkich prób, wyraźnie inny od już pokazanych i nie gorszy od nich pod każdym względem
   const cellsOf = (d: Draft) => new Set(d.channels.flatMap(c => c.cells.map(String)));
   const same = (a: Set<string>, b: Set<string>) => { let k = 0; a.forEach(x => { if (b.has(x)) k++; }); return a.size + b.size === 0 ? 1 : k / (a.size + b.size - k); };
-  const fewest = Math.min(...drafts.map(q => q.d.failed.length)), out: Solution[] = [], sets: Set<string>[] = [];
-  for (const q of drafts) {
-    if (out.length >= 3 || q.d.failed.length > fewest) continue;
-    const s = cellsOf(q.d); if (sets.some(t => same(s, t) > 0.8)) continue;
-    sets.push(s); out.push(finish(pr, g, pack, q.d, q.p, `v${out.length + 1}`, plateCache));
+  const fewest = Math.min(...pool.map(d => d.rough.failed)), out: Solution[] = [], shown: { d: Draft; c: Set<string> }[] = [];
+  const beaten = (d: Draft) => shown.some(o => (['cableLength', 'bends', 'parts', 'filament'] as const).every(k => o.d.rough[k] <= d.rough[k] + 1e-6));
+  for (const strict of [true, false]) for (const { p, W } of plan) {
+    if (out.length >= (strict ? 3 : 2)) break;
+    const l = pool.filter(d => d.W === W && d.rough.failed === fewest).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough));
+    for (const d of l) {
+      const c = cellsOf(d); if (shown.some(t => same(c, t.c) > 0.75) || (strict && beaten(d))) continue;
+      shown.push({ d, c }); out.push(finish(pr, g, pack, d, p, `v${out.length + 1}`, plateCache)); break;
+    }
   }
+  // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
+  for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics) < goalOf(v.preference, v.metrics) - 0.5)) v.title = T('Wyważony układ', 'Balanced layout');
   onProgress(1);
   return { solutions: out, issues: base };
 }

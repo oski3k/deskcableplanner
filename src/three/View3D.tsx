@@ -13,7 +13,7 @@ export default function View3D() {
   const project = useStore(s => s.project), sol = useSolution(), sel = useStore(s => s.sel), lids = useStore(s => s.lids), set = useStore(s => s.set), solvedProject = useRef(project);
   useEffect(() => { solvedProject.current = useStore.getState().project; }, [sol]);
 
-  const aim = (from: 'below' | 'side' | 'above') => { const c = ctx.current; if (!c) return; const D = solvedProject.current.desk, m = new THREE.Vector3(D.width / 2, D.depth / 2, -20), R = Math.max(D.width, D.depth * 1.6) * Math.max(1, 1.25 / Math.max(0.5, c.cam.aspect)); const v = { below: [-0.28, -0.62, -0.95], side: [-0.5, -1.15, -0.12], above: [0.3, -0.9, 0.8] }[from]; c.cam.position.copy(m).add(new THREE.Vector3(...v).multiplyScalar(R)); c.ctl.target.copy(m); c.ctl.update(); c.draw(); };
+  const aim = (from: 'below' | 'side' | 'above') => { const c = ctx.current; if (!c) return; const D = solvedProject.current.desk, m = new THREE.Vector3(D.width / 2, D.depth / 2, -20), R = Math.max(D.width / Math.max(0.4, c.cam.aspect), D.depth) / (2 * Math.tan(c.cam.fov * Math.PI / 360)) * (from === 'below' ? 1.12 : 1.3); const v = { below: [0.12, 0.42, -0.9], side: [-0.35, -0.9, -0.25], above: [0.3, -0.75, 0.6] }[from]; c.cam.position.copy(m).add(new THREE.Vector3(...v).normalize().multiplyScalar(R)); c.ctl.target.copy(m); c.ctl.update(); c.draw(); };
 
   useEffect(() => {
     const el = box.current!; let gl: THREE.WebGLRenderer;
@@ -49,7 +49,7 @@ export default function View3D() {
       const m = o as THREE.Mesh, u = o.userData; if (!m.isMesh) return; const a = m.material as THREE.MeshStandardMaterial;
       const on = (u.id && ids.has(u.id)) || (u.cable && u.cable === cable) || (u.device && u.device === dev) || (u.kind === 'snaps' && key === 'snap') || (u.kind === 'screws' && key === 'screw');
       if (u.kind === 'plates') { const im = o as THREE.InstancedMesh; (u.ids as string[]).forEach((id, i) => { const p = u.plates.findIndex((q: { id: string }) => q.id === id); im.setColorAt(i, col.set(ids.has(id) ? COLORS.select : p % 2 ? COLORS.plate : COLORS.plate2)); }); im.instanceColor!.needsUpdate = true; return; }
-      a.emissive.set(on ? COLORS.select : 0); a.emissiveIntensity = on ? (u.cable ? 0.35 : 0.75) : 0;
+      u.col ??= a.color.getHex(); a.color.set(on && !u.cable ? COLORS.select : u.col); a.emissive.set(on ? COLORS.select : 0); a.emissiveIntensity = on ? 0.25 : 0;
       const dim = cable !== null && u.cable && !on; a.transparent = dim || u.kind === 'desk'; a.opacity = dim ? 0.22 : u.kind === 'desk' ? (top ? 1 : 0.25) : 1; a.needsUpdate = true;
       if (u.kind === 'lid') o.visible = lids && !cable;
     });
