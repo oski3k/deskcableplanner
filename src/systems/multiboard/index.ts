@@ -66,7 +66,7 @@ export const multiboard: SystemPack = {
         : count === 2 ? { pl: 'narożna', en: 'corner' } : { pl: 'z obramowaniem', en: 'bordered' };
       return {
         name: { pl: `MultiBoard Octagon Plate ${s.nx}×${s.ny}, ${type.pl}`, en: `MultiBoard Octagon Plate ${s.nx}×${s.ny}, ${type.en}` },
-        size: `${s.nx}×${s.ny} MU`,
+        size: `${s.nx}×${s.ny} MU${count ? ' ' + (s.borders.top ? '↑' : '') + (s.borders.right ? '→' : '') + (s.borders.bottom ? '↓' : '') + (s.borders.left ? '←' : '') : ''}`,
         author: 'Jonathan Kobylanski, MultiBuild', licence: 'MultiBuild License', source: 'mb-generator', certainty: 'documented',
         where: { pl: 'Generator „Original Octagon Plate Generator” na multibuild.io (wymaga darmowego konta)', en: '“Original Octagon Plate Generator” on multibuild.io (free account required)' },
         settings: [

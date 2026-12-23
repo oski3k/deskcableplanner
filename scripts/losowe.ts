@@ -1,0 +1,13 @@
+/** Szybkie sprawdzenie losowych biurek: vite-node scripts/losowe.ts [od] [do] [nasiona] */
+import { solve } from '../src/engine/solve';
+import { validate } from '../src/engine/validate';
+import { multiboard } from '../src/systems/multiboard';
+import { randomProject } from '../tests/random';
+const [a, b, n] = process.argv.slice(2).filter(q => /^\d+$/.test(q)).map(Number);
+const codes: Record<string, number> = {}, errs: string[] = []; let sol = 0, cab = 0, bad = 0, max = 0; const t = Date.now();
+for (let i = a; i < b; i++) {
+  const p = randomProject(i), t0 = Date.now(), r = solve(p, undefined, n || 2); max = Math.max(max, Date.now() - t0);
+  for (const s of r.solutions) { sol++; const e = validate(p, s, multiboard); if (e.length) { bad++; errs.push(`#${i} ${s.id} W${s.width}: ${e.slice(0, 3).join('; ')}`); } }
+  const s = r.solutions[0]; cab += p.cables.length; for (const f of s?.failed ?? []) codes[f.issue.code] = (codes[f.issue.code] ?? 0) + 1; for (const q of s?.issues ?? []) if (q.level === 'error') codes['!' + q.code] = (codes['!' + q.code] ?? 0) + 1;
+}
+console.log(`${a}-${b}: ${sol} układów, ${bad} złych, kabli ${cab}, ${Date.now() - t} ms, najdłużej ${max} ms`, JSON.stringify(codes)); console.log(errs.slice(0, 14).join('\n'));

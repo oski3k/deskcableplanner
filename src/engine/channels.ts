@@ -44,11 +44,13 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   const special = (n: number) => net.reach[n] >= arm;
   const isL = (n: number) => special(n) && !net.needC[n] && [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)).length === 2;
 
+  /** pojedyncze pole bez sąsiadów kładziemy tak, by oba wyloty były wolne */
+  const flat = (n: number) => net.isOpen(net.step(n, 0)) && net.isOpen(net.step(n, 2));
   // proste odcinki
   for (const horiz of [true, false]) {
     const f = horiz ? 0 : 1, b = opp(f);
     for (const a of nodes) {
-      const startHere = net.mask[a] & (1 << f) ? !(net.mask[a] & (1 << b)) || special(a) : horiz && net.mask[a] === 0;
+      const startHere = net.mask[a] & (1 << f) ? !(net.mask[a] & (1 << b)) || special(a) : net.mask[a] === 0 && horiz === flat(a);
       if (!startHere) continue;
       const run = [a]; let q = a;
       while (net.mask[q] & (1 << f)) { q = net.step(q, f); run.push(q); if (special(q)) break; }

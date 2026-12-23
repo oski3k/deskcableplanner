@@ -20,12 +20,17 @@ export function deviceName(pr: Project, id: string) { return pr.devices.find(d =
 
 /** Miejsca, w których kabel może wejść do kanału po stronie jednego urządzenia. */
 export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Cand[]; issue?: Issue } {
+  const r = rawCands(pr, g, pack, pl, lat, avail, c, e);
+  return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l] }; }) };
+}
+type Raw = Omit<Cand, 'dir'>;
+function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Raw[]; issue?: Issue } {
   const dv = pr.devices.find(d => d.id === e.device), port = dv?.ports.find(p => p.id === e.port), at = dv && pl.placed.get(dv.id);
   const refs = [c.id, e.device];
   if (!dv || !port) return { cands: [], issue: { level: 'error', code: 'no-port', refs, text: T(`Kabel „${c.name}” nie ma wybranego urządzenia lub portu.`, `Cable “${c.name}” has no device or port selected.`), fix: T('Wskaż oba końce kabla.', 'Choose both cable ends.') } };
   if (!at) return { cands: [], issue: { level: 'error', code: 'no-device', refs, text: T(`„${dv.name}” nie ma miejsca pod biurkiem, więc „${c.name}” nie ma dokąd iść.`, `“${dv.name}” has no place under the desk, so “${c.name}” has nowhere to go.`) } };
   const w = portWorld(dv, port, at.rect, at.rot), plug = c.from === e || (c.from.device === e.device && c.from.port === e.port) ? c.plugA : c.plugB;
-  const zc = channelZ(pack), out: Cand[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
+  const zc = channelZ(pack), out: Raw[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
   const walls: Rect[] = [...pr.obstacles, ...[...pl.placed.values()].filter(q => q.id !== dv.id && pr.devices.find(d => d.id === q.id)!.zone === 'under').map(q => q.rect)];
   const free = (x1: number, y1: number, x2: number, y2: number) => !walls.some(r => segHits(x1, y1, x2, y2, r));
 
@@ -76,7 +81,7 @@ export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, 
       if (!avail[n] || !rows.has((n / lat.mx) | 0)) continue;
       const [x, y] = lat.mid(n), h = Math.hypot(x - w.x, y - w.y);
       if (dv.zone === 'wall') {
-        if (!free(x, y, w.x, Math.min(w.y, pr.desk.depth))) continue;
+        if (!free(x, y, w.x, w.y)) continue;
         out.push({ n, cost: h * 2 + drop * 0.3, path: [[w.x, w.y, fz], [w.x, w.y, zc], [x, y, zc]] });
       } else out.push({ n, cost: h * 1.5 + drop * 0.3, path: [[w.x, w.y, fz], [x, y, fz], [x, y, zc]] });
     }

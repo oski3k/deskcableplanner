@@ -4,7 +4,7 @@ import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
 import type { Cell, ChannelInst, Project, Solution } from './types';
 import { channelKey, holderKey, plateKey } from './bom';
-import { DX, DY, fits } from './util';
+import { DX, DY, fits, segHits } from './util';
 
 const k = (c: Cell) => `${c[0]},${c[1]}`;
 
@@ -89,20 +89,26 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     for (const z of pr.avoid) if (!z.cables.length || z.cables.includes(c.id)) for (const n of N) { const x = g.ox + n[0] * P, y = g.oy + n[1] * P; if (z.x < x + P - 1 && z.x + z.w > x + 1 && z.y < y + P - 1 && z.y + z.d > y + 1) { err.push(`${c.id} wchodzi w obszar do omijania`); break; } }
     for (const v of c.via) if (!N.some(n => Math.floor(v[0] / W) * W === n[0] && Math.floor(v[1] / W) * W === n[1])) err.push(`${c.id} omija punkt ${k(v)}`);
     for (const [i, end] of [[0, r.exitA], [N.length - 1, r.exitB]] as const) {
-      const deg = [...(joints.get(k(end!)) ?? [])].length, ch = at.get(k(N[i]))!;
+      const deg = [...(joints.get(k(end!)) ?? [])].length, ch = at.get(k(N[i])); if (!ch) continue;
+      const block: ChannelInst[] = []; for (let u = 0; u < W; u++) for (let v = 0; v < W; v++) { const z = at.get(k([end![0] + u, end![1] + v])); if (z) block.push(z); }
+      const cutHere = (side: number) => block.some(z => z.spec.kind === 'I' && z.dirs[0] % 2 !== side && z.spec.cuts?.some(t => { const d = z.dirs[0], v = (DX[d] ? z.at[0] : z.at[1]) + t, o = DX[d] ? end![0] : end![1]; return v >= o && v < o + W; }));
+      const outs: number[] = []; for (let d = 0; d < 4; d++) { const q: Cell = [end![0] + (DX[d] > 0 ? W : DX[d]), end![1] + (DY[d] > 0 ? W : DY[d])]; if (at.get(k(q)) || holderCells.has(k(q))) continue; const f: Cell = [end![0] + (DX[d] > 0 ? W - 1 : 0), end![1] + (DY[d] > 0 ? W - 1 : 0)]; const o = cutHere(d % 2) || open.get(k(f))?.has(d); if (o) outs.push(d); }
+      if (!outs.length) err.push(`${c.id}: zasłonięty wylot kanału w ${k(end!)}`);
       if (W === 1 && deg > 1 && !(ch.spec.kind === 'I' && ch.spec.cuts?.some(t => k([ch.at[0] + DX[ch.dirs[0]] * t, ch.at[1] + DY[ch.dirs[0]] * t]) === k(N[i])))) err.push(`${c.id}: wyjście przez ściankę w ${k(N[i])}`);
     }
+    const cf = pr.cables.find(q => q.id === r.id)!, others = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under' && d.id !== cf.from.device && d.id !== cf.to.device).map(d => d.rect);
+    for (const path of [r.startFree, r.endFree]) for (let i = 1; i < path.length; i++) if (path[i][2] < 0 && path[i - 1][2] < 0 && path[i][2] > -120 && path[i - 1][2] > -120 && [...pr.obstacles, ...others].some(q => segHits(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q))) err.push(`${c.id}: wolny odcinek przechodzi przez przeszkodę`);
     if (r.needed + 1e-6 < r.length) err.push(`${c.id}: zapas ujemny`);
   }
   const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;
   for (const [e, ids] of load) {
-    const ch = at.get(e.split('|')[0])!, a = ids.reduce((q, i) => q + area(i), 0);
+    const ch = at.get(e.split('|')[0]); if (!ch) continue; const a = ids.reduce((q, i) => q + area(i), 0);
     if (a > pack.channel.innerArea(W, ch.spec.h) * lim + 1e-6) err.push(`przepełniony ${ch.id}`);
     for (const i of ids) { if (cab.get(i)!.diameter > ch.spec.h) err.push(`${i} nie mieści się w ${ch.id}`); for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} i ${j} nie mogą iść razem (${pairRule(pr, i, j) ?? 'zasada'})`); }
   }
   for (const r of s.routes) for (let i = 1; i + 1 < r.nodes.length; i++) {
     const [a, b, c] = [r.nodes[i - 1], r.nodes[i], r.nodes[i + 1]]; if (a[0] === c[0] || a[1] === c[1]) continue;
-    const ch = at.get(k(b))!, d = cab.get(r.id)!, A = Math.max(...[[a, b], [b, c]].map(([x, y]) => (load.get([k(x), k(y)].sort().join('|')) ?? []).reduce((q, j) => q + area(j), 0)));
+    const ch = at.get(k(b)); if (!ch) continue; const d = cab.get(r.id)!, A = Math.max(...[[a, b], [b, c]].map(([x, y]) => (load.get([k(x), k(y)].sort().join('|')) ?? []).reduce((q, j) => q + area(j), 0)));
     if (ch.spec.kind === 'I') err.push(`${r.id} skręca w prostym kanale ${ch.id}`);
     const oc = occupied(A, ch.spec.h, d.diameter, inner), R = ch.spec.kind === 'C' ? bendInC(pack.channel.curveRadius(W, ch.spec.r!), inner, oc, d.diameter) : bendInL(inner, oc, d.diameter);
     if (R < d.minBend - 1e-6) err.push(`${r.id}: za ciasny zakręt w ${ch.id} (${R.toFixed(1)} < ${d.minBend})`);

@@ -4,7 +4,7 @@ import { makeBom } from './bom';
 import { makeChannels } from './channels';
 import { placeDevices, type Placement } from './devices';
 import { deviceName, directPath, endCands, lattice, type Lattice } from './ends';
-import { buildGrid, gridIssues, OK, type Grid } from './grid';
+import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { makePlates, minimalCells } from './plates';
 import { bendInC, bendInL, Net, occupied, type RCable, type Route, type Weights } from './router';
 import { projectSafety, resultSafety } from './safety';
@@ -64,7 +64,7 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
     cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands, ends: B.cands, via: c.via.map(node), avoid, canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
   }
   const compat = makeCompat(pr), bonus = (a: string, b: string) => pairRule(pr, a, b) === 'together';
-  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap);
+  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => pl.used[k] === 1 || g.s[k] === OBSTACLE));
   const w = { ...WEIGHTS[pref] }; if (pr.rules.mode === 'together') w.fresh = w.fresh * 3 + 1;
   const routes = new Map<string, Route>(), rand = rng(seed * 104729 + 7);
 

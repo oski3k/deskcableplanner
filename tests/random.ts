@@ -1,0 +1,35 @@
+import { cable, device, emptyProject } from '../src/data/sample';
+import { printer, PRINTERS } from '../src/data/presets';
+import { rng } from '../src/engine/util';
+import type { Project } from '../src/engine/types';
+
+/** Losowe, ale rozsądne biurko: rozmiar, kształt, przeszkody, urządzenia, kable, zasady i drukarka. */
+export function randomProject(seed: number): Project {
+  const r = rng(seed * 31 + 5), int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1)), pick = <T,>(a: T[]) => a[int(0, a.length - 1)], yes = (p: number) => r() < p;
+  const p = emptyProject(); p.name = `los ${seed}`;
+  const W = int(900, 2000), D = int(550, 900);
+  p.desk = { ...p.desk, width: W, depth: D, alignX: pick(['left', 'center', 'right']), alignY: pick(['front', 'center', 'back']), sitStand: yes(0.3), heightMax: 1150, wallGap: pick([20, 40, 60]), thickness: pick([18, 25, 38]) };
+  if (yes(0.25)) p.desk = { ...p.desk, shape: 'L', width: W + 300, depth: D + 500, notch: { side: pick(['left', 'right']), w: int(400, W - 300), d: int(300, 480) } };
+  const w = p.desk.width, d = p.desk.depth;
+  for (let i = 0; i < int(1, 3); i++) p.desk.cutouts.push({ id: `g${i}`, name: `Przelotka ${i + 1}`, kind: 'grommet', round: yes(0.6), x: Math.round((w * (i + 0.5)) / 3), y: d - 110, w: 80, d: 80 });
+  if (yes(0.7)) { p.obstacles.push({ id: 'o1', name: 'Noga L', kind: 'leg', x: int(0, 60), y: d - 480, w: 70, d: 400, h: 700, margin: 10 }, { id: 'o2', name: 'Noga P', kind: 'leg', x: w - int(80, 140), y: d - 480, w: 70, d: 400, h: 700, margin: 10 }); }
+  if (yes(0.4)) p.obstacles.push({ id: 'o3', name: 'Belka', kind: 'beam', x: int(100, 300), y: d - 380, w: int(300, w - 500), d: 40, h: 40, margin: 5 });
+  for (let i = 0; i < int(0, 12); i++) p.removed.push(`${int(0, 50)},${int(0, 25)}`);
+  p.devices.push(device('strip', 'strip', 'Listwa', 0, 0), device('wall-power', 'wall', 'Gniazdko', int(100, w - 180), d + p.desk.wallGap));
+  p.cables.push(cable('strip-lead', 'k0', 'Listwa', 'wall.o1', 'strip.in'));
+  let k = 1, out = 1; const top = int(1, 4);
+  for (let i = 0; i < top; i++) {
+    const t = pick(['monitor', 'lamp', 'speaker', 'router']); p.devices.push(device(t, `t${i}`, `${t} ${i}`, int(0, w - 620), d - int(210, 300)));
+    if (out <= 5) p.cables.push(cable(pick(['c13', 'flat']), `k${k++}`, `Zasilanie ${i}`, `strip.out${out++}`, `t${i}.ac`));
+  }
+  if (yes(0.6)) { p.devices.push(device('pc-under', 'pc', 'Mini PC', 0, 0)); if (out <= 5) p.cables.push(cable('dc', `k${k++}`, 'PC', `strip.out${out++}`, 'pc.ac'));
+    const m = p.devices.find(q => q.template === 'monitor'); if (m) p.cables.push(cable('hdmi', `k${k++}`, 'Obraz', 'pc.hdmi', `${m.id}.dp`)); }
+  else if (yes(0.5)) { p.devices.push(device('pc-floor', 'pc', 'PC', int(200, w - 300), 100)); const m = p.devices.find(q => q.template === 'monitor'); if (m) p.cables.push(cable('dp', `k${k++}`, 'Obraz', 'pc.dp1', `${m.id}.dp`)); }
+  if (yes(0.5)) { p.devices.push(device('hub', 'hub', 'Hub', 0, 0)); if (p.devices.some(q => q.id === 'pc')) p.cables.push(cable('usba', `k${k++}`, 'Hub', 'pc.usb1', 'hub.up')); const m = p.devices.find(q => q.template === 'monitor'); if (m) p.cables.push(cable('usbc', `k${k++}`, 'USB monitora', 'hub.p1', `${m.id}.usb`)); }
+  if (yes(0.4) && out <= 5) { p.devices.push(device('psu', 'psu', 'Zasilacz', 0, 0), device('laptop', 'lap', 'Laptop', int(0, w - 340), d - 400)); p.cables.push(cable('flat', `k${k++}`, 'Zasilacz', `strip.out${out++}`, 'psu.ac'), cable('dc', `k${k++}`, 'Laptop', 'psu.dc', 'lap.pwr')); }
+  if (yes(0.2)) p.avoid.push({ id: 'z', name: 'Kolana', x: w / 2 - 250, y: 0, w: 500, d: d * 0.4, cables: [] });
+  p.rules = { ...p.rules, mode: pick(['auto', 'auto', 'together', 'separate']), separatePower: yes(0.7), preference: pick(['shortest', 'bends', 'filament', 'easy']), minimalGrid: yes(0.35), maxHeight: pick([12, 18, 30]), maxFill: pick([0.5, 0.6, 0.8]) };
+  if (p.cables.length > 3 && yes(0.3)) p.rules.pairs.push({ a: p.cables[1].id, b: p.cables[2].id, rule: pick(['together', 'apart']) });
+  p.printer = { ...printer(pick(PRINTERS).id), diagonal: yes(0.3) };
+  return p;
+}
