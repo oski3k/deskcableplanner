@@ -13,7 +13,7 @@ export function emptyProject(): Project {
     version: 1, name: 'Nowe biurko', system: DEFAULT_SYSTEM,
     desk: { width: 1400, depth: 700, thickness: 25, shape: 'rect', notch: { side: 'left', w: 700, d: 300 }, cutouts: [], wallGap: 50, sitStand: false, heightMin: 740, heightMax: 740, alignX: 'center', alignY: 'center' },
     removed: [], obstacles: [], devices: [], cables: [], avoid: [],
-    rules: { mode: 'auto', maxFill: 0.6, spare: 0.2, separatePower: true, pairs: [], preference: 'shortest', slack: 100, maxHeight: 30, minimalGrid: false },
+    rules: { mode: 'auto', maxFill: 0.6, spare: 0.2, separatePower: true, pairs: [], preference: 'tidy', slack: 100, maxHeight: 30, minimalGrid: false },
     printer: printer('bambu-256'), locks: [], progress: {},
   };
 }

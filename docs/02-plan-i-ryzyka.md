@@ -24,7 +24,8 @@ Widok od spodu odbija tylko rysunek.
 
 1. Urządzenia bez przypięcia trafiają w miejsce o najmniejszej sumie odległości do tego, z czym się łączą.
 2. Kabel szuka najtańszej drogi (A*) po stanie: pole, kierunek, miejsce od ostatniego kształtu. Dzięki temu
-   zakręt, T i X powstają tylko tam, gdzie zmieści się prawdziwy element.
+   zakręt, T i X powstają tylko tam, gdzie zmieści się prawdziwy element. Cel układania to zestaw wag (`WEIGHTS`)
+   i ocena gotowego szkicu (`scoreOf`); „Połączona sieć” liczy osobne sieci i wycięcia jako wadę.
 3. Kable są kilka razy wyjmowane i układane od nowa. Kilka kolejności startowych, stałe ziarno losowe, stała liczba prób.
 4. Sieć kanałów zamienia się w elementy, a proste odcinki dzieli programowanie dynamiczne pod drukarkę.
 5. Walidator sprawdza gotowy wynik, także w aplikacji. Wariant z błędem odpada, a gdy nie ma innego, dostaje wyraźny zakaz druku.
