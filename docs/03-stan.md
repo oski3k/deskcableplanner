@@ -10,6 +10,14 @@ Stan na 2026-12-23.
 - Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
 - Wycięcie boczne zostaje w tym celu tylko tam, gdzie T się nie mieści, np. w ostatnim rzędzie przy krawędzi blatu.
+- Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
+  Gdy nie sięga kanałem, próbuje krótszej drogi poza kanałem. Gdy i to nie wystarcza, układ ma błąd z brakującą długością i radą, co kupić
+  albo z którym kablem zamienić. Nadmiar od 300 mm dostaje miejsce na zwój pod blatem, a gdy go brakuje, aplikacja to mówi.
+- Miejsce listwy, zasilacza i huba: dowolne, w jednym z 9 rejonów albo na stałe. Rejon jest dotrzymany w każdym wariancie, a gdy sprzęt
+  się w nim nie mieści, staje najbliżej i pojawia się ostrzeżenie. W kroku Układ można go też przeciągnąć.
+- Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
+- Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
+- Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
 - Tryby osobno, razem i auto, zasilanie z dala od danych, pary kabli.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
@@ -22,10 +30,8 @@ Stan na 2026-12-23.
 - Nowy sprzęt sam znajduje wolne miejsce, a drugi monitor staje obok pierwszego, skierowany do osoby przy biurku.
 - Gdy dwa monitory się nie mieszczą, aplikacja odsuwa pierwszy, chyba że użytkownik już go ruszył.
 - Zacisk ramienia monitora zajmuje też miejsce pod blatem i kanały go omijają.
-- Długość kabla liczy się od gniazda do gniazda, z wysokością monitora i drogą wzdłuż ramienia. Za krótki kabel psuje układ i mówi, jaki kupić. Nadmiar dostaje miejsce na zwój.
-- Sprzęt pod blatem stoi dowolnie, w jednym z dziewięciu rejonów albo na stałe. Obrót wybiera aplikacja albo użytkownik. W kroku Układ można go przeciągnąć, a kable układają się od nowa.
-- Prąd z listwy albo prosto z gniazdka. Kabel, którego żaden koniec nie jest pod blatem, można poprowadzić poza kanałami.
-- Kolejne 80 losowych biurek ma własne długości i rejony, a następne 80 także kąty, podniesienia i ramiona.
+- Długość kabla uwzględnia wysokość monitora nad blatem i drogę wzdłuż ramienia.
+- Kolejne 80 losowych biurek łączy długości i rejony z kątami, podniesieniami i ramionami.
 
 - Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
 
@@ -53,6 +59,10 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Największa płytka to 12 pól. Limitu generatora nie sprawdzono.
 - Masa filamentu to szacunek z wymiarów, bez podpór i odpadów.
 - Wymiary urządzeń, średnice kabli i promienie zgięcia we wzorach to typowe wartości. Popraw je na swoje.
+- Kabel „na styk” to taki, który ma długość drogi, ale nie ma pełnego zapasu przy obu wtyczkach (domyślnie po 100 mm).
+- Wysokości portów nad blatem i podłogą wynikają z wysokości i miejsca sprzętu, nie z pomiaru. Kable do podłogi i ściany są liczone dla
+  najwyższego położenia biurka, więc na niższym mają luz.
+- Zwój jest rysowany jako okrąg z promieniem nie mniejszym niż dopuszczalne zgięcie kabla. Opaska jest poglądowa i nie ma jej na liście wydruków.
 - „Najlepszy znaleziony układ” to najlepszy z wielu prób, nie dowód, że lepszego nie ma.
 
 ## Nie sprawdzono fizycznie
@@ -66,7 +76,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 ## Do szlifu
 
-- Kabel po blacie omija tylko tylną krawędź. Nie szuka drogi wokół stojącego sprzętu.
+- Kabel po blacie i do gniazdka idzie najkrótszą drogą przy krawędzi, bez omijania rzeczy na blacie. Jego długość ma zapas.
 - Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
 - Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
