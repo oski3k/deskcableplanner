@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { channelKey, holderKey, plateKey } from '../engine/bom';
+import { channelKey, holderKey, plateKey, spoolKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
 import { floorZ } from '../engine/ends';
 import { buildGrid, notchRect } from '../engine/grid';
 import { cableShapes } from '../engine/paths';
+import { spoolCorner } from '../engine/spools';
 import type { BomRow, Cell, P3, PlateInst, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
 import { deskGeometry, gear, obstacle } from './gear';
-import { box, channelGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, ringGeometry, screwGeometry, snapGeometry, type V2 } from './shapes';
+import { box, channelGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, ringGeometry, screwGeometry, snapGeometry, spoolGeometry, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef;
 /** Linia łamana jako krzywa dla rury kabla. Punkty są już gęste i wygładzone. */
@@ -64,11 +65,15 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   if (s) {
     const sc = plates.flatMap(p => p.screws.map(c => ({ c, id: p.id }))), at = sc.map(({ c }) => new THREE.Matrix4().makeTranslation(g.ox + c[0] * P, g.oy + c[1] * P, -th)), q = screwGeometry(pack.screw.length);
     many(q.head, steel(), at, { kind: 'screws', ids: sc.map(x => x.id) }); many(q.slot, dark(), at, { kind: 'slots', ids: sc.map(x => x.id) });
-    const sn = [...s.channels, ...s.holders].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
+    const sn = [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
     many(snapGeometry(pack, th + pack.channel.standoff + 1.4), fdm(WHITE), sn.map(({ n }) => new THREE.Matrix4().makeTranslation(g.ox + (n[0] + 0.5) * P, g.oy + (n[1] + 0.5) * P, 0)), { kind: 'snaps', ids: sn.map(x => x.id) });
     for (const c of s.channels) {
       if (!on(c.id)) continue; const q = channelGeometry(c.spec, c.dirs, pack, c.cells.map(n => [n[0] - c.at[0], n[1] - c.at[1]] as V2)), key = channelKey(c.spec);
       for (const part of ['base', 'lid'] as const) { const m = new THREE.Mesh(q[part], fdm(WHITE, 0.55)); m.position.set(g.ox + c.at[0] * P, g.oy + c.at[1] * P, -th - pack.channel.standoff); add(m, { kind: part, id: c.id, key }); }
+    }
+    for (const c of s.spools) {
+      if (!on(c.id)) continue; const q = spoolGeometry(c.spec, pack), key = spoolKey(c), [x, y] = spoolCorner(g, c.at, c.dir);
+      for (const part of ['base', 'lid'] as const) { const m = new THREE.Mesh(q[part], fdm(WHITE, 0.55)); m.rotation.z = c.dir * Math.PI / 2; m.position.set(x, y, -th - pack.channel.standoff); add(m, { kind: part, id: c.id, key }); }
     }
     for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(holderGeometry(h.rect, h.closed, h.spec, h.pair, pack), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
   }
@@ -82,7 +87,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
     add(new THREE.Mesh(new THREE.TubeGeometry(line, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.2), 12), cord(c.color)), { kind: 'cable', cable: id });
     // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
-    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
+    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spool) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
   root.traverse(q => { q.castShadow = q.receiveShadow = true; });
@@ -92,6 +97,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
 export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
   const g = new THREE.Group(), t = r.thumb, put = (geo: THREE.BufferGeometry, m: THREE.Material, z = 0) => { const q = new THREE.Mesh(geo, m); q.position.z = z; g.add(q); };
   if (t.channel) { const s = t.channel, dirs = s.kind === 'I' ? [0] : s.kind === 'X' ? [0, 1, 2, 3] : s.kind === 'T' ? [1, 3, 0] : [0, 1], q = channelGeometry(s, dirs, pack); put(q.base, fdm(WHITE, 0.55)); put(q.lid, fdm(WHITE, 0.55), -pack.channel.outerHeight(s.h) * 1.35); }
+  else if (t.spool) { const q = spoolGeometry(t.spool, pack); put(q.base, fdm(WHITE, 0.55)); put(q.lid, fdm(WHITE, 0.55), -pack.spool!.height * 1.5); }
   else if (t.plate) {
     const p = t.plate, P = pack.pitch, M = (x: number, y: number) => new THREE.Matrix4().makeTranslation(x * P, y * P, 0), inst = (geo: THREE.BufferGeometry, l: THREE.Matrix4[]) => { if (!l.length) return; const m = new THREE.InstancedMesh(geo, fdm(BOARD, 0.5), l.length); l.forEach((x, i) => m.setMatrixAt(i, x)); g.add(m); };
     const ring: THREE.Matrix4[] = [], node: THREE.Matrix4[] = []; for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.ny; j++) { ring.push(M(i + 0.5, j + 0.5)); if (i && j) node.push(M(i, j)); }

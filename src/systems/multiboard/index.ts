@@ -1,4 +1,4 @@
-import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, Size3, SystemPack } from '../types';
+import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, Size3, SpoolSpec, SystemPack } from '../types';
 import { catalog } from './catalog';
 import { D, sources } from './dims';
 
@@ -149,6 +149,21 @@ export const multiboard: SystemPack = {
         ['frontCutout', 'true'], ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
       ],
       print: { pl: 'Pionowo, dnem na stole, otwarciem do góry. PETG, 3–4 obrysy. Przy wyższych sztukach włącz brim.', en: 'Upright, closed end on the bed. PETG, 3–4 walls. Use a brim on tall parts.' },
+    }),
+  },
+  spool: {
+    sizes: [{ n: 3 }, { n: 6 }], depth: D.spoolDepth.v, channel: 12, height: D.spoolHeight.v, inner: D.spoolHeight.v - D.floor.v - D.ceiling.v, wall: D.spoolWall.v, core: D.spoolCore.v, fill: D.spoolFill.v,
+    // otwory policzone ze zdjęć autora; łączniki najwyżej co 3 pola, jak w kanałach
+    holes: s => s.n === 3 ? [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [1, 2]] : [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [1, 2], [2, 2], [3, 2], [4, 2]],
+    snaps: s => s.n === 3 ? [[0, 0], [2, 0], [1, 2]] : [[0, 0], [3, 0], [5, 0], [1, 2], [4, 2]],
+    prints: s => { const f = { x: s.n * P, y: D.spoolDepth.v * P }; return { base: { ...f, z: D.spoolHeight.v - D.ceiling.v }, lid: { ...f, z: D.spoolHeight.v - D.floor.v } }; },
+    mass: s => (s.n === 3 ? D.spoolMass3.v : D.spoolMass6.v),
+    info: (s: SpoolSpec): PartInfo => ({
+      name: s.n === 3 ? { pl: 'Underware Cable Spool', en: 'Underware Cable Spool' } : { pl: 'Underware Cable Spool [3x6]', en: 'Underware Cable Spool [3x6]' },
+      size: `3×${s.n}`, author: 'JoshPrints', licence: 'MakerWorld Exclusive License', source: s.n === 3 ? 'uw-spool' : 'uw-spool-36', certainty: 'assumed', settings: [],
+      where: { pl: `MakerWorld, autor JoshPrints: „Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”`, en: `MakerWorld, by JoshPrints: “Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”` },
+      print: s.n === 3 ? { pl: 'Profil autora: warstwa 0,2 mm, 2 obrysy, wypełnienie 9%, podpory z pliku. Gdy pokrywa nie daje się założyć, autor radzi odłamać 3 zaczepy na prostym boku.', en: 'Author’s profile: 0.2 mm layers, 2 walls, 9% infill, supports from the file. If the lid will not go on, the author suggests breaking off the 3 pins on the straight side.' }
+        : { pl: 'Profil autora: warstwa 0,2 mm, 2 obrysy, wypełnienie 15%. W opiniach pokrywa tej wersji bywa luźna, więc sprawdź ją przed montażem pod blatem.', en: 'Author’s profile: 0.2 mm layers, 2 walls, 15% infill. Reviews say this version’s lid can be loose, so check it before mounting it under the desk.' },
     }),
   },
   plannerNotes: [

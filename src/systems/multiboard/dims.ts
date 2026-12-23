@@ -10,6 +10,8 @@ export const sources: Record<string, Source> = {
   'mb-parametric': { id: 'mb-parametric', title: 'multiboard-parametric-stacked', url: 'https://github.com/asciipip/multiboard-parametric-stacked', author: 'asciipip', licence: 'brak pliku licencji / no licence file' },
   'uw-code': { id: 'uw-code', title: 'Underware 2.0 (QuackWorks)', url: 'https://github.com/AndyLevesque/QuackWorks', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-docs': { id: 'uw-docs', title: 'Underware 2.0 User Documentation', url: 'https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
+  'uw-spool': { id: 'uw-spool', title: 'Underware Cable Spool', url: 'https://makerworld.com/en/models/1419947-underware-cable-spool', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
+  'uw-spool-36': { id: 'uw-spool-36', title: 'Underware Cable Spool [3x6]', url: 'https://makerworld.com/en/models/1539678-underware-cable-spool-3x6', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
   own: { id: 'own', title: 'GridRoute', url: '', author: '', licence: '' },
 };
 
@@ -40,6 +42,13 @@ export const D = {
   snapMass: d(2.6, 'assumed', 'own', 'Szacunek z obrysu.', 'Estimated from the outline.'),
   snapSpacing: d(3, 'assumed', 'own', 'Najwyżej 3 pola między snapami. Źródła nie podają zalecenia.', 'At most 3 cells between snaps. The sources give no recommendation.'),
   holderBack: d(3.59, 'documented', 'uw-code'),
+  spoolDepth: d(3, 'documented', 'uw-spool', 'Obie szpule zajmują 3 pola w głąb, razem z prostym kanałem. Autor nazywa je 3×3 i 3×6.', 'Both spools are 3 cells deep including the straight channel. The author calls them 3x3 and 3x6.'),
+  spoolMass3: d(35, 'documented', 'uw-spool', 'Z profilu druku autora.', 'From the author’s print profile.'),
+  spoolMass6: d(74, 'documented', 'uw-spool-36', 'Z profilu druku autora.', 'From the author’s print profile.'),
+  spoolHeight: d(27, 'assumed', 'uw-spool', 'Autor nie podaje wysokości. Oceniona z podglądu 3D na stronie, zmierz swój wydruk.', 'The author gives no height. Estimated from the 3D preview on the page; measure your print.'),
+  spoolWall: d(2, 'assumed', 'uw-spool', 'Ścianka jak w kanale.', 'Wall as in a channel.'),
+  spoolCore: d(5, 'assumed', 'uw-spool', 'Promień trzpienia, ze zdjęcia.', 'Core pin radius, from the photo.'),
+  spoolFill: d(0.7, 'assumed', 'own', 'Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści.', 'A hand-wound cable does not fill the spool. The author does not say how much cable fits.'),
   density: d(1.24, 'assumed', 'own', 'PLA, g/cm³.', 'PLA, g/cm³.'),
   solidity: d(0.92, 'assumed', 'own', 'Cienkie ścianki drukują się prawie pełne.', 'Thin walls print almost solid.'),
   heights: [12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72],

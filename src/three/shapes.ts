@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rect, Side } from '../engine/types';
 import { DX, DY } from '../engine/util';
-import type { ChannelSpec, HolderSpec, SystemPack } from '../systems/types';
+import type { ChannelSpec, HolderSpec, SpoolSpec, SystemPack } from '../systems/types';
 
 /** Kształty poglądowe wyłącznie z wymiarów pakietu. Są nasze, nie pochodzą z plików ani kodu autorów części. */
 export type V2 = [number, number];
@@ -84,7 +84,11 @@ const ownCells = (s: ChannelSpec, dirs: number[], arm: number): V2[] => {
 };
 /** Podstawa z otworami pod łączniki i pokrywa. Początek układu: róg pola początkowego, z=0 to górna powierzchnia podstawy. */
 export function channelGeometry(s: ChannelSpec, dirs: number[], pack: SystemPack, cells = ownCells(s, dirs, pack.channel.arm)): { base: G; lid: G } {
-  const c = pack.channel, P = pack.pitch, H = c.outerHeight(s.h), F = c.floor, top = Math.min(9.63, H - c.ceiling - 1), w = outline(s, dirs, s.w, P, c.arm).map(dedupe).filter(l => l.length > 1);
+  return shell(outline(s, dirs, s.w, pack.pitch, pack.channel.arm).map(dedupe).filter(l => l.length > 1), cells, pack.channel.outerHeight(s.h), pack);
+}
+/** Podstawa i pokrywa z łamanych ścianek o wysokości H. */
+function shell(w: V2[][], cells: V2[], H: number, pack: SystemPack): { base: G; lid: G } {
+  const c = pack.channel, P = pack.pitch, F = c.floor, top = Math.min(9.63, H - c.ceiling - 1);
   const floor = w.flatMap(l => off(l, 2)), gap = ([x, y]: V2) => Math.min(...floor.map((a, i) => { const b = floor[(i + 1) % floor.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); }));
   const holes = cells.map(([i, j]): V2 => [(i + 0.5) * P, (j + 0.5) * P]).filter(q => gap(q) > 6.2), dish = loft(20, [[5.6, -F], [3.1, -F + 1.9], [2.6, -F + 1.9], [2.6, 0]]);
   const wall: V2[] = [[3, 0], [1.9, 0], [0, -2.2], [0, -6.2], [0.8, -6.9], [0.8, -top], [2, -top], [2, -F - 2.1], [3, -F + 0.1]], y0 = Math.max(-6.5, -top + 2), lid: V2[] = [[0, y0], [0, -H + 3.9], [3.9, -H], [4.6, -H], [4.6, -H + c.ceiling], [2, -H + c.ceiling + 2.5], [2, y0 - 3.4], [0.6, y0 - 3.4], [0.6, y0]];
@@ -92,6 +96,13 @@ export function channelGeometry(s: ChannelSpec, dirs: number[], pack: SystemPack
     base: merge([ext(shape(floor, holes.map(([x, y]) => [x, y, 5.6])), -F, 0, 0, 10), ...w.map(l => sweep(l, wall)), ...holes.map(([x, y]) => dish.clone().translate(x, y, 0))]),
     lid: merge([ext(shape(w.flatMap(l => off(l, 4.5))), -H, -H + c.ceiling), ...w.map(l => sweep(l, lid))]),
   };
+}
+/** Szpula: prosty kanał otwarty z obu stron i bęben z rdzeniem obok. Układ własny: x wzdłuż kanału, y w stronę bębna, początek w rogu pola początkowego. */
+export function spoolGeometry(s: SpoolSpec, pack: SystemPack): { base: G; lid: G } {
+  const S = pack.spool!, P = pack.pitch, L = s.n * P, m = S.depth * P / 2, r = m, a0 = Math.asin((P - m) / r), arc = (cx: number, a: number, b: number): V2[] => Array.from({ length: 25 }, (_, i): V2 => { const t = a + (b - a) * i / 24; return [cx + r * Math.cos(t), m + r * Math.sin(t)]; });
+  const q = shell([[[0, 0], [L, 0]], dedupe([[L, P], ...arc(L - m, a0, Math.PI / 2), ...arc(m, Math.PI / 2, Math.PI - a0), [0, P]])], S.holes(s), S.height, pack), F = pack.channel.floor, z = -(S.height - pack.channel.ceiling - 0.6), half = (s.n - S.depth) * P / 2;
+  const core = half ? box(m, m - 1.6, z, 2 * half, 3.2, -F + 0.2, 1.5, 0.4) : loft(28, [[S.core, -F + 0.2], [S.core, z + 0.6], [S.core - 0.6, z], [0.01, z]]).translate(L / 2, m, 0);
+  return { base: merge([q.base, core]), lid: q.lid };
 }
 /** Uchwyt: plecy, ścianki i zagięte narożniki, które trzymają urządzenie. */
 export function holderGeometry(r: Rect, closed: Side, s: HolderSpec, pair: boolean, pack: SystemPack): G {

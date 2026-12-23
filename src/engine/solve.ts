@@ -205,6 +205,8 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   if (pr.rules.minimalGrid) {
     const need = new Set<number>(); d.channels.forEach(c => c.cells.forEach(([i, j]) => need.add(j * g.nx + i)));
     holders.forEach(h => h.snaps.forEach(([i, j]) => need.add(j * g.nx + i)));
+    // szpule stoją obok kanałów, więc siatka musi sięgać także pod nie
+    planCoils(pr, g, pack, d.placement, toRoutes(pr, d, pack), [...d.channels], d.W, k => okCell(k)).forEach(s => s.cells.forEach(([i, j]) => need.add(j * g.nx + i)));
     cells = minimalCells(g, need, okCell);
   }
   const cut = () => { const ck = [...cells].sort((a, b) => a - b).join(), p = cache.get(ck) ?? makePlates(g, (i, j) => cells.has(j * g.nx + i), pack, pr.printer); cache.set(ck, p); return p; };
@@ -219,8 +221,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   }
   const own = new Map<string, string>(); plates.forEach(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) own.set(`${p.i + a},${p.j + b}`, p.id); });
   const sx = new Set<string>(), sy = new Set<string>(); for (const [k, v] of own) { const [i, j] = k.split(',').map(Number); if (own.get(`${i - 1},${j}`) !== v) sx.add(k); if (own.get(`${i},${j - 1}`) !== v) sy.add(k); }
-  const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), bom = makeBom(pack, plates, ch.list, holders);
-  planCoils(pr, g, pack, d.placement, routes, ch.list, d.W);
+  const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), spools = planCoils(pr, g, pack, d.placement, routes, ch.list, d.W, k => cells.has(k)), bom = makeBom(pack, plates, ch.list, holders, spools);
   const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack)];
   if (skipped) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
   if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
@@ -230,11 +231,11 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
     const s = new Set(a.nodes.map(String)), shared = b.nodes.filter(n => s.has(String(n))).length;
     if (shared < 2) issues.push({ level: 'warn', code: 'not-together', refs: [q.a, q.b], text: T(`„${pr.cables.find(c => c.id === q.a)?.name}” i „${pr.cables.find(c => c.id === q.b)?.name}” miały iść razem, ale ich trasy się nie pokrywają.`, `“${pr.cables.find(c => c.id === q.a)?.name}” and “${pr.cables.find(c => c.id === q.b)?.name}” should run together but their routes do not overlap.`), fix: T('Dodaj wspólny punkt przejścia obu kabli.', 'Add a shared waypoint to both cables.') });
   }
-  const sys = pack.channel, longest = Math.max(0, ...ch.list.map(c => sys.outerHeight(c.spec.h)));
-  if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt kanałów wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest channel point is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
-  const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length, filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
+  const sys = pack.channel, longest = Math.max(0, ...ch.list.map(c => sys.outerHeight(c.spec.h)), ...spools.map(() => pack.spool!.height));
+  if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt wydruków z kablami wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest point of the cable parts is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
+  const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + spools.length, filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
   const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty', 'too-short'].includes(i.code));
-  return { id, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
+  return { id, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
 }
 
 export function solve(pr: Project, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {

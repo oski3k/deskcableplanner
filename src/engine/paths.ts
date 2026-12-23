@@ -3,6 +3,7 @@ import { portWorld } from './devices';
 import { channelZ } from './ends';
 import type { Grid } from './grid';
 import type { Cable, CableRoute, Coil, P3, Project, Solution } from './types';
+import { spoolPath } from './spools';
 import { DX, DY } from './util';
 
 /** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
@@ -60,15 +61,22 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), back = (e: Cable['from']) => pr.devices.some(o => o.id === e.device && o.template === 'monitor' && o.zone === 'top');
     // przy monitorze ostatni odcinek w górę rysujemy niżej, prosto w jego plecy
     if (back(c.from)) q.from = q.from.slice(1); if (back(c.to)) { if (q.to.length) q.to = q.to.slice(0, -1); else q.from = q.from.slice(0, -1); }
-    if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
-    const z = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), a = ri * 1.55 + 0.4;
+    const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), sp = r.coil?.spool ? s.spools.find(o => o.id === r.coil!.spool) : null, mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
+    if (sp?.inline) {
+      // szpula w linii kanału: zamiast prostego odcinka kabel robi pętle i idzie dalej
+      const row = new Set(sp.cells.slice(0, sp.spec.n).map(String)), i0 = r.nodes.findIndex(n => row.has(String(n))), i1 = i0 + sp.spec.n - 1, a = mids.slice(0, i0), b = mids.slice(i1 + 1);
+      const l = spoolPath(pack, g, sp, r.coil!.loops, c, a[a.length - 1] ?? r.startFree[r.startFree.length - 2] ?? mids[i0], b[0] ?? r.endFree[1] ?? mids[i1], zc); axis = [...(a.length ? rounded([...a, l[0]], g.p / 2, 6) : []), ...l, ...(b.length ? rounded([l[l.length - 1], ...b], g.p / 2, 6) : [])];
+      if (!a.length && q.from.length) q.from[q.from.length - 1] = l[0]; if (!b.length && q.to.length) q.to[0] = l[l.length - 1];
+    } else if (sp) { const l = r.coil!.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil!.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...spoolPath(pack, g, sp, r.coil!.loops, c, l[at - 1], l[at], zc)); }
+    else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
+    const a = ri * 1.55 + 0.4;
     const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
     const free = (l: P3[]) => l.flatMap((p, i): P3[] => {
       const b = l[i + 1]; if (!b) return [p]; const L = dist(p, b); if (L <= 70) return [p];
       const n = Math.min(9, Math.round(L / 45)), sag = Math.min(p[2], b[2]) < 0 ? Math.min(34, L * 0.09) : 0, lx = -(b[1] - p[1]) / L, ly = (b[0] - p[0]) / L;
       return [p, ...Array.from({ length: n - 1 }, (_, k): P3 => { const t = (k + 1) / n, w = Math.min(16, L * 0.05) * Math.sin(Math.PI * 2 * t); return [p[0] + (b[0] - p[0]) * t + lx * w, p[1] + (b[1] - p[1]) * t + ly * w, p[2] + (b[2] - p[2]) * t - sag * Math.sin(Math.PI * t)]; })];
     });
-    const pts = [...free(q.from.map(spread)), ...rounded(q.mid.map((p): P3 => [p[0], p[1], z]), g.p / 2, 6), ...free(q.to.map(spread))];
+    const pts = [...free(q.from.map(spread)), ...axis, ...free(q.to.map(spread))];
     // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
     ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
       const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top') return;

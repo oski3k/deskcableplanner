@@ -1,4 +1,4 @@
-import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, Size3, Text } from '../systems/types';
+import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, SpoolSpec, Size3, Text } from '../systems/types';
 
 /**
  * Układ współrzędnych (zawsze, w całych danych): widok Z GÓRY, oczami osoby siedzącej przy biurku.
@@ -40,7 +40,7 @@ export interface Plug { w: number; h: number; l: number }
 export interface End { device: string; port: string }
 export interface Cable {
   id: string; name: string; kind: CableKind; from: End; to: End;
-  diameter: number; minBend: number; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
+  diameter: number; minBend: number; /** promień podał użytkownik, więc trzymamy się go także na szpuli; bez tego to wartość typowa dla rodzaju kabla */ bendKnown?: boolean; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
   /** free: bez kanału, po blacie, ścianie lub podłodze */ way: 'auto' | 'free';
   via: Cell[];
 }
@@ -77,19 +77,24 @@ export interface ChannelInst {
 }
 export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
 /** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
-export interface Coil { end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null }
+export interface Coil {
+  end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpula, na którą trafia nadmiar */ spool: string | null; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number;
+  /** dlaczego bez szpuli: za sztywny, za długi nadmiar, za duży prąd, za mało wysokości, brak miejsca */ why: 'stiff' | 'long' | 'hot' | 'low' | 'room' | null;
+}
+/** at: pole początkowe prostego boku, dir: jego kierunek; bęben leży po lewej stronie tego kierunku. inline: szpula zastępuje kawałek kanału. */
+export interface SpoolInst { id: string; cable: string; spec: SpoolSpec; at: Cell; dir: number; /** najpierw prosty bok, potem bęben */ cells: Cell[]; snaps: Cell[]; inline: boolean; mass: number }
 export interface CableRoute {
   id: string; direct: boolean; /** dlaczego bez kanału: sąsiednie urządzenia, oba końce poza biurkiem, wybór użytkownika, za krótki, brak zejścia */ why: 'near' | 'off' | 'chosen' | 'short' | 'nopass' | null; coil: Coil | null; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
   length: number; channelLength: number; bends: number; needed: number;
 }
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
-  key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; snap?: true; screw?: true };
+  key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
+  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; snap?: true; screw?: true };
 }
 export interface Solution {
   id: string; title: Text; preference: Preference; width: number; ok: boolean;
-  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[];
+  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
 }
 export interface SolveResult { solutions: Solution[]; issues: Issue[] }

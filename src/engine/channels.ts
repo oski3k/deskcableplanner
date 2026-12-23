@@ -28,6 +28,11 @@ export function splitRun(n: number, max: number, cuts: number[], maxCuts: number
   return out.reverse();
 }
 
+/** Pola łączników na prostym odcinku: końce i najwyżej `maxSpacing` pól między nimi. */
+export const spaced = (pack: SystemPack, len: number) => { const m = Math.max(1, Math.ceil((len - 1) / pack.snap.maxSpacing)); return len === 1 ? [0] : Array.from({ length: m + 1 }, (_, i) => Math.round(i * (len - 1) / m)); };
+/** Numeracja jak przy czytaniu widoku od spodu: od tyłu do przodu, od prawej strony biurka. */
+export function numbered(out: ChannelInst[]) { out.sort((a, b) => b.at[1] - a.at[1] || b.at[0] - a.at[0] || a.spec.kind.localeCompare(b.spec.kind)); out.forEach((c, i) => { c.id = `K${i + 1}`; }); return out; }
+
 export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Printer, heights: Map<number, number>, seamX: Set<string>, seamY: Set<string>): { list: ChannelInst[]; tooBig: string | null } {
   const { W } = net, comp = net.components(), arm = pack.channel.arm, out: ChannelInst[] = [];
   let tooBig: string | null = null;
@@ -36,7 +41,6 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   /** Rząd W pól w odległości k (od 1) poza blokiem węzła w stronę d. */
   const row = (n: number, d: number, k: number): Cell[] => { const [i, j] = org(n), r: Cell[] = []; for (let a = 0; a < W; a++) r.push(DX[d] ? [DX[d] > 0 ? i + W - 1 + k : i - k, j + a] : [i + a, DY[d] > 0 ? j + W - 1 + k : j - k]); return r; };
   const lanes = (c: Cell[]) => c.length > 1 ? [c[0], c[c.length - 1]] : c;
-  const spaced = (len: number) => { const m = Math.max(1, Math.ceil((len - 1) / pack.snap.maxSpacing)); return len === 1 ? [0] : Array.from({ length: m + 1 }, (_, i) => Math.round(i * (len - 1) / m)); };
   const add = (p: Omit<ChannelInst, 'id' | 'mass'>) => { if (!fitsBoth(pack, p.spec, printer)) tooBig = pack.channel.info(p.spec).name.pl; out.push({ ...p, id: '', mass: pack.channel.mass(p.spec) }); };
 
   const legs = new Map<string, number>(); // dodatkowe pola ramion L: "węzeł:kierunek"
@@ -72,7 +76,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
       let s = 0;
       for (const l of splitRun(n, max, cutRows, pack.channel.maxCuts, seam)) {
         const part = body.slice(s, s + l), cuts = cutRows.filter(c => c >= s && c < s + l).map(c => c - s);
-        add({ spec: { kind: 'I', w: W, h, len: l, ...(cuts.length ? { cuts } : {}) }, cells: part.flat(), at: part[0][0], dirs: [f], snaps: spaced(l).flatMap(k => lanes(part[k])), cables: cableIds, comp: comp.get(a)! });
+        add({ spec: { kind: 'I', w: W, h, len: l, ...(cuts.length ? { cuts } : {}) }, cells: part.flat(), at: part[0][0], dirs: [f], snaps: spaced(pack, l).flatMap(k => lanes(part[k])), cables: cableIds, comp: comp.get(a)! });
         s += l;
       }
     }
@@ -99,9 +103,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
       add({ ...base, spec: { kind: ds.length === 4 ? 'X' : 'T', w: W, h }, cells: [...mid, ...arms], dirs, snaps: [centre[0], ...ds.flatMap(d => lanes(row(n, d, 1)))] });
     }
   }
-  // numeracja jak przy czytaniu widoku od spodu: od tyłu do przodu, od prawej strony biurka
-  out.sort((a, b) => b.at[1] - a.at[1] || b.at[0] - a.at[0] || a.spec.kind.localeCompare(b.spec.kind));
-  out.forEach((c, i) => { c.id = `K${i + 1}`; });
+  numbered(out);
   void g;
   return { list: out, tooBig };
 }

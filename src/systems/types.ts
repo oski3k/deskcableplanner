@@ -30,6 +30,9 @@ export interface ChannelSpec {
 
 export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean }
 
+/** Szpula na nadmiar kabla: n to długość prostego boku w polach. */
+export interface SpoolSpec { n: number }
+
 export interface PartInfo {
   name: Text; size: string; author: string; licence: string; source: string;
   where: Text; settings: [string, string][]; print: Text; certainty: Certainty;
@@ -72,6 +75,13 @@ export interface SystemPack {
   holder: {
     wall: number; base: number; back: number; slack: number; holeInset: number; maxSingleDepth: number; minGrip: number;
     size(s: HolderSpec): Size3; mass(s: HolderSpec): number; info(s: HolderSpec, pair: boolean): PartInfo;
+  };
+  /** Szpula wpinana w linię kanału szerokości 1. Brak, gdy system takiej nie ma. */
+  spool?: {
+    sizes: SpoolSpec[]; /** głębokość w polach, razem z kanałem */ depth: number; /** wysokość wewnętrzna kanału, do którego pasuje */ channel: number;
+    height: number; inner: number; wall: number; core: number; /** jaka część miejsca daje się realnie nawinąć */ fill: number;
+    /** pola łączników i wszystkie otwory: [wzdłuż kanału, w stronę bębna] */ snaps(s: SpoolSpec): [number, number][]; holes(s: SpoolSpec): [number, number][];
+    prints(s: SpoolSpec): { base: Size3; lid: Size3 }; mass(s: SpoolSpec): number; info(s: SpoolSpec): PartInfo;
   };
   plannerNotes: Text[];
   catalog: CatalogEntry[];

@@ -27,7 +27,7 @@ describe('długości kabli', () => {
   it('komputer z monitorami na kablach 1,5 m i 3 m: oba sięgają, nadmiar dłuższego ma swój zwój', () => {
     const p = desk(), s = best(p), [a, b] = s.routes; expect(s.ok).toBe(true); expect(a.needed).toBeLessThanOrEqual(1500); expect(b.needed).toBeLessThanOrEqual(3000);
     expect(b.coil).toMatchObject({ spare: 3000 - b.needed }); expect(b.coil!.at).not.toBeNull(); expect(codes(s)).toContain('too-long');
-    const step = instructions(p, s, multiboard).find(q => q.cables[0] === b.id)!; expect(step.lines.some(l => l.pl.includes('nadmiaru') && l.pl.includes('zepnij opaską'))).toBe(true);
+    const step = instructions(p, s, multiboard).find(q => q.cables[0] === b.id)!; expect(step.lines.some(l => (l.pl.includes('nadmiaru') && l.pl.includes('zepnij opaską')) || l.pl.includes('na szpulę'))).toBe(true);
   });
   it('długość trasy to prawdziwa droga od gniazda do gniazda', () => { for (const r of best(sampleProject()).routes) expect(r.length).toBeCloseTo(r.channelLength + polyLen(r.startFree) + polyLen(r.endFree), 3); });
   it('za krótki kabel psuje układ, mówi ile brakuje i jaki kupić', () => {

@@ -322,6 +322,46 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - Mocowanie: nieustalone
 - Druk: Płasko, bez podpór
 
+### Underware Cable Spool
+
+- Status: używana przez planer
+- Autor i licencja: JoshPrints, MakerWorld Exclusive License
+- Źródło: Underware Cable Spool
+- Długości i rozmiary: 3 × 3 pól
+- Pojemność: Autor nie podaje; planer szacuje z wymiarów
+- Mocowanie: Threaded Snap Connector, jak kanały
+- Druk: Podpory są w pliku autora
+- Uwaga: Na nadmiar kabla. Wysokość oceniona ze zdjęć, więc zmierz swój wydruk.
+
+| Wymiar | Wartość | Pewność | Źródło | Uwaga |
+|---|---|---|---|---|
+| Głębokość w polach | 3 | z dokumentacji | Underware Cable Spool | Obie szpule zajmują 3 pola w głąb, razem z prostym kanałem. Autor nazywa je 3×3 i 3×6. |
+| Wysokość | 27 | założony | Underware Cable Spool | Autor nie podaje wysokości. Oceniona z podglądu 3D na stronie, zmierz swój wydruk. |
+| Ścianka | 2 | założony | Underware Cable Spool | Ścianka jak w kanale. |
+| Rdzeń, promień | 5 | założony | Underware Cable Spool | Promień trzpienia, ze zdjęcia. |
+| Wypełnienie kablem | 0,7 | założony | GridRoute | Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści. |
+| Masa [g] | 35 | z dokumentacji | Underware Cable Spool | Z profilu druku autora. |
+
+### Underware Cable Spool [3x6]
+
+- Status: używana przez planer
+- Autor i licencja: JoshPrints, MakerWorld Exclusive License
+- Źródło: Underware Cable Spool [3x6]
+- Długości i rozmiary: 3 × 6 pól
+- Pojemność: Autor nie podaje; planer szacuje z wymiarów
+- Mocowanie: Threaded Snap Connector, jak kanały
+- Druk: Podpory są w pliku autora
+- Uwaga: Na nadmiar kabla. Wysokość oceniona ze zdjęć, więc zmierz swój wydruk.
+
+| Wymiar | Wartość | Pewność | Źródło | Uwaga |
+|---|---|---|---|---|
+| Głębokość w polach | 3 | z dokumentacji | Underware Cable Spool | Obie szpule zajmują 3 pola w głąb, razem z prostym kanałem. Autor nazywa je 3×3 i 3×6. |
+| Wysokość | 27 | założony | Underware Cable Spool | Autor nie podaje wysokości. Oceniona z podglądu 3D na stronie, zmierz swój wydruk. |
+| Ścianka | 2 | założony | Underware Cable Spool | Ścianka jak w kanale. |
+| Rdzeń, promień | 5 | założony | Underware Cable Spool | Promień trzpienia, ze zdjęcia. |
+| Wypełnienie kablem | 0,7 | założony | GridRoute | Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści. |
+| Masa [g] | 74 | z dokumentacji | Underware Cable Spool [3x6] | Z profilu druku autora. |
+
 ### MultiBuild Cable Management
 
 - Status: zapowiedziana, brak plików
@@ -390,3 +430,5 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - [multiboard-parametric-stacked](https://github.com/asciipip/multiboard-parametric-stacked): asciipip, brak pliku licencji / no licence file
 - [Underware 2.0 (QuackWorks)](https://github.com/AndyLevesque/QuackWorks): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
 - [Underware 2.0 User Documentation](https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
+- [Underware Cable Spool](https://makerworld.com/en/models/1419947-underware-cable-spool): JoshPrints, MakerWorld Exclusive License
+- [Underware Cable Spool [3x6]](https://makerworld.com/en/models/1539678-underware-cable-spool-3x6): JoshPrints, MakerWorld Exclusive License
