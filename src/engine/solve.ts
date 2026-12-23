@@ -1,0 +1,230 @@
+import { getSystem } from '../systems';
+import type { SystemPack } from '../systems/types';
+import { makeBom } from './bom';
+import { makeChannels } from './channels';
+import { placeDevices, type Placement } from './devices';
+import { deviceName, directPath, endCands, lattice, type Lattice } from './ends';
+import { buildGrid, gridIssues, OK, type Grid } from './grid';
+import { makePlates, minimalCells } from './plates';
+import { bendInC, bendInL, Net, occupied, type RCable, type Route, type Weights } from './router';
+import { projectSafety, resultSafety } from './safety';
+import type { Cable, CableRoute, Cell, ChannelInst, HolderInst, Issue, Metrics, P3, Preference, Project, Solution, SolveResult } from './types';
+import { mm, opp, overlap, polyLen, rng, T } from './util';
+
+export const WEIGHTS: Record<Preference, Weights> = {
+  shortest: { len: 1, fresh: 0.25, bend: 12, joint: 10, cut: 15, cross: 40, near: 6 },
+  bends: { len: 0.5, fresh: 0.3, bend: 260, joint: 50, cut: 15, cross: 60, near: 6 },
+  filament: { len: 0.2, fresh: 2.2, bend: 15, joint: 15, cut: 10, cross: 40, near: 6 },
+  easy: { len: 0.4, fresh: 1.1, bend: 110, joint: 120, cut: 40, cross: 200, near: 12 },
+};
+export const PREF_TITLE = {
+  shortest: T('Najkrótsze kable', 'Shortest cables'), bends: T('Najmniej zakrętów', 'Fewest bends'),
+  filament: T('Najmniej filamentu', 'Least filament'), easy: T('Najłatwiejszy montaż', 'Easiest assembly'),
+};
+const SEEDS = 8, PASSES = 3;
+
+const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
+const scoreOf = (p: Preference, m: Metrics, failed: number) => failed * 1e7 + (p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 300 + m.cableLength * 0.3 + m.parts * 15
+  : p === 'filament' ? m.filament * 10 + m.cableLength * 0.1 : m.parts * 70 + m.bends * 40 + m.cableLength * 0.1);
+
+export function pairRule(pr: Project, a: string, b: string) { return pr.rules.pairs.find(p => (p.a === a && p.b === b) || (p.a === b && p.b === a))?.rule; }
+export function makeCompat(pr: Project) {
+  const kind = new Map(pr.cables.map(c => [c.id, c.kind === 'power']));
+  return (a: string, b: string) => {
+    const r = pairRule(pr, a, b);
+    if (r) return r === 'together';
+    if (pr.rules.mode === 'separate') return false;
+    return !(pr.rules.separatePower && kind.get(a) !== kind.get(b));
+  };
+}
+export const fillLimit = (pr: Project) => pr.rules.maxFill * (1 - pr.rules.spare);
+export const maxHeight = (pr: Project, pack: SystemPack) => Math.max(pack.channel.heights[0], ...pack.channel.heights.filter(h => h <= pr.rules.maxHeight));
+
+interface Draft { placement: Placement; net: Net; lat: Lattice; routes: Map<string, Route>; direct: Map<string, P3[]>; failed: { cable: string; issue: Issue }[]; heights: Map<number, number>; W: number; score: number; channels: ChannelInst[]; tooBig: string | null }
+
+function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preference, seed: number): Draft {
+  const pl = placeDevices(pr, g, pack, seed), lat = lattice(g, W), N = lat.mx * lat.my;
+  const avail = new Uint8Array(N), blocked = (bad: (k: number) => boolean) => { const a = new Uint8Array(N); for (let n = 0; n < N; n++) { const i = (n % lat.mx) * W, j = ((n / lat.mx) | 0) * W; for (let b = 0; b < W; b++) for (let c = 0; c < W; c++) if (bad((j + b) * g.nx + i + c)) a[n] = 1; } return a; };
+  const no = blocked(k => g.s[k] !== OK || pl.used[k] === 1 || pl.plug[k] === 1); for (let n = 0; n < N; n++) avail[n] = no[n] ? 0 : 1;
+  const Hmax = maxHeight(pr, pack), inner = pack.channel.innerWidth(W), cap = pack.channel.innerArea(W, Hmax) * fillLimit(pr), curves = [...pack.channel.curves].sort((a, b) => a - b);
+  const failed: Draft['failed'] = [], direct = new Map<string, P3[]>(), cables = new Map<string, RCable>();
+  const fail = (c: Cable, issue: Issue) => { failed.push({ cable: c.id, issue }); };
+
+  for (const c of pr.cables) {
+    const d = directPath(pr, pl, c); if (d) { direct.set(c.id, d); continue; }
+    const A = endCands(pr, g, pack, pl, lat, avail, c, c.from), B = endCands(pr, g, pack, pl, lat, avail, c, c.to);
+    if (A.issue || B.issue) { fail(c, (A.issue ?? B.issue)!); continue; }
+    const area = areaOf(c);
+    if (area > cap || c.diameter > Math.min(Hmax, inner) - 1) { fail(c, { level: 'error', code: 'capacity', refs: [c.id], text: T(`„${c.name}” (${c.diameter} mm) nie mieści się w kanale przy limicie wysokości ${Hmax} mm i wypełnienia ${Math.round(fillLimit(pr) * 100)}%.`, `“${c.name}” (${c.diameter} mm) does not fit a channel with a ${Hmax} mm height limit and ${Math.round(fillLimit(pr) * 100)}% fill.`), fix: T('Podnieś największą wysokość kanału albo dozwolone wypełnienie.', 'Raise the maximum channel height or the allowed fill.') }); continue; }
+    const needR = bendInL(inner, c.diameter, c.diameter) >= c.minBend ? 0 : curves.find(r => bendInC(pack.channel.curveRadius(W, r), inner, c.diameter, c.diameter) >= c.minBend);
+    if (needR === undefined) { fail(c, bendIssue(c)); continue; }
+    const zones = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id));
+    const avoid = zones.length ? blocked(k => { const r = { x: g.ox + (k % g.nx) * g.p, y: g.oy + ((k / g.nx) | 0) * g.p, w: g.p, d: g.p }; return zones.some(z => overlap(z, r, 1)); }) : null;
+    const node = ([i, j]: Cell) => Math.floor(j / W) * lat.mx + Math.floor(i / W);
+    cables.set(c.id, { id: c.id, d: c.diameter, area, minBend: c.minBend, needR, starts: A.cands, ends: B.cands, via: c.via.map(node), avoid, canCut: c.diameter <= pack.channel.cutWidth - 1 && c.diameter <= pack.channel.cutHeight(pack.channel.heights[0]) });
+  }
+  const compat = makeCompat(pr), bonus = (a: string, b: string) => pairRule(pr, a, b) === 'together';
+  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap);
+  const w = { ...WEIGHTS[pref] }; if (pr.rules.mode === 'together') w.fresh = w.fresh * 3 + 1;
+  const routes = new Map<string, Route>(), rand = rng(seed * 104729 + 7);
+
+  // blokady: całe trasy wstawiamy bez zmian, fragmenty zamieniamy na punkty obowiązkowe
+  const fixed = new Set<string>(), runLocks = new Map<string, number[][]>();
+  for (const l of pr.locks) {
+    const ns = l.cells.map(([i, j]) => Math.floor(j / W) * lat.mx + Math.floor(i / W));
+    for (const id of l.cables) {
+      const c = cables.get(id); if (!c) continue;
+      if (l.kind === 'run') { runLocks.set(id, [...(runLocks.get(id) ?? []), ns]); continue; }
+      const a = c.starts.find(q => q.n === ns[0]), b = c.ends.find(q => q.n === ns[ns.length - 1]), r = a && b ? { nodes: ns, a, b, needR: c.needR } : null;
+      const free = ns.every(n => avail[n]);
+      if (r && free && net.build([...routes, [id, r]])) { routes.set(id, r); fixed.add(id); }
+      else { fail(pr.cables.find(q => q.id === id)!, { level: 'error', code: 'lock', refs: [id], text: T(`Zablokowana trasa „${pr.cables.find(q => q.id === id)!.name}” nie pasuje już do biurka lub urządzeń.`, `The locked route “${pr.cables.find(q => q.id === id)!.name}” no longer fits the desk or devices.`), fix: T('Odblokuj kabel i ułóż ponownie albo cofnij ostatnią zmianę.', 'Unlock the cable and route again, or undo the last change.') }); cables.delete(id); }
+    }
+  }
+  const has = (r: Route, seq: number[]) => { const s = r.nodes.join(','), f = seq.join(','), b = [...seq].reverse().join(','); return `,${s},`.includes(`,${f},`) || `,${s},`.includes(`,${b},`); };
+  const find = (id: string): Route | null => {
+    const c = cables.get(id)!, locks = runLocks.get(id);
+    if (!locks) return net.route(c, w);
+    let best: Route | null = null, bl = Infinity; const n = Math.min(locks.length, 3);
+    const perms = locks.length === 1 ? [[0]] : locks.length === 2 ? [[0, 1], [1, 0]] : [locks.map((_, i) => i), locks.map((_, i) => i).reverse()];
+    for (const p of perms) for (let m = 0; m < 1 << n; m++) {
+      const seqs = p.map(i => (m >> Math.min(i, n - 1)) & 1 ? [...locks[i]].reverse() : locks[i]);
+      const via = [...seqs.flatMap(s => s.filter((q, i) => i === 0 || i === s.length - 1 || net.dirOf(s[i - 1], q) !== net.dirOf(q, s[i + 1]))), ...c.via].filter((q, i, a) => a.indexOf(q) === i);
+      const r = net.route({ ...c, via }, w);
+      if (r && locks.every(s => has(r, s))) { const l = r.nodes.length * W * g.p + r.a.cost + r.b.cost; if (l < bl) { bl = l; best = r; } }
+    }
+    return best;
+  };
+  const order = [...cables.values()].filter(c => !fixed.has(c.id)).map(c => ({ c, k: (runLocks.has(c.id) ? -1e9 : 0) + (c.needR ? -3000 : 0) + (c.via.length ? -2000 : 0) - (c.starts.length + c.ends.length < 40 ? 1000 : 0) - c.area * 5 + (seed ? rand() * 4000 : 0) })).sort((a, b) => a.k - b.k || (a.c.id < b.c.id ? -1 : 1)).map(q => q.c.id);
+  const tryRoute = (id: string) => { const old = routes.get(id); routes.delete(id); net.build(routes); const r = find(id); if (r) { routes.set(id, r); if (net.build(routes)) return; routes.delete(id); } if (old) routes.set(id, old); };
+  for (const id of order) tryRoute(id);
+  for (let p = 0; p < PASSES; p++) {
+    const miss = order.filter(id => !routes.has(id));
+    if (miss.length && p === 0) { // nieudane kable dostają pierwszeństwo
+      const keep = [...routes].filter(([id]) => fixed.has(id) || runLocks.has(id)); const rest = order.filter(id => !miss.includes(id) && !runLocks.has(id));
+      const save = new Map(routes); routes.clear(); keep.forEach(([k, v]) => routes.set(k, v));
+      for (const id of [...miss, ...rest]) tryRoute(id);
+      if (routes.size < save.size) { routes.clear(); save.forEach((v, k) => routes.set(k, v)); }
+    }
+    for (const id of order) tryRoute(id);
+  }
+  // wysokości kanałów i zgięcia w pełnych wiązkach
+  let heights = new Map<number, number>();
+  for (let t = 0; t < 6; t++) {
+    net.build(routes); const r = assignHeights(net, routes, cables, pack, pr, W);
+    heights = r.heights; if (!r.bad.length) break;
+    for (const id of r.bad) {
+      const c = cables.get(id)!, next = curves.find(q => q > c.needR);
+      if (next === undefined || fixed.has(id) || t === 5) { routes.delete(id); fail(pr.cables.find(q => q.id === id)!, bendIssue(pr.cables.find(q => q.id === id)!)); cables.delete(id); continue; }
+      c.needR = next; routes.delete(id); tryRoute(id);
+    }
+  }
+  net.build(routes); heights = assignHeights(net, routes, cables, pack, pr, W).heights;
+  for (const id of order) if (!routes.has(id) && cables.has(id)) fail(pr.cables.find(c => c.id === id)!, explain(pr, net, routes, cables.get(id)!, w));
+  const ch = makeChannels(net, g, pack, pr.printer, heights, new Set(), new Set());
+  const d: Draft = { placement: pl, net, lat, routes, direct, failed, heights, W, score: 0, channels: ch.list, tooBig: ch.tooBig };
+  const rs = toRoutes(pr, d, pack);
+  d.score = scoreOf(pref, { cableLength: rs.reduce((s, r) => s + r.length, 0), bends: rs.reduce((s, r) => s + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((s, c) => s + c.mass, 0) }, failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0));
+  return d;
+}
+const bendIssue = (c: Cable): Issue => ({ level: 'error', code: 'bend', refs: [c.id], text: T(`„${c.name}” wymaga promienia zgięcia ${c.minBend} mm, a żaden zakręt w katalogu go nie zapewnia.`, `“${c.name}” needs a ${c.minBend} mm bend radius and no corner in the catalog provides it.`), fix: T('Sprawdź promień w danych kabla, podnieś wysokość kanału albo prowadź ten kabel osobno.', 'Check the cable’s radius, raise the channel height, or route this cable on its own.') });
+
+function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string, RCable>, pack: SystemPack, pr: Project, W: number) {
+  const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>();
+  const turns = new Map<number, { id: string; ar: number; needC: number }[]>(), lim = fillLimit(pr), inner = pack.channel.innerWidth(W), Hs = pack.channel.heights.filter(h => h <= maxHeight(pr, pack));
+  for (const [id, r] of routes) {
+    const c = cables.get(id)!, k = comp.get(r.nodes[0])!;
+    dia.set(k, Math.max(dia.get(k) ?? 0, c.d)); area.set(k, Math.max(area.get(k) ?? 0, c.area));
+    for (let i = 0; i + 1 < r.nodes.length; i++) {
+      const d = net.dirOf(r.nodes[i], r.nodes[i + 1]), ar = net.edgeArea.get(net.edge(r.nodes[i], d))!; area.set(k, Math.max(area.get(k)!, ar));
+      if (i) { const p = net.dirOf(r.nodes[i - 1], r.nodes[i]); if (p !== d) turns.set(k, [...(turns.get(k) ?? []), { id, ar: Math.max(ar, net.edgeArea.get(net.edge(r.nodes[i], opp(p)))!), needC: net.needC[r.nodes[i]] }]); }
+    }
+  }
+  for (const [k, ar] of area) {
+    const ok = Hs.filter(h => pack.channel.innerArea(W, h) * lim >= ar - 1e-6 && h >= dia.get(k)! + 1), H = ok.length ? ok : [Hs[Hs.length - 1]];
+    const tight = (h: number) => (turns.get(k) ?? []).filter(t => { const c = cables.get(t.id)!, oc = occupied(t.ar, h, c.d, inner); return (t.needC ? bendInC(pack.channel.curveRadius(W, t.needC), inner, oc, c.d) : bendInL(inner, oc, c.d)) < c.minBend; });
+    const h = H.find(q => !tight(q).length);
+    heights.set(k, h ?? H[H.length - 1]); if (h === undefined) tight(H[H.length - 1]).forEach(t => bad.add(t.id));
+  }
+  return { heights, bad: [...bad].sort() };
+}
+
+/** Szuka prawdziwego powodu porażki, luzując ograniczenia po kolei. */
+function explain(pr: Project, net: Net, routes: Map<string, Route>, c: RCable, w: Weights): Issue {
+  const cab = pr.cables.find(q => q.id === c.id)!, A = deviceName(pr, cab.from.device), B = deviceName(pr, cab.to.device), refs = [c.id];
+  const reach = (avoid: boolean) => { const goal = new Set(c.ends.map(e => e.n)), st = c.starts.map(s => s.n), seen = new Set(st); while (st.length) { const n = st.pop()!; if (goal.has(n)) return true; for (let d = 0; d < 4; d++) { const m = net.step(n, d); if (m >= 0 && net.avail[m] && !seen.has(m) && !(avoid && c.avoid?.[m])) { seen.add(m); st.push(m); } } } return false; };
+  if (!reach(false)) return { level: 'error', code: 'blocked', refs, text: T(`Siatka nie łączy „${A}” z „${B}”: przerywają ją przeszkody, urządzenia lub usunięte pola.`, `The grid does not connect “${A}” to “${B}”: obstacles, devices or removed cells break it.`), fix: T('Przywróć przejście szerokie na co najmniej jedno pole albo przesuń przeszkodę.', 'Restore a passage at least one cell wide or move the obstacle.') };
+  if (!reach(true)) return { level: 'error', code: 'avoid', refs, text: T(`Obszar do omijania całkowicie odcina drogę kabla „${cab.name}”.`, `An avoid area completely cuts off “${cab.name}”.`), fix: T('Zmniejsz ten obszar albo wyłącz go dla tego kabla.', 'Shrink that area or turn it off for this cable.') };
+  net.build([]); const alone = net.route(c, w); net.build(routes);
+  if (alone) return { level: 'error', code: 'crowded', refs, text: T(`Dla „${cab.name}” nie starcza miejsca obok pozostałych kabli przy obecnych zasadach.`, `There is no room for “${cab.name}” next to the other cables under the current rules.`), fix: T('Pozwól prowadzić kable razem, zwiększ wysokość lub wypełnienie kanału albo dodaj przelotkę.', 'Allow cables to share channels, raise the channel height or fill, or add a grommet.') };
+  return { level: 'error', code: 'geometry', refs, text: T(`Między „${A}” a „${B}” nie zmieszczą się prawdziwe zakręty (każdy potrzebuje prostego pola z obu stron${cab.via.length ? ', a trasa ma narzucone punkty' : ''}).`, `Real corner parts do not fit between “${A}” and “${B}” (each needs a straight cell on both sides${cab.via.length ? ', and the route has forced points' : ''}).`), fix: T('Odsuń urządzenia o 2–3 pola od siebie lub od przeszkody.', 'Move the devices 2–3 cells apart or away from the obstacle.') };
+}
+
+function toRoutes(pr: Project, d: Draft, pack: SystemPack): CableRoute[] {
+  const { net, lat, W } = d, P = W * pack.pitch;
+  return pr.cables.flatMap((c): CableRoute[] => {
+    const dp = d.direct.get(c.id);
+    if (dp) { const l = polyLen(dp); return [{ id: c.id, direct: true, nodes: [], startFree: dp, endFree: [], exitA: null, exitB: null, length: l, channelLength: 0, bends: 0, needed: l + 2 * pr.rules.slack }]; }
+    const r = d.routes.get(c.id); if (!r) return [];
+    let bends = 0; for (let i = 1; i + 1 < r.nodes.length; i++) if (net.dirOf(r.nodes[i - 1], r.nodes[i]) !== net.dirOf(r.nodes[i], r.nodes[i + 1])) bends++;
+    const cl = (r.nodes.length - 1) * P, l = cl + polyLen(r.a.path) + polyLen(r.b.path), org = (n: number): Cell => [(n % lat.mx) * W, ((n / lat.mx) | 0) * W];
+    return [{ id: c.id, direct: false, nodes: r.nodes.map(org), startFree: r.a.path, endFree: [...r.b.path].reverse(), exitA: org(r.nodes[0]), exitB: org(r.nodes[r.nodes.length - 1]), length: l, channelLength: cl, bends, needed: l + 2 * pr.rules.slack }];
+  });
+}
+
+function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preference, id: string): Solution {
+  const okCell = (k: number) => g.s[k] === OK;
+  const holders: HolderInst[] = []; const placed = [...d.placement.placed.values()];
+  for (const p of placed) p.holder?.parts.forEach(q => holders.push({ id: `U${holders.length + 1}`, device: p.id, spec: p.holder!.spec, pair: p.holder!.pair, rect: q.rect, closed: q.closed, snaps: q.holes.map(([x, y]) => [Math.round((x - g.ox) / g.p - 0.5), Math.round((y - g.oy) / g.p - 0.5)] as Cell), mass: pack.holder.mass(p.holder!.spec) }));
+  let cells = new Set<number>(); for (let k = 0; k < g.s.length; k++) if (okCell(k)) cells.add(k);
+  if (pr.rules.minimalGrid) {
+    const need = new Set<number>(); d.channels.forEach(c => c.cells.forEach(([i, j]) => need.add(j * g.nx + i)));
+    holders.forEach(h => h.snaps.forEach(([i, j]) => need.add(j * g.nx + i)));
+    cells = minimalCells(g, need, okCell);
+  }
+  const plates = makePlates(g, (i, j) => cells.has(j * g.nx + i), pack, pr.printer);
+  const own = new Map<string, string>(); plates.forEach(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) own.set(`${p.i + a},${p.j + b}`, p.id); });
+  const sx = new Set<string>(), sy = new Set<string>(); for (const [k, v] of own) { const [i, j] = k.split(',').map(Number); if (own.get(`${i - 1},${j}`) !== v) sx.add(k); if (own.get(`${i},${j - 1}`) !== v) sy.add(k); }
+  const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), bom = makeBom(pack, plates, ch.list, holders);
+  const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack)];
+  if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
+  if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: T('Na tej drukarce nie mieści się nawet najmniejsza płytka.', 'Not even the smallest plate fits this printer.') });
+  for (const q of pr.rules.pairs) if (q.rule === 'together') {
+    const a = routes.find(r => r.id === q.a), b = routes.find(r => r.id === q.b); if (!a || !b || a.direct || b.direct) continue;
+    const s = new Set(a.nodes.map(String)), shared = b.nodes.filter(n => s.has(String(n))).length;
+    if (shared < 2) issues.push({ level: 'warn', code: 'not-together', refs: [q.a, q.b], text: T(`„${pr.cables.find(c => c.id === q.a)?.name}” i „${pr.cables.find(c => c.id === q.b)?.name}” miały iść razem, ale ich trasy się nie pokrywają.`, `“${pr.cables.find(c => c.id === q.a)?.name}” and “${pr.cables.find(c => c.id === q.b)?.name}” should run together but their routes do not overlap.`), fix: T('Dodaj wspólny punkt przejścia obu kabli.', 'Add a shared waypoint to both cables.') });
+  }
+  const sys = pack.channel, longest = Math.max(0, ...ch.list.map(c => sys.outerHeight(c.spec.h)));
+  if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt kanałów wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest channel point is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
+  const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length, filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
+  const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty'].includes(i.code));
+  return { id, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
+}
+
+export function solve(pr: Project, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
+  const pack = getSystem(pr.system);
+  return solveWith(pr, pack, onProgress, seeds);
+}
+export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
+  const g = buildGrid(pr, pack), base = [...gridIssues(pr, g, pack), ...projectSafety(pr)];
+  if (!g.s.some(v => v === OK)) return { solutions: [], issues: base };
+  const first = pr.rules.preference, prefs = [first, ...(['shortest', 'filament', 'bends', 'easy'] as Preference[]).filter(p => p !== first)];
+  const lockW = pr.locks[0]?.w;
+  const plan = lockW ? prefs.slice(0, 3).map(p => ({ p, W: lockW })) : [...prefs.map(p => ({ p, W: 1 })), ...pack.channel.widths.filter(w => w > 1).slice(0, 1).map(W => ({ p: first, W }))];
+  const drafts: { d: Draft; p: Preference; W: number }[] = []; let done = 0; const total = plan.length * seeds;
+  for (const { p, W } of plan) {
+    let best: Draft | null = null;
+    for (let s = 0; s < seeds; s++) { const d = draft(pr, g, pack, W, p, s); if (!best || d.score < best.score - 1e-6) best = d; onProgress(++done / total * 0.95); }
+    drafts.push({ d: best!, p, W });
+  }
+  const cellsOf = (d: Draft) => new Set(d.channels.flatMap(c => c.cells.map(String)));
+  const same = (a: Set<string>, b: Set<string>) => { let k = 0; a.forEach(x => { if (b.has(x)) k++; }); return a.size + b.size === 0 ? 1 : k / (a.size + b.size - k); };
+  const fewest = Math.min(...drafts.map(q => q.d.failed.length)), out: Solution[] = [], sets: Set<string>[] = [];
+  for (const q of drafts) {
+    if (out.length >= 3 || q.d.failed.length > fewest) continue;
+    const s = cellsOf(q.d); if (sets.some(t => same(s, t) > 0.8)) continue;
+    sets.push(s); out.push(finish(pr, g, pack, q.d, q.p, `v${out.length + 1}`));
+  }
+  onProgress(1);
+  return { solutions: out, issues: base };
+}

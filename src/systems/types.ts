@@ -1,0 +1,78 @@
+/**
+ * Pakiet systemu: wszystko, co odróżnia Multiboard od innej siatki.
+ * Silnik (`src/engine`) zna tylko ten interfejs, więc nowy system to nowy pakiet, bez zmian w algorytmie.
+ */
+export interface Text { pl: string; en: string }
+
+/** measured: zmierzone na prawdziwym elemencie; documented: ze źródła; assumed: nasze założenie. */
+export type Certainty = 'measured' | 'documented' | 'assumed';
+
+export interface Dim { v: number; c: Certainty; src: string; note?: Text }
+
+export interface Source { id: string; title: string; url: string; author: string; licence: string }
+
+export interface Size3 { x: number; y: number; z: number }
+
+/** Boki w widoku od spodu, zgodnie z tym, jak element leży w generatorze. */
+export interface PlateSpec { nx: number; ny: number; borders: { top: boolean; right: boolean; bottom: boolean; left: boolean }; custom: boolean }
+
+export type ChannelKind = 'I' | 'L' | 'T' | 'X' | 'C';
+
+export interface ChannelSpec {
+  kind: ChannelKind;
+  /** szerokość w polach i wysokość wewnętrzna w mm */
+  w: number; h: number;
+  /** I: długość; L: ramiona X i Y poza polem narożnym; C: promień w polach */
+  len?: number; lx?: number; ly?: number; r?: number;
+  /** wycięcia boczne na kabel, liczone w polach od początku */
+  cuts?: number[];
+}
+
+export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean }
+
+export interface PartInfo {
+  name: Text; size: string; author: string; licence: string; source: string;
+  where: Text; settings: [string, string][]; print: Text; certainty: Certainty;
+}
+
+export interface CatalogEntry {
+  id: string; group: Text; name: Text; source: string;
+  use: 'used' | 'catalog' | 'announced';
+  lengths: Text; capacity: Text; mounting: Text; printing: Text; dims: { label: Text; dim: Dim }[]; note?: Text;
+}
+
+export interface SystemPack {
+  id: string; name: string; version: string;
+  pitch: number;
+  sources: Record<string, Source>;
+  plate: {
+    thickness: number; maxCells: number; massPerCell: number;
+    /** prawdziwy obrys wydruku, z zaczepami */
+    size(s: PlateSpec): Size3;
+    info(s: PlateSpec): PartInfo;
+    screwsPerPlate: number; minScrews: number;
+  };
+  channel: {
+    widths: number[]; heights: readonly number[]; curves: number[]; maxLen: number;
+    /** ramię kształtu T, X i najkrótsze ramię L, w polach */
+    arm: number;
+    standoff: number;
+    outerWidth(w: number): number; innerWidth(w: number): number;
+    outerHeight(h: number): number; innerArea(w: number, h: number): number;
+    curveRadius(w: number, r: number): number;
+    cutWidth: number; cutHeight(h: number): number; maxCuts: number;
+    /** obrysy wydruku podstawy i pokrywy */
+    prints(s: ChannelSpec): { base: Size3; lid: Size3 };
+    mass(s: ChannelSpec): number;
+    info(s: ChannelSpec): PartInfo;
+    floor: number; ceiling: number;
+  };
+  snap: { mass: number; size: Size3; maxSpacing: number; info: PartInfo };
+  screw: { length: number; seat: number; info: PartInfo };
+  holder: {
+    wall: number; base: number; back: number; slack: number; holeInset: number; maxSingleDepth: number; minGrip: number;
+    size(s: HolderSpec): Size3; mass(s: HolderSpec): number; info(s: HolderSpec, pair: boolean): PartInfo;
+  };
+  plannerNotes: Text[];
+  catalog: CatalogEntry[];
+}

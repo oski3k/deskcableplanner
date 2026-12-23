@@ -1,0 +1,87 @@
+import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, Size3, Text } from '../systems/types';
+
+/**
+ * Układ współrzędnych (zawsze, w całych danych): widok Z GÓRY, oczami osoby siedzącej przy biurku.
+ * x rośnie w prawo, y od przedniej krawędzi do tyłu, z=0 to spód blatu, w dół ujemne. Milimetry.
+ * Widok od spodu odbija wyłącznie rysunek.
+ */
+export type Cell = readonly [number, number];
+export type P3 = [number, number, number];
+export interface Rect { x: number; y: number; w: number; d: number }
+
+export interface Cutout extends Rect { id: string; name: string; kind: 'grommet' | 'cutout'; round: boolean }
+export interface Obstacle extends Rect { id: string; name: string; kind: 'leg' | 'beam' | 'drawer' | 'mechanism' | 'other'; margin: number; h: number }
+export interface Desk {
+  width: number; depth: number; thickness: number; shape: 'rect' | 'L';
+  /** wycięty przedni róg biurka L */
+  notch: { side: 'left' | 'right'; w: number; d: number };
+  cutouts: Cutout[]; wallGap: number;
+  sitStand: boolean; heightMin: number; heightMax: number;
+  alignX: 'left' | 'center' | 'right'; alignY: 'front' | 'center' | 'back';
+}
+export type Side = 'left' | 'right' | 'front' | 'back' | 'bottom';
+export type CableKind = 'power' | 'data' | 'video' | 'audio';
+export interface Port { id: string; name: string; kind: CableKind; dir: 'in' | 'out' | 'both'; side: Side; offset: number }
+export type Zone = 'under' | 'top' | 'floor' | 'wall';
+export interface Device {
+  id: string; name: string; template: string; zone: Zone;
+  /** lewy przedni róg obrysu po obrocie */
+  x: number; y: number; z: number; rot: 0 | 90 | 180 | 270;
+  w: number; d: number; h: number; weight: number; ports: Port[];
+  pinned: boolean; mount: 'holder' | 'own'; airGap: number;
+  /** pobór mocy [W]; dla listwy maksymalne obciążenie z etykiety */
+  watts: number; strip: boolean; stripMax: number;
+}
+export interface Plug { w: number; h: number; l: number }
+export interface End { device: string; port: string }
+export interface Cable {
+  id: string; name: string; kind: CableKind; from: End; to: End;
+  diameter: number; minBend: number; plugA: Plug; plugB: Plug; owned: number | null; color: string;
+  via: Cell[];
+}
+export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
+export type Preference = 'shortest' | 'bends' | 'filament' | 'easy';
+export interface Rules {
+  mode: 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
+  pairs: { a: string; b: string; rule: 'together' | 'apart' }[];
+  preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean;
+}
+export interface Printer { id: string; name: string; x: number; y: number; z: number; margin: number; diagonal: boolean }
+/** w: szerokość kanału, dla której powstała blokada; cells: pola osi (początki bloków W×W) po kolei */
+export interface Lock { id: string; kind: 'cable' | 'run'; cables: string[]; cells: Cell[]; w: number }
+export interface Progress { printed: number; mounted: number }
+export interface Project {
+  version: 1; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[];
+  avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
+}
+
+export interface Issue {
+  level: 'error' | 'warn' | 'info'; code: string; text: Text; fix?: Text; refs?: string[];
+}
+
+export interface PlacedDevice { id: string; rect: Rect; rot: Device['rot']; /** obrys uchwytu */ outer: Rect; holder: HolderPlan | null }
+export interface HolderPlan {
+  pair: boolean; spec: HolderSpec; /** obrysy części uchwytu i środki otworów */ parts: { rect: Rect; holes: [number, number][]; closed: Side }[];
+}
+export interface PlateInst { id: string; i: number; j: number; spec: PlateSpec; screws: Cell[]; /** wierzchołki z zaczepem na obrysie */ teeth: Cell[]; mass: number }
+export interface ChannelInst {
+  id: string; spec: ChannelSpec; cells: Cell[]; /** pole początkowe (I) albo narożne/środkowe */ at: Cell;
+  /** I: [kierunek osi]; pozostałe: kierunki ramion, w kolejności X, Y dla L i C */
+  dirs: number[]; snaps: Cell[]; cables: string[]; comp: number; mass: number;
+}
+export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
+export interface CableRoute {
+  id: string; direct: boolean; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
+  length: number; channelLength: number; bends: number; needed: number;
+}
+export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
+export interface BomRow {
+  key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
+  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; snap?: true; screw?: true };
+}
+export interface Solution {
+  id: string; title: Text; preference: Preference; width: number; ok: boolean;
+  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[];
+  cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
+}
+export interface SolveResult { solutions: Solution[]; issues: Issue[] }

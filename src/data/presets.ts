@@ -1,0 +1,69 @@
+import type { Text } from '../systems/types';
+import type { Cable, CableKind, Device, Obstacle, Plug, Port, Printer } from '../engine/types';
+
+const t = (pl: string, en: string): Text => ({ pl, en });
+const port = (id: string, name: string, kind: CableKind, dir: Port['dir'], side: Port['side'], offset: number): Port => ({ id, name, kind, dir, side, offset });
+
+export interface DeviceTemplate { id: string; name: Text; make: () => Omit<Device, 'id' | 'name' | 'x' | 'y'> }
+const base = { rot: 0 as const, z: 0, pinned: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0 };
+const outlets = (n: number, from: number, step: number, side: Port['side']) => Array.from({ length: n }, (_, i) => port(`out${i + 1}`, `Gniazdo ${i + 1}`, 'power', 'out', side, from + i * step));
+
+/** Wymiary wzorów to typowe wartości do poprawienia przez użytkownika, nie dane konkretnych modeli. */
+export const DEVICES: DeviceTemplate[] = [
+  { id: 'strip', name: t('Listwa zasilająca', 'Power strip'), make: () => ({ ...base, template: 'strip', zone: 'under', pinned: false, w: 330, d: 60, h: 45, weight: 700, strip: true, stripMax: 2300, ports: [port('in', 'Zasilanie', 'power', 'in', 'left', 30), ...outlets(5, 60, 50, 'front')] }) },
+  { id: 'psu', name: t('Zasilacz', 'Power brick'), make: () => ({ ...base, template: 'psu', zone: 'under', pinned: false, w: 150, d: 65, h: 35, weight: 500, airGap: 25, watts: 100, ports: [port('ac', 'Wejście 230 V', 'power', 'in', 'left', 32), port('dc', 'Wyjście', 'power', 'out', 'right', 32)] }) },
+  { id: 'hub', name: t('Hub USB', 'USB hub'), make: () => ({ ...base, template: 'hub', zone: 'under', pinned: false, w: 110, d: 45, h: 20, weight: 120, watts: 10, ports: [port('up', 'Do komputera', 'data', 'in', 'left', 22), port('p1', 'USB 1', 'data', 'out', 'front', 20), port('p2', 'USB 2', 'data', 'out', 'front', 55), port('p3', 'USB 3', 'data', 'out', 'front', 90)] }) },
+  { id: 'pc-floor', name: t('Komputer na podłodze', 'Desktop PC on the floor'), make: () => ({ ...base, template: 'pc-floor', zone: 'floor', w: 220, d: 450, h: 460, weight: 11000, watts: 450, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 60), port('dp1', 'DisplayPort 1', 'video', 'out', 'back', 100), port('dp2', 'DisplayPort 2', 'video', 'out', 'back', 130), port('usb1', 'USB 1', 'data', 'out', 'back', 160), port('usb2', 'USB 2', 'data', 'out', 'back', 180), port('lan', 'LAN', 'data', 'both', 'back', 200), port('aud', 'Audio', 'audio', 'out', 'back', 210)] }) },
+  { id: 'pc-under', name: t('Mini PC pod blatem', 'Mini PC under the desk'), make: () => ({ ...base, template: 'pc-under', zone: 'under', pinned: false, w: 130, d: 130, h: 50, weight: 700, airGap: 25, watts: 65, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 20), port('hdmi', 'HDMI', 'video', 'out', 'back', 55), port('usb1', 'USB', 'data', 'out', 'back', 85), port('lan', 'LAN', 'data', 'both', 'back', 112)] }) },
+  { id: 'laptop', name: t('Laptop', 'Laptop'), make: () => ({ ...base, template: 'laptop', zone: 'top', w: 330, d: 230, h: 20, weight: 1800, watts: 100, ports: [port('usbc', 'USB-C', 'data', 'both', 'left', 170), port('pwr', 'Zasilanie', 'power', 'in', 'left', 200), port('hdmi', 'HDMI', 'video', 'out', 'right', 190)] }) },
+  { id: 'monitor', name: t('Monitor', 'Monitor'), make: () => ({ ...base, template: 'monitor', zone: 'top', w: 610, d: 200, h: 450, weight: 5000, watts: 45, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 250), port('dp', 'DisplayPort', 'video', 'in', 'back', 330), port('usb', 'USB', 'data', 'in', 'back', 370)] }) },
+  { id: 'dock', name: t('Stacja dokująca', 'Docking station'), make: () => ({ ...base, template: 'dock', zone: 'top', w: 200, d: 80, h: 30, weight: 400, watts: 90, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 25), port('host', 'Do laptopa', 'data', 'out', 'back', 60), port('dp1', 'DisplayPort 1', 'video', 'out', 'back', 100), port('dp2', 'DisplayPort 2', 'video', 'out', 'back', 135), port('lan', 'LAN', 'data', 'both', 'back', 170)] }) },
+  { id: 'speaker', name: t('Głośnik', 'Speaker'), make: () => ({ ...base, template: 'speaker', zone: 'top', w: 150, d: 180, h: 240, weight: 2500, watts: 30, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 50), port('in', 'Sygnał', 'audio', 'in', 'back', 100)] }) },
+  { id: 'lamp', name: t('Lampka', 'Lamp'), make: () => ({ ...base, template: 'lamp', zone: 'top', w: 160, d: 160, h: 420, weight: 1200, watts: 12, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 80)] }) },
+  { id: 'charger', name: t('Ładowarka', 'Charger'), make: () => ({ ...base, template: 'charger', zone: 'under', pinned: false, w: 100, d: 70, h: 32, weight: 300, airGap: 25, watts: 100, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 35), port('c1', 'USB-C 1', 'power', 'out', 'front', 30), port('c2', 'USB-C 2', 'power', 'out', 'front', 70)] }) },
+  { id: 'router', name: t('Router', 'Router'), make: () => ({ ...base, template: 'router', zone: 'top', w: 220, d: 150, h: 40, weight: 450, watts: 12, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 30), port('lan1', 'LAN 1', 'data', 'both', 'back', 90), port('lan2', 'LAN 2', 'data', 'both', 'back', 120), port('wan', 'WAN', 'data', 'both', 'back', 180)] }) },
+  { id: 'wall-power', name: t('Gniazdko w ścianie', 'Wall outlet'), make: () => ({ ...base, template: 'wall-power', zone: 'wall', w: 80, d: 10, h: 80, z: 300, weight: 0, ports: [port('o1', 'Gniazdo 1', 'power', 'out', 'front', 25), port('o2', 'Gniazdo 2', 'power', 'out', 'front', 55)] }) },
+  { id: 'wall-lan', name: t('Gniazdko sieciowe', 'Network wall jack'), make: () => ({ ...base, template: 'wall-lan', zone: 'wall', w: 80, d: 10, h: 80, z: 300, weight: 0, ports: [port('lan', 'LAN', 'data', 'both', 'front', 40)] }) },
+  { id: 'custom', name: t('Własne urządzenie', 'Custom device'), make: () => ({ ...base, template: 'custom', zone: 'top', w: 150, d: 100, h: 50, weight: 300, ports: [port('p1', 'Port 1', 'data', 'both', 'back', 50)] }) },
+];
+
+export interface CableTemplate { id: string; name: Text; kind: CableKind; diameter: number; minBend: number; plugA: Plug; plugB: Plug }
+/** Średnice i promienie to typowe wartości. Promień ok. 4 średnic, dla wideo ok. 5. */
+export const CABLES: CableTemplate[] = [
+  { id: 'c13', name: t('Zasilający IEC C13', 'Mains IEC C13'), kind: 'power', diameter: 7, minBend: 28, plugA: { w: 38, h: 38, l: 45 }, plugB: { w: 28, h: 20, l: 45 } },
+  { id: 'flat', name: t('Zasilający płaski / Euro', 'Mains Euro plug'), kind: 'power', diameter: 5.5, minBend: 22, plugA: { w: 36, h: 14, l: 35 }, plugB: { w: 20, h: 12, l: 30 } },
+  { id: 'strip-lead', name: t('Przewód listwy', 'Power strip lead'), kind: 'power', diameter: 8, minBend: 32, plugA: { w: 38, h: 38, l: 50 }, plugB: { w: 12, h: 12, l: 20 } },
+  { id: 'dc', name: t('Niskonapięciowy DC', 'Low-voltage DC'), kind: 'power', diameter: 4, minBend: 16, plugA: { w: 11, h: 11, l: 30 }, plugB: { w: 11, h: 11, l: 30 } },
+  { id: 'usbc', name: t('USB-C', 'USB-C'), kind: 'data', diameter: 4.5, minBend: 18, plugA: { w: 12, h: 7, l: 28 }, plugB: { w: 12, h: 7, l: 28 } },
+  { id: 'usba', name: t('USB-A', 'USB-A'), kind: 'data', diameter: 4.5, minBend: 18, plugA: { w: 16, h: 8, l: 35 }, plugB: { w: 12, h: 11, l: 35 } },
+  { id: 'dp', name: t('DisplayPort', 'DisplayPort'), kind: 'video', diameter: 7.3, minBend: 36, plugA: { w: 21, h: 12, l: 45 }, plugB: { w: 21, h: 12, l: 45 } },
+  { id: 'hdmi', name: t('HDMI', 'HDMI'), kind: 'video', diameter: 7, minBend: 35, plugA: { w: 21, h: 12, l: 42 }, plugB: { w: 21, h: 12, l: 42 } },
+  { id: 'lan', name: t('Sieciowy Cat 6', 'Network Cat 6'), kind: 'data', diameter: 6, minBend: 24, plugA: { w: 14, h: 13, l: 35 }, plugB: { w: 14, h: 13, l: 35 } },
+  { id: 'audio', name: t('Audio 3,5 mm', 'Audio 3.5 mm'), kind: 'audio', diameter: 3.5, minBend: 14, plugA: { w: 9, h: 9, l: 30 }, plugB: { w: 9, h: 9, l: 30 } },
+];
+export const KIND_COLORS: Record<CableKind, string[]> = {
+  power: ['#d9482b', '#e8743b', '#b8341f', '#f0934e', '#c95a4a'], data: ['#1f7fc4', '#3aa0d8', '#155f9c', '#5bb4e0', '#2b6fb3'],
+  video: ['#8a4fc0', '#a86fd6', '#6c37a0', '#bd8be3'], audio: ['#c79a12', '#e0b52e', '#a37c08'],
+};
+export function newCable(tp: CableTemplate, id: string, lang: 'pl' | 'en', n: number): Omit<Cable, 'from' | 'to'> {
+  const c = KIND_COLORS[tp.kind]; return { id, name: tp.name[lang], kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, color: c[n % c.length], via: [] };
+}
+
+/** Pole robocze według producentów. Margines i skos ustawia użytkownik. */
+export const PRINTERS: Omit<Printer, 'margin' | 'diagonal'>[] = [
+  { id: 'bambu-256', name: 'Bambu Lab X1C / P1S / P1P / A1', x: 256, y: 256, z: 250 },
+  { id: 'bambu-a1mini', name: 'Bambu Lab A1 mini', x: 180, y: 180, z: 180 },
+  { id: 'prusa-mk4', name: 'Prusa MK4 / MK4S / MK3S+', x: 250, y: 210, z: 210 },
+  { id: 'prusa-mini', name: 'Prusa MINI+', x: 180, y: 180, z: 180 },
+  { id: 'prusa-xl', name: 'Prusa XL', x: 360, y: 360, z: 360 },
+  { id: 'ender3', name: 'Creality Ender-3 / V2 / S1 / V3 SE', x: 220, y: 220, z: 250 },
+  { id: 'k1max', name: 'Creality K1 Max', x: 300, y: 300, z: 300 },
+  { id: 'kobra2', name: 'Anycubic Kobra 2', x: 220, y: 220, z: 250 },
+  { id: 'voron-350', name: 'Voron 2.4 350', x: 350, y: 350, z: 330 },
+  { id: 'custom', name: 'Własna / Custom', x: 220, y: 220, z: 220 },
+];
+export const printer = (id: string): Printer => ({ ...(PRINTERS.find(p => p.id === id) ?? PRINTERS[0]), margin: 2, diagonal: false });
+export const OBSTACLES: { kind: Obstacle['kind']; name: Text; w: number; d: number; h: number; margin: number }[] = [
+  { kind: 'leg', name: t('Noga', 'Leg'), w: 60, d: 60, h: 700, margin: 10 }, { kind: 'beam', name: t('Belka', 'Beam'), w: 1000, d: 40, h: 40, margin: 10 },
+  { kind: 'drawer', name: t('Szuflada', 'Drawer'), w: 400, d: 350, h: 100, margin: 15 }, { kind: 'mechanism', name: t('Mechanizm regulacji', 'Lift mechanism'), w: 300, d: 120, h: 80, margin: 20 }, { kind: 'other', name: t('Inna przeszkoda', 'Other obstacle'), w: 100, d: 100, h: 50, margin: 10 },
+];

@@ -1,0 +1,121 @@
+import type { SystemPack } from '../systems/types';
+import { buildGrid, OK } from './grid';
+import { bendInC, bendInL, occupied } from './router';
+import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
+import type { Cell, ChannelInst, Project, Solution } from './types';
+import { channelKey, holderKey, plateKey } from './bom';
+import { DX, DY, fits } from './util';
+
+const k = (c: Cell) => `${c[0]},${c[1]}`;
+
+/**
+ * Sprawdza gotowy układ od zera, tylko z listy elementów i tras. Nie korzysta ze struktur routera,
+ * więc wychwytuje jego błędy. Pusta lista oznacza układ możliwy do zbudowania.
+ */
+export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
+  const err: string[] = [], g = buildGrid(pr, pack), cab = new Map(pr.cables.map(c => [c.id, c]));
+  const cells = new Set(s.cells.map(k)), plateOf = new Map<string, string>(), P = pack.pitch, W = s.width;
+  for (const c of s.cells) if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`pole ${k(c)} leży na przeszkodzie lub poza siatką`);
+
+  // płytki
+  for (const p of s.plates) {
+    if (!fits(pack.plate.size(p.spec), pr.printer)) err.push(`${p.id} nie mieści się na drukarce`);
+    for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) { const q = k([p.i + a, p.j + b]); if (plateOf.has(q)) err.push(`${p.id} nachodzi na ${plateOf.get(q)}`); if (!cells.has(q)) err.push(`${p.id} poza siatką`); plateOf.set(q, p.id); }
+    for (const [i, j] of p.screws) if (![[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].every(c => cells.has(k(c as unknown as Cell)))) err.push(`${p.id}: wkręt bez otworu`);
+  }
+  if (plateOf.size !== cells.size) err.push('płytki nie pokrywają siatki');
+  const owners = new Map<string, number>(); s.plates.forEach(p => { for (const t of p.teeth) owners.set(k(t), (owners.get(k(t)) ?? 0) + 1); });
+  for (const [q, n] of owners) if (n > 1) err.push(`dwa zaczepy w jednym miejscu ${q}`);
+
+  // kanały: kształt, kolizje, mocowanie
+  const at = new Map<string, ChannelInst>(), joints = new Map<string, Set<string>>(), join = (a: Cell, b: Cell) => { joints.set(k(a), (joints.get(k(a)) ?? new Set()).add(k(b))); joints.set(k(b), (joints.get(k(b)) ?? new Set()).add(k(a))); };
+  const holderCells = new Set<string>();
+  for (const h of s.holders) {
+    for (const q of h.snaps) if (!cells.has(k(q))) err.push(`${h.id}: snap bez otworu ${k(q)}`);
+    if (!h.snaps.length) err.push(`${h.id} bez mocowania`);
+    if (!fits(pack.holder.size(h.spec), pr.printer)) err.push(`${h.id} nie mieści się na drukarce`);
+  }
+  for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under') for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.ox + i * P, y = g.oy + j * P; if (d.outer.x < x + P - 0.5 && d.outer.x + d.outer.w > x + 0.5 && d.outer.y < y + P - 0.5 && d.outer.y + d.outer.d > y + 0.5) { if (holderCells.has(k([i, j]))) err.push(`urządzenia nachodzą na siebie w ${i},${j}`); holderCells.add(k([i, j])); } }
+  for (const c of s.channels) {
+    const q = pack.channel.prints(c.spec);
+    if (!fits(q.base, pr.printer) || !fits(q.lid, pr.printer)) err.push(`${c.id} nie mieści się na drukarce`);
+    if (!c.snaps.length) err.push(`${c.id} bez mocowania`);
+    if (!pack.channel.heights.includes(c.spec.h) || c.spec.h > maxHeight(pr, pack)) err.push(`${c.id}: wysokość spoza katalogu`);
+    if ((c.spec.cuts?.length ?? 0) > pack.channel.maxCuts) err.push(`${c.id}: za dużo wycięć`);
+    const own = new Set(c.cells.map(k));
+    if (own.size !== c.cells.length) err.push(`${c.id}: powtórzone pola`);
+    for (const q2 of c.cells) { const o = at.get(k(q2)); if (o) err.push(`${c.id} nachodzi na ${o.id} w ${k(q2)}`); if (!cells.has(k(q2))) err.push(`${c.id} poza siatką w ${k(q2)}`); if (holderCells.has(k(q2))) err.push(`${c.id} wchodzi w urządzenie`); at.set(k(q2), c); }
+    for (const q2 of c.snaps) if (!own.has(k(q2))) err.push(`${c.id}: snap poza kanałem`);
+    // przejścia wewnątrz elementu, odtworzone tylko z jego opisu
+    const axis = (d: number, n: number) => { const seq: Cell[] = []; for (let t = 0; t <= n; t++) seq.push([c.at[0] + DX[d] * t, c.at[1] + DY[d] * t]); return seq; };
+    const link = (seq: Cell[]) => { for (let t = 1; t < seq.length; t++) join(seq[t - 1], seq[t]); };
+    const S = c.spec, a = pack.channel.arm;
+    if (S.kind === 'I') { if (c.cells.length !== S.w * S.len!) err.push(`${c.id}: długość niezgodna z opisem`); for (let u = 0; u < W; u++) link(axis(c.dirs[0], S.len! - 1).map(q3 => c.dirs[0] % 2 ? [q3[0] + u, q3[1]] : [q3[0], q3[1] + u])); }
+    else {
+      if (S.kind === 'L' || S.kind === 'C') { if (((c.dirs[0] + 1) & 3) !== c.dirs[1]) err.push(`${c.id}: lustrzane ramiona`); }
+      const lens = S.kind === 'L' ? [S.lx!, S.ly!] : S.kind === 'C' ? [S.r!, S.r!] : c.dirs.map(() => a);
+      if (S.kind === 'T' && c.dirs.length !== 3) err.push(`${c.id}: T bez trzech ramion`); if (S.kind === 'X' && c.dirs.length !== 4) err.push(`${c.id}: X bez czterech ramion`);
+      for (let u = 0; u < W; u++) for (let v = 0; v < W; v++) { const o: Cell = [c.at[0] + u, c.at[1] + v]; if (u) join([o[0] - 1, o[1]], o); if (v) join([o[0], o[1] - 1], o); }
+      c.dirs.forEach((d, i) => { for (let u = 0; u < W; u++) { const o: Cell = DX[d] ? [c.at[0] + (DX[d] > 0 ? W - 1 : 0), c.at[1] + u] : [c.at[0] + u, c.at[1] + (DY[d] > 0 ? W - 1 : 0)]; link(Array.from({ length: lens[i] + 1 }, (_, t): Cell => [o[0] + DX[d] * t, o[1] + DY[d] * t])); } });
+    }
+  }
+  // styki: sąsiednie elementy łączą się tylko otwartymi końcami
+  const open = new Map<string, Set<number>>();
+  for (const c of s.channels) {
+    const S = c.spec, mark = (q: Cell, d: number) => open.set(k(q), (open.get(k(q)) ?? new Set()).add(d));
+    const tips: [number, number][] = S.kind === 'I' ? [[c.dirs[0], S.len! - 1], [(c.dirs[0] + 2) & 3, 0]] : c.dirs.map((d, i) => [d, S.kind === 'L' ? [S.lx!, S.ly!][i] : S.kind === 'C' ? S.r! : pack.channel.arm]);
+    for (const [d, l] of tips) for (let u = 0; u < W; u++) {
+      const pos = DX[d] > 0 || DY[d] > 0, off = S.kind === 'I' ? (pos ? l : 0) : pos ? W - 1 + l : -l;
+      mark(DX[d] ? [c.at[0] + off, c.at[1] + u] : [c.at[0] + u, c.at[1] + off], d);
+    }
+  }
+  for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q)!, B = at.get(k(n))!; if (A !== B && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} i ${B.id} mają różne przekroje`); join([i, j], n); } } }
+
+  // kable
+  const load = new Map<string, string[]>(), compat = makeCompat(pr), routed = new Set(s.routes.map(r => r.id)), failed = new Set(s.failed.map(f => f.cable));
+  for (const c of pr.cables) if (routed.has(c.id) === failed.has(c.id)) err.push(`kabel ${c.id}: brak jasnego wyniku`);
+  for (const r of s.routes) {
+    if (r.direct) continue;
+    const c = cab.get(r.id)!, N = r.nodes;
+    if (new Set(N.map(k)).size !== N.length) err.push(`${c.id}: trasa zawraca`);
+    N.forEach((n, i) => {
+      const ch = at.get(k(n)); if (!ch) { err.push(`${c.id}: brak kanału w ${k(n)}`); return; }
+      if (i === 0) return;
+      const p = N[i - 1], dx = Math.sign(n[0] - p[0]), dy = Math.sign(n[1] - p[1]);
+      if (Math.abs(n[0] - p[0]) + Math.abs(n[1] - p[1]) !== W) err.push(`${c.id}: przerwa przy ${k(n)}`);
+      for (let t = 1; t <= W; t++) { const a: Cell = [p[0] + dx * (t - 1), p[1] + dy * (t - 1)], b: Cell = [p[0] + dx * t, p[1] + dy * t]; if (!joints.get(k(a))?.has(k(b))) err.push(`${c.id}: ścianka między ${k(a)} a ${k(b)}`); }
+      const e = [k(p), k(n)].sort().join('|'); load.set(e, [...(load.get(e) ?? []), c.id]);
+    });
+    for (const z of pr.avoid) if (!z.cables.length || z.cables.includes(c.id)) for (const n of N) { const x = g.ox + n[0] * P, y = g.oy + n[1] * P; if (z.x < x + P - 1 && z.x + z.w > x + 1 && z.y < y + P - 1 && z.y + z.d > y + 1) { err.push(`${c.id} wchodzi w obszar do omijania`); break; } }
+    for (const v of c.via) if (!N.some(n => Math.floor(v[0] / W) * W === n[0] && Math.floor(v[1] / W) * W === n[1])) err.push(`${c.id} omija punkt ${k(v)}`);
+    for (const [i, end] of [[0, r.exitA], [N.length - 1, r.exitB]] as const) {
+      const deg = [...(joints.get(k(end!)) ?? [])].length, ch = at.get(k(N[i]))!;
+      if (W === 1 && deg > 1 && !(ch.spec.kind === 'I' && ch.spec.cuts?.some(t => k([ch.at[0] + DX[ch.dirs[0]] * t, ch.at[1] + DY[ch.dirs[0]] * t]) === k(N[i])))) err.push(`${c.id}: wyjście przez ściankę w ${k(N[i])}`);
+    }
+    if (r.needed + 1e-6 < r.length) err.push(`${c.id}: zapas ujemny`);
+  }
+  const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;
+  for (const [e, ids] of load) {
+    const ch = at.get(e.split('|')[0])!, a = ids.reduce((q, i) => q + area(i), 0);
+    if (a > pack.channel.innerArea(W, ch.spec.h) * lim + 1e-6) err.push(`przepełniony ${ch.id}`);
+    for (const i of ids) { if (cab.get(i)!.diameter > ch.spec.h) err.push(`${i} nie mieści się w ${ch.id}`); for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} i ${j} nie mogą iść razem (${pairRule(pr, i, j) ?? 'zasada'})`); }
+  }
+  for (const r of s.routes) for (let i = 1; i + 1 < r.nodes.length; i++) {
+    const [a, b, c] = [r.nodes[i - 1], r.nodes[i], r.nodes[i + 1]]; if (a[0] === c[0] || a[1] === c[1]) continue;
+    const ch = at.get(k(b))!, d = cab.get(r.id)!, A = Math.max(...[[a, b], [b, c]].map(([x, y]) => (load.get([k(x), k(y)].sort().join('|')) ?? []).reduce((q, j) => q + area(j), 0)));
+    if (ch.spec.kind === 'I') err.push(`${r.id} skręca w prostym kanale ${ch.id}`);
+    const oc = occupied(A, ch.spec.h, d.diameter, inner), R = ch.spec.kind === 'C' ? bendInC(pack.channel.curveRadius(W, ch.spec.r!), inner, oc, d.diameter) : bendInL(inner, oc, d.diameter);
+    if (R < d.minBend - 1e-6) err.push(`${r.id}: za ciasny zakręt w ${ch.id} (${R.toFixed(1)} < ${d.minBend})`);
+  }
+  // kable stykające się w jednym elemencie bez wspólnego odcinka: dozwolone tylko prostopadłe skrzyżowanie
+  for (const c of s.channels) if (c.spec.kind === 'T') { const ids = [...new Set(s.routes.filter(r => r.nodes.some(n => k(n) === k(c.at))).map(r => r.id))]; for (const i of ids) for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} i ${j} spotykają się w ${c.id}`); }
+
+  // lista = model
+  const want = new Map<string, number>(); const inc = (q: string) => want.set(q, (want.get(q) ?? 0) + 1);
+  s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h)));
+  const have = new Map(s.bom.filter(r => r.ids.length).map(r => [r.key, r.qty]));
+  if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('lista części nie zgadza się z modelem');
+  const snaps = [...s.channels, ...s.holders].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);
+  if ((s.bom.find(r => r.key === 'snap')?.qty ?? 0) !== snaps) err.push('zła liczba snapów'); if ((s.bom.find(r => r.key === 'screw')?.qty ?? 0) !== screws) err.push('zła liczba wkrętów');
+  return [...new Set(err)];
+}
