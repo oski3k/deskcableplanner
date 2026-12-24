@@ -6,6 +6,9 @@ Stan na 2026-12-24.
 
 - Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
+- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 20 kabli. Sprzęt bez kabli pominięto. Od autora są wymiary blatu i dwa DisplayPorty (3 m i 2 m).
+  Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, sterownik biurka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
+  Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
   i dodatkowych gniazdach, których użytkownik sam nie wybrał, aplikacja mówi w komunikacie. Druga listwa i gniazdko są pod „Coś innego”.
 - Kable (`src/ui/Cables.tsx`): lista urządzeń, a przy każdym jego kable z trzema polami: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”.

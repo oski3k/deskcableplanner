@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { sampleProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { solve } from '../src/engine/solve';
 import type { Project } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
 import { readProject } from '../src/state/io';
 import { getSystem } from '../src/systems';
 
-const pack = getSystem(sampleProject().system);
-const run = (f: (p: Project) => Project) => { const p = f(sampleProject()), s = solve(p, undefined, 2).solutions[0]; expect(validate(p, s, pack)).toEqual([]); return s; };
+const pack = getSystem(benchProject().system);
+const run = (f: (p: Project) => Project) => { const p = f(benchProject()), s = solve(p, undefined, 2).solutions[0]; expect(validate(p, s, pack)).toEqual([]); return s; };
 const solo = (p: Project, ids: string[], v: boolean): Project => ({ ...p, cables: p.cables.map(c => (ids.includes(c.id) ? { ...c, solo: v } : c)) });
 const mates = (s: ReturnType<typeof run>, id: string) => new Set(s.channels.filter(c => c.spec.kind !== 'X' && c.cables.includes(id)).flatMap(c => c.cables).filter(c => c !== id));
 
@@ -17,5 +17,5 @@ describe('wspólne i osobne prowadnice', () => {
   });
   it('zasada „każdy osobno” daje prowadnice z jednym kablem', () => { const s = run(p => ({ ...p, rules: { ...p.rules, mode: 'separate' } })); expect(s.channels.every(c => c.spec.kind === 'X' || c.cables.length === 1)).toBe(true); });
   it('przykład nie potrzebuje dziur w ściankach', () => { for (const preference of ['tidy', 'shortest'] as const) expect(run(p => ({ ...p, rules: { ...p.rules, preference } })).channels.some(c => c.spec.cuts?.length)).toBe(false); });
-  it('ustawienie kabla przechodzi przez zapis projektu', () => { const p = readProject(JSON.parse(JSON.stringify(solo(solo(sampleProject(), ['k2'], true), ['k3'], false)))); expect(p.cables.map(c => c.solo).slice(0, 4)).toEqual([undefined, true, false, undefined]); });
+  it('ustawienie kabla przechodzi przez zapis projektu', () => { const p = readProject(JSON.parse(JSON.stringify(solo(solo(benchProject(), ['k2'], true), ['k3'], false)))); expect(p.cables.map(c => c.solo).slice(0, 4)).toEqual([undefined, true, false, undefined]); });
 });

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mojeBiurko } from '../src/data/mojeBiurko';
 import { namesIn } from '../src/data/names';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { smallProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { projectSafety } from '../src/engine/safety';
 import { solve } from '../src/engine/solve';
 import { validate } from '../src/engine/validate';
@@ -13,11 +14,11 @@ import { randomProject } from './random';
 const wzor = () => JSON.parse(readFileSync('moje-biurko/wzor.json', 'utf8'));
 describe('zapis, wczytanie i link', () => {
   it('projekt wraca bez zmian z pliku i z linku', async () => {
-    for (const p of [sampleProject(), smallProject(), ...Array.from({ length: 12 }, (_, i) => randomProject(i))]) {
+    for (const p of [benchProject(), smallProject(), ...Array.from({ length: 12 }, (_, i) => randomProject(i))]) {
       expect(readProject(JSON.parse(JSON.stringify(p)))).toEqual(p); expect(await decodeProject(await encodeProject(p))).toEqual(p);
     }
   });
-  it('link przykładu jest rozsądnie krótki', async () => { expect((await encodeProject(sampleProject())).length).toBeLessThan(4000); });
+  it('link przykładu jest rozsądnie krótki', async () => { expect((await encodeProject(benchProject())).length).toBeLessThan(4000); });
   it('śmieci są odrzucane, a braki uzupełniane', async () => {
     for (const x of [null, 5, 'a', [], {}, { desk: {} }]) expect(() => readProject(x)).toThrow();
     await expect(decodeProject('zzz')).rejects.toThrow();
@@ -39,17 +40,17 @@ describe('moje biurko', () => {
   it('wartości typowe są jawnie wymienione', () => { expect(mojeBiurko(wzor()).assumed).toContain('Noga lewa: margines = 10 mm'); });
 });
 describe('ostrzeżenia', () => {
-  const codes = (p: ReturnType<typeof sampleProject>) => projectSafety(p).filter(i => i.code === 'off-desk').flatMap(i => i.refs);
+  const codes = (p: ReturnType<typeof benchProject>) => projectSafety(p).filter(i => i.code === 'off-desk').flatMap(i => i.refs);
   it('rzeczy poza blatem, także w wycięciu L', () => {
-    const p = sampleProject(); expect(codes(p)).toEqual([]);
+    const p = benchProject(); expect(codes(p)).toEqual([]);
     p.desk.shape = 'L'; p.desk.notch = { side: 'left', w: 700, d: 500 }; expect(codes(p)).toEqual(['o1']);
   });
   it('zasilacz nie liczy mocy laptopa podwójnie', () => {
-    const p = sampleProject(), over = (max: number) => { p.devices.find(d => d.id === 'strip')!.stripMax = max; p.devices.find(d => d.id === 'psu')!.watts = 100; return projectSafety(p).some(i => i.code === 'overload'); };
+    const p = benchProject(), over = (max: number) => { p.devices.find(d => d.id === 'strip')!.stripMax = max; p.devices.find(d => d.id === 'psu')!.watts = 100; return projectSafety(p).some(i => i.code === 'overload'); };
     expect(over(203)).toBe(false); expect(over(201)).toBe(true); // 2×45 + 12 + 100 = 202 W
   });
 });
 it('nazwy przykładu mają komplet tłumaczeń', () => {
-  const en = namesIn('en', sampleProject()), all = [en.name, ...en.desk.cutouts, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)].map(q => (typeof q === 'string' ? q : q.name));
+  const en = namesIn('en', benchProject()), all = [en.name, ...en.desk.cutouts, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)].map(q => (typeof q === 'string' ? q : q.name));
   expect(all.filter(n => /[ąćęłńóśźż]|Listwa|Gniazd|Zasil|Noga|Obraz|Belka|Lampka/i.test(n))).toEqual([]);
 });

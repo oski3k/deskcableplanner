@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { printer } from '../src/data/presets';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { smallProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { instructions } from '../src/engine/instructions';
 import { printBeds } from '../src/engine/printbeds';
 import { solve } from '../src/engine/solve';
@@ -9,7 +10,7 @@ import { multiboard as pack } from '../src/systems/multiboard';
 import { buildScene } from '../src/three/model';
 import { randomProject } from './random';
 
-describe.each([['przykład', sampleProject()], ['małe', smallProject()], ['losowe 3', randomProject(3)], ['losowe 8', randomProject(8)]])('%s', (_, p) => {
+describe.each([['przykład', benchProject()], ['małe', smallProject()], ['losowe 3', randomProject(3)], ['losowe 8', randomProject(8)]])('%s', (_, p) => {
   const sols = solve(p, undefined, 2).solutions;
   it('model 3D i lista części to te same sztuki', () => {
     for (const s of sols) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { printer } from '../src/data/presets';
-import { sampleProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { solve } from '../src/engine/solve';
 import type { Project, Solution } from '../src/engine/types';
 import { checked } from '../src/engine/check';
@@ -8,7 +8,7 @@ import { validate } from '../src/engine/validate';
 import { multiboard } from '../src/systems/multiboard';
 
 describe('walidator naprawdę wykrywa błędy', () => {
-  const base = () => { const p = sampleProject(); return { p, s: structuredClone(solve(p, undefined, 2).solutions[0]) }; };
+  const base = () => { const p = benchProject(); return { p, s: structuredClone(solve(p, undefined, 2).solutions[0]) }; };
   const { p, s } = base();
   const spoil: [string, (s: Solution, p: Project) => void][] = [
     ['brakujący kanał', t => { t.channels.splice(0, 1); }], ['przesunięty kanał', t => { const c = t.channels[0]; c.cells = c.cells.map(q => [q[0], q[1] - 1]); }],
@@ -23,7 +23,7 @@ describe('walidator naprawdę wykrywa błędy', () => {
 });
 
 describe('kontrola w aplikacji', () => {
-  const p = sampleProject(), r = solve(p, undefined, 2), spoil = (s: Solution): Solution => ({ ...structuredClone(s), plates: s.plates.slice(1) });
+  const p = benchProject(), r = solve(p, undefined, 2), spoil = (s: Solution): Solution => ({ ...structuredClone(s), plates: s.plates.slice(1) });
   it('przepuszcza dobre warianty i odrzuca zepsuty', () => {
     expect(checked(p, r, multiboard).solutions).toEqual(r.solutions);
     expect(checked(p, { ...r, solutions: [spoil(r.solutions[0]), ...r.solutions] }, multiboard).solutions).toEqual(r.solutions);

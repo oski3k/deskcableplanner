@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cable, device, emptyProject, sampleProject } from '../src/data/sample';
+import { cable, device, emptyProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { buildGrid } from '../src/engine/grid';
 import { instructions } from '../src/engine/instructions';
 import { cableShapes } from '../src/engine/paths';
@@ -49,12 +50,12 @@ describe('szpula na nadmiar kabla', () => {
     expect(await decodeProject(await encodeProject(p))).toMatchObject({ cables: [{ bendKnown: true }] });
   });
   it('im większa moc i cieńszy przewód, tym mniej wolno zwinąć', () => {
-    const p = sampleProject(), k = p.cables.find(c => c.to.device === 'strip')!, big = { n: 6 }, full = coolLength(p, pack, k, big); expect(full).toBeGreaterThan(500); expect(full).toBeLessThan(3000); expect(coolLength(p, pack, { ...k, diameter: 6 }, big)).toBeLessThan(full);
+    const p = benchProject(), k = p.cables.find(c => c.to.device === 'strip')!, big = { n: 6 }, full = coolLength(p, pack, k, big); expect(full).toBeGreaterThan(500); expect(full).toBeLessThan(3000); expect(coolLength(p, pack, { ...k, diameter: 6 }, big)).toBeLessThan(full);
     const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!, dev = p.devices.find(d => d.id === m.to.device)!; dev.watts = 40; const low = coolLength(p, pack, m, big); dev.watts = 450; expect(coolLength(p, pack, m, big)).toBeLessThan(low); expect(coolLength(p, pack, p.cables.find(c => c.kind !== 'power')!, big)).toBe(Infinity);
   });
   it('za niski limit wysokości: luźny zwój i podpowiedź', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spools: [], why: 'low' }); expect(codes(s)).toContain('spool-low'); });
   it('wolny kabel do szpuli nie przechodzi nad inną szpulą', () => {
-    const p = sampleProject(); for (const s of solve(p, undefined, 2).solutions) {
+    const p = benchProject(); for (const s of solve(p, undefined, 2).solutions) {
       expect(validate(p, s, pack)).toEqual([]); const g = buildGrid(p, pack), lines = cableShapes(p, s, g, pack);
       for (const q of s.spools) { const b = spoolRect(g, q); for (const o of s.spools) if (o.cable !== q.cable && !q.pass.includes(o.cable)) expect(lines.get(o.cable)!.filter(v => v[2] < 0 && v[0] > b.x + 8 && v[0] < b.x + b.w - 8 && v[1] > b.y + 8 && v[1] < b.y + b.d - 8).length, `${o.cable} nad ${q.id}`).toBe(0); }
     }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Box3 } from 'three';
 import { arrangeIssues, besideMonitor, clash, clashParts, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
-import { device, emptyProject, sampleProject, cable } from '../src/data/sample';
+import { device, emptyProject, cable } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { DEVICES } from '../src/data/presets';
 import { footprint, placeDevices, portWorld } from '../src/engine/devices';
 import { buildGrid, OBSTACLE } from '../src/engine/grid';
@@ -38,12 +39,12 @@ describe('dowolny kąt', () => {
   it('zapis zachowuje kąt i nowe pola, a stary projekt czyta się bez zmian', () => {
     const p = desk([device('monitor', 'm', 'M', 1, 2, { rot: 37, lift: 40, fixed: true, curve: 1500, arm: { x: 700, w: 55, d: 80 } })]); p.desk.seat = { x: 650, y: -300 };
     expect(readProject(JSON.parse(JSON.stringify(p)))).toEqual(p);
-    const old = JSON.parse(JSON.stringify(sampleProject())); delete old.desk.seat; for (const d of old.devices) for (const k of ['lift', 'fixed', 'round', 'curve', 'arm']) delete d[k];
-    expect(readProject(old)).toEqual(sampleProject());
+    const old = JSON.parse(JSON.stringify(benchProject())); delete old.desk.seat; for (const d of old.devices) for (const k of ['lift', 'fixed', 'round', 'curve', 'arm']) delete d[k];
+    expect(readProject(old)).toEqual(benchProject());
     expect(readProject({ ...old, devices: [{ ...old.devices[0], rot: -45 }, { ...old.devices[1], rot: 'x' }] }).devices.map(d => d.rot)).toEqual([315, 0]);
   });
   it('miejsce siedzenia i blokada nie unieważniają układu, a kąt tak', () => {
-    const p = sampleProject(), s = signature(p); expect(signature({ ...p, desk: { ...p.desk, seat: { x: 1, y: 2 } } })).toBe(s); expect(signature({ ...p, devices: p.devices.map(d => ({ ...d, fixed: true })) })).toBe(s);
+    const p = benchProject(), s = signature(p); expect(signature({ ...p, desk: { ...p.desk, seat: { x: 1, y: 2 } } })).toBe(s); expect(signature({ ...p, devices: p.devices.map(d => ({ ...d, fixed: true })) })).toBe(s);
     expect(signature({ ...p, devices: p.devices.map(d => ({ ...d, rot: 45 })) })).not.toBe(s);
   });
 });
@@ -70,7 +71,7 @@ describe('ustawianie', () => {
     expect(clash(m, key)).toBe(false); expect(clash(m, box)).toBe(true); expect(clash(m, { ...box, x: 520 })).toBe(false);
     expect(codes(desk([device('speaker', 'a', 'A', 300, 400), device('speaker', 'b', 'B', 300, 400)]))).toEqual(['clash']);
     expect(codes(desk([device('mat', 'p', 'P', 400, 20), device('keyboard', 'k', 'K', 520, 60), device('mouse', 'y', 'Y', 1000, 80)]))).toEqual([]);
-    expect(codes(sampleProject())).toEqual([]);
+    expect(codes(benchProject())).toEqual([]);
   });
   it('ostrzega o krawędzi, ścianie, przelotce i zacisku', () => {
     expect(codes(desk([device('speaker', 'a', 'A', -60, 300)]))).toEqual(['edge']); expect(codes(desk([device('speaker', 'a', 'A', -400, 300)]))).toEqual(['off-desk']);
@@ -112,7 +113,7 @@ describe('silnik pod kątem', () => {
 describe('nowe zachowania', () => {
   it('zaznacza tylko części, które na siebie wchodzą', () => {
     const m = device('monitor', 'm', 'M', 500, 500), p = desk([m, device('custom', 'b', 'B', 730, 560, { h: 60 }), device('speaker', 's', 'S', 100, 100)]), c = clashParts(p);
-    expect([...c.keys()].sort()).toEqual(['b', 'm']); expect(c.get('m')!.length).toBeLessThan(solids(m).length); expect(clashParts(sampleProject()).size).toBe(0);
+    expect([...c.keys()].sort()).toEqual(['b', 'm']); expect(c.get('m')!.length).toBeLessThan(solids(m).length); expect(clashParts(benchProject()).size).toBe(0);
   });
   it('wysoki sprzęt nie staje sam przed ekranem ani na podkładce', () => {
     let p = desk([]); p.desk.width = 1800; for (const [i, id] of ['monitor', 'mat', 'pc-desk', 'headphones', 'nas', 'mic'].entries()) { const t = DEVICES.find(x => x.id === id)!; p = { ...p, devices: [...p.devices, settle(p, { ...t.make(), id: `${i}`, name: id, x: 0, y: 0 })] }; }

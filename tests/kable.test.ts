@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { addDevice, connect, followNames, freeOutlets, guessCable, withoutStrip, withOutlets, withStrip } from '../src/data/connect';
 import { mojeBiurko } from '../src/data/mojeBiurko';
 import { DEVICES } from '../src/data/presets';
-import { emptyProject, sampleProject, smallProject } from '../src/data/sample';
+import { emptyProject, smallProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { clash } from '../src/engine/arrange';
 import { footprint, inArea } from '../src/engine/devices';
 import { instructions } from '../src/engine/instructions';
@@ -30,7 +31,7 @@ describe('długości kabli', () => {
     expect(b.coil).toMatchObject({ spare: 3000 - b.needed }); expect(b.coil!.at).not.toBeNull(); expect(codes(s)).toContain('too-long');
     const step = instructions(p, s, multiboard).find(q => q.cables[0] === b.id)!; expect(step.lines.some(l => (l.pl.includes('nadmiaru') && l.pl.includes('zepnij opaską')) || l.pl.includes('na szpulę'))).toBe(true);
   });
-  it('długość trasy to prawdziwa droga od gniazda do gniazda', () => { for (const r of best(sampleProject()).routes) expect(r.length).toBeCloseTo(r.channelLength + polyLen(r.startFree) + polyLen(r.endFree), 3); });
+  it('długość trasy to prawdziwa droga od gniazda do gniazda', () => { for (const r of best(benchProject()).routes) expect(r.length).toBeCloseTo(r.channelLength + polyLen(r.startFree) + polyLen(r.endFree), 3); });
   it('za krótki kabel psuje układ, mówi ile brakuje i jaki kupić', () => {
     const s = best(desk(700)), i = s.issues.find(q => q.code === 'too-short')!; expect(s.ok).toBe(false); expect(i.level).toBe('error'); expect(i.text.pl).toContain('700 mm'); expect(i.fix!.pl).toContain(`${shopLength(s.routes[0].needed)} mm`); expect(s.failed).toEqual([]);
   });
@@ -58,7 +59,7 @@ describe('miejsce listwy', () => {
 
 describe('prąd bez listwy', () => {
   it('wszystko trafia do gniazdka, każdy kabel w osobne gniazdo, a długości zostają', () => {
-    const p = sampleProject(), r = withoutStrip(p, 'pl'), q = r.project; expect(q.devices.some(d => d.strip)).toBe(false); expect(q.cables).toHaveLength(p.cables.length - 1); expect(r.notes.length).toBe(1);
+    const p = benchProject(), r = withoutStrip(p, 'pl'), q = r.project; expect(q.devices.some(d => d.strip)).toBe(false); expect(q.cables).toHaveLength(p.cables.length - 1); expect(r.notes.length).toBe(1);
     const used = q.cables.filter(c => c.from.device === 'wall').map(c => c.from.port); expect(new Set(used).size).toBe(used.length); expect(used).toHaveLength(4); for (const c of q.cables) expect(c.owned).toBe(p.cables.find(o => o.id === c.id)!.owned);
     const s = best(q); expect(s.failed).toEqual([]); expect(s.issues.some(i => i.code === 'port-busy')).toBe(false); expect(instructions(q, s, multiboard).at(-1)!.lines.at(-1)!.pl).not.toContain('listwę');
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { printer } from '../src/data/presets';
-import { cable, device, sampleProject, smallProject } from '../src/data/sample';
+import { cable, device, smallProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { solve } from '../src/engine/solve';
 import type { Lock, Project, Solution } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
@@ -13,7 +14,7 @@ export const common = (s: Solution, a: string, b: string) => { const B = edges(s
 
 describe('blokady', () => {
   it('zablokowana trasa i przesunięty odcinek nie zmieniają się po przeliczeniu', () => {
-    const p = sampleProject(), s = solve(p, undefined, 3).solutions[0], r = s.routes.find(q => q.id === 'k8')!;
+    const p = benchProject(), s = solve(p, undefined, 3).solutions[0], r = s.routes.find(q => q.id === 'k8')!;
     p.devices = p.devices.map(d => { const q = s.devices.find(x => x.id === d.id)!; return d.zone === 'under' ? { ...d, pinned: true, x: q.rect.x, y: q.rect.y, rot: q.rot } : d; });
     p.locks = [{ id: 'l', kind: 'cable', cables: ['k8'], cells: r.nodes, w: s.width }];
     p.rules.preference = 'filament'; p.cables = p.cables.filter(c => c.id !== 'k7');

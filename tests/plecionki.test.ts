@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { autowire } from '../src/data/autowire';
 import { addDevice, tie, tieOffers } from '../src/data/connect';
-import { cable, device, sampleProject } from '../src/data/sample';
+import { cable, device } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { bundleable } from '../src/engine/bundles';
 import { instructions } from '../src/engine/instructions';
 import { solve } from '../src/engine/solve';
@@ -16,7 +17,7 @@ const best = (p: Project): Solution => { const r = solve(p, undefined, 2); for (
 const all = (p: Project) => tieOffers(p).reduce((q, o) => tie(q, o.device.id, o.all.map(c => c.id)), p);
 /** Komputer z sześcioma kablami: prąd, dwa obrazy i trzy do huba pod blatem. */
 function withPc(zone: 'top' | 'floor'): Project {
-  let p = sampleProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap' && d.id !== 'dock'), cables: p.cables.filter(c => ![c.from.device, c.to.device].some(d => d === 'lap' || d === 'dock')) };
+  let p = benchProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap' && d.id !== 'dock'), cables: p.cables.filter(c => ![c.from.device, c.to.device].some(d => d === 'lap' || d === 'dock')) };
   p = autowire(addDevice(p, 'pl', 'pc-floor').project, 'pl').project; const pc = p.devices.find(d => d.template === 'pc-floor')!, used = new Set(p.cables.flatMap(c => [c.from, c.to]).filter(e => e.device === pc.id).map(e => e.port));
   if (zone === 'top') Object.assign(pc, { zone, x: 760, y: 200, w: 180, d: 200, h: 180, ports: pc.ports.map((o, i) => ({ ...o, side: 'back', offset: 15 + i * 18 })) });
   p.devices.push(device('hub', 'hx', 'Hub X', 0, 0)); const free = pc.ports.filter(o => !used.has(o.id) && o.kind !== 'power'), need = 6 - bundleable(p, pc.id).length;
@@ -25,7 +26,7 @@ function withPc(zone: 'top' | 'floor'): Project {
 }
 
 describe('plecionki', () => {
-  const m = sampleProject(), mon = m.devices.find(d => d.template === 'monitor')!, two = tie(m, mon.id, bundleable(m, mon.id).map(c => c.id)), s = best(two);
+  const m = benchProject(), mon = m.devices.find(d => d.template === 'monitor')!, two = tie(m, mon.id, bundleable(m, mon.id).map(c => c.id)), s = best(two);
   it('proponuje spięcie, gdy od sprzętu idą co najmniej dwa kable, i niczego nie spina samo', () => {
     expect(tieOffers(m).map(o => o.device.id)).toContain(mon.id); expect(tieOffers(m).every(o => o.all.length > 1 && !o.on.length)).toBe(true); expect(best(m).bundles).toEqual([]);
     expect(tie(two, mon.id, [two.bundles[0].cables[0]]).bundles).toEqual([]);

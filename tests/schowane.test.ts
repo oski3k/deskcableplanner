@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDevice } from '../src/data/connect';
 import { autowire } from '../src/data/autowire';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { smallProject } from '../src/data/sample';
+import { benchProject } from './biurko';
 import { threads } from '../src/engine/drops';
 import { buildGrid } from '../src/engine/grid';
 import { instructions } from '../src/engine/instructions';
@@ -13,11 +14,11 @@ import { multiboard as pack } from '../src/systems/multiboard';
 
 /** Przykład z komputerem na podłodze zamiast laptopa; kable obrazu mają zapas na wspólne zejście. */
 function withPc(): Project {
-  let p = sampleProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap'), cables: p.cables.filter(c => c.from.device !== 'lap' && c.to.device !== 'lap') };
+  let p = benchProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap'), cables: p.cables.filter(c => c.from.device !== 'lap' && c.to.device !== 'lap') };
   const a = addDevice(p, 'pl', 'pc-floor'); p = autowire(a.project, 'pl', a.id).project; p.cables.forEach(c => { if (c.kind === 'video') c.owned = 3000; }); return p;
 }
 const best = (p: Project, n = 3): Solution => { const r = solve(p, undefined, n); for (const s of r.solutions) expect(validate(p, s, pack)).toEqual([]); return r.solutions[0]; };
-const p = sampleProject(), s = best(p, 8);
+const p = benchProject(), s = best(p, 8);
 
 describe('kable schowane pod blatem', () => {
   it('cały nadmiar z przykładu leży na szpulach stojących na trasach, a pudełek na kable nie ma', () => {
@@ -49,4 +50,4 @@ describe('zejścia do podłogi i ściany', () => {
   it('montaż opisuje każdy uchwyt i zejście', () => { const st = instructions(q, r, pack), ids = new Set(st.flatMap(x => x.ids)); for (const x of [...r.holders, ...r.drops]) expect(ids.has(x.id), x.id).toBe(true); });
 });
 
-it('wyłączone chowanie wraca do zwojów na opasce', () => { const q = sampleProject(); q.rules.hide = false; const t = best(q); expect(t.drops).toEqual([]); expect(t.spools).toEqual([]); expect(t.routes.some(r => r.coil?.at)).toBe(true); });
+it('wyłączone chowanie wraca do zwojów na opasce', () => { const q = benchProject(); q.rules.hide = false; const t = best(q); expect(t.drops).toEqual([]); expect(t.spools).toEqual([]); expect(t.routes.some(r => r.coil?.at)).toBe(true); });
