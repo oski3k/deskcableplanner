@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { cable as mkCable } from '../data/sample';
 import { guessPorts } from '../data/connect';
+import { wiredGear } from '../data/guide';
 import { CABLES, KIND_COLORS } from '../data/presets';
 import { clashParts, facing, magnet, seatOf, turned } from '../engine/arrange';
 import { placedNow } from '../engine/devices';
@@ -94,6 +95,13 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   const cable = build ? cur?.cables[0] ?? null : live && sel?.t === 'cable' && (step === 'layout' || step === 'cables') ? sel.id : null;
   const picked = useMemo((): Pick => (cable ? { cable, strength: three ? 0.36 : 0.44 } : build || step !== 'layout' ? {} : sel?.t === 'parts' ? { ids: parts, key: sel.key ?? null, strength: 0.4 } : {}), [cable, build, step, sel, parts, three]);
   useEffect(() => { world?.select(picked); }, [world, picked, shape, opt, live ? sol : null]);
+
+  // Krok Kable: wybrane urządzenie lub kabel chowa pozostałe kable. Przy łączeniu portów widać wszystkie.
+  const only = useMemo((): Set<string> | null => {
+    if (step !== 'cables' || tool === 'link') return null; if (sel?.t === 'cable') return new Set([sel.id]);
+    return sel?.t === 'device' && wiredGear(pr).some(d => d.id === sel.id) ? new Set(pr.cables.filter(o => o.from.device === sel.id || o.to.device === sel.id).map(o => o.id)) : null;
+  }, [step, tool, sel, pr.cables, pr.devices]);
+  useEffect(() => { world?.only(only); }, [world, only]);
 
   /* ---- kamera ---- */
   const last = useRef({ view: '', size: '' }), near = step === 'cables' && live, above = step === 'devices' && pr.devices.find(d => sel?.t === 'device' && d.id === sel.id)?.zone !== 'under';
@@ -206,7 +214,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       <svg className="under" viewBox={vb} aria-hidden="true"><path d={deskPath(pr, q)} transform={`translate(${q.W * 0.01} ${q.H * 0.01}) scale(.98)`} /></svg>
       <canvas ref={canvas} onPointerDownCapture={e => { press.current = [e.clientX, e.clientY]; }} onPointerUp={tap} role="img" aria-label={t('Model 3D biurka', '3D model of the desk')} aria-hidden={!three} />
       <svg ref={svg} className={`over tool-${tool} step-${step}${drag ? ' dragging' : ''}`} viewBox={vb} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? t('Rysunek biurka od spodu', 'Desk drawing from below') : t('Rysunek biurka z góry', 'Desk drawing from above')}>
-        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={(step === 'devices' || (step === 'layout' && live)) && sel?.t === 'device' && !lifted ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size && sel?.t !== 'device'} marks={build || parts.size > 0} spin={!!chosen && !chosen.fixed && chosen.zone !== 'wall'} angle={drag?.k === 'spin' ? `${drag.rot}°${drag.d.zone === 'top' && drag.rot === facing(pr, drag.d) ? t(' do Ciebie', ' facing you') : ''}` : null} bad={bad} seat={placing ? seat : null} ghosts={bottom ? step === 'devices' || wiring : step === 'cables' && !three} focus={step === 'cables' && sel?.t === 'device' ? sel.id : null} ruler={ruler} inch={unit === 'in'} t={t} len={len}>
+        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} at={step === 'cables' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={(step === 'devices' || (step === 'layout' && live)) && sel?.t === 'device' && !lifted ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size && sel?.t !== 'device'} marks={build || parts.size > 0} spin={!!chosen && !chosen.fixed && chosen.zone !== 'wall'} angle={drag?.k === 'spin' ? `${drag.rot}°${drag.d.zone === 'top' && drag.rot === facing(pr, drag.d) ? t(' do Ciebie', ' facing you') : ''}` : null} bad={bad} seat={placing ? seat : null} ghosts={bottom ? step === 'devices' || wiring : step === 'cables' && !three} focus={step === 'cables' && sel?.t === 'device' ? sel.id : null} only={only} ruler={ruler} inch={unit === 'in'} t={t} len={len}>
           {guides.map((l, i) => { const [a, b] = l.map(v => q.p(...v)); return <path key={i} className="guide" d={`M${a.join(' ')}L${b.join(' ')}`} />; })}{ghost.map((r, i) => <rect key={i} className="shift" {...r} />)}{lifted && <rect className="shift" {...q.r(lifted)} />}{band && <rect className={`band ${drag?.k === 'rect' ? drag.act : ''}`} {...band} />}
         </Drawing>
       </svg>

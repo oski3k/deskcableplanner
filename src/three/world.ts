@@ -23,7 +23,7 @@ const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const
 
 export class World {
   readonly stage: Stage; private root: THREE.Group | null = null; private ctl!: OrbitControls; private pose: Pose = { q: new THREE.Quaternion(0, 1, 0, 0), t: V(), h: 1000, fov: FLAT };
-  private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private tall = 0; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
+  private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private tall = 0; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private cableOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
   /** wywoływane po każdej zmianie kadru w 3D */
   onOrbit: () => void = () => {};
   constructor(private canvas: HTMLCanvasElement) {
@@ -89,8 +89,8 @@ export class World {
     const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0);
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
-    this.veil(0); this.showLids(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
-    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = isLid(q); q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)) && /* opaska dopiero na gotowym zwoju */ (q.userData.kind !== 'strap' || k > 0.85); } } this.stage.draw(true); };
+    this.veil(0); this.showLids(); this.showCables(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
+    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = isLid(q); q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)) && this.cableShown(q) && /* opaska dopiero na gotowym zwoju */ (q.userData.kind !== 'strap' || k > 0.85); } } this.stage.draw(true); };
     step(0); this.run('join', tween(1500, step));
   }
   /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
@@ -105,6 +105,12 @@ export class World {
   private showLids() { this.root?.children.forEach(o => { if (!isLid(o)) return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
   /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */
   lids(on: boolean, only: Set<string> | null = null) { this.lidOnly = only; if (on === this.lidsOn) { this.showLids(); this.stage.draw(true); return; } this.lidsOn = on; const a = this.lidK, b = on ? 1 : 0; this.run('lids', tween(480, k => { this.lidK = a + (b - a) * inOut(k); this.showLids(); this.stage.draw(true); })); }
+
+  /** Kabel, jego opaska albo oplot. Oplot zostaje, gdy idzie w nim choć jeden pokazywany kabel. */
+  private cableShown(o: THREE.Object3D) { const u = o.userData, l = this.cableOnly; return !l || (u.kind === 'bundle' ? (u.cables as string[]).some(id => l.has(id)) : u.kind !== 'cable' && u.kind !== 'strap' || l.has(u.cable as string)); }
+  private showCables() { this.root?.children.forEach(o => { if (['cable', 'strap', 'bundle'].includes(o.userData.kind as string)) o.visible = this.cableShown(o); }); }
+  /** Zostawia w modelu tylko podane kable, null pokazuje wszystkie. */
+  only(ids: Set<string> | null) { if (ids === this.cableOnly) return; this.cableOnly = ids; this.showCables(); this.stage.draw(true); }
 
   /** Zaznaczenie: wszystko poza wybraną częścią blaknie do koloru strony. */
   select(p: Pick) { this.picked = p; this.showLids(); this.veil(280); }
