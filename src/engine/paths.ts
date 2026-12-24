@@ -62,6 +62,15 @@ const hang = (l: P3[]) => l.flatMap((p, i): P3[] => {
   const n = Math.min(9, Math.round(L / 45)), sag = Math.min(p[2], b[2]) < 0 ? Math.min(34, L * 0.09) : 0, lx = -(b[1] - p[1]) / L, ly = (b[0] - p[0]) / L;
   return [p, ...Array.from({ length: n - 1 }, (_, k): P3 => { const t = (k + 1) / n, w = Math.min(16, L * 0.05) * Math.sin(Math.PI * 2 * t); return [p[0] + (b[0] - p[0]) * t + lx * w, p[1] + (b[1] - p[1]) * t + ly * w, p[2] + (b[2] - p[2]) * t - sag * Math.sin(Math.PI * t)]; })];
 });
+/**
+ * Kabel między wylotem kanału a wtyczką: wychodzi na wprost przez otwarty koniec, a do wtyczki dochodzi w jej osi, jednym łagodnym łukiem.
+ * face: środek otwartego końca, out: kierunek wylotu, tip: koniec wtyczki albo krawędź blatu, prev: poprzedni punkt kabla, z którego wynika kierunek w tip.
+ */
+function lead(face: P3, out: readonly [number, number], tip: P3, prev: P3): P3[] {
+  const L = dist(face, tip), l = dist(prev, tip) || 1, h = Math.min(70, L * 0.42), down = Math.abs(tip[2] - prev[2]) > l * 0.7, u = tip.map((v, k) => (v - prev[k]) / l), room = (k: number) => Math.min(h, Math.max(14, k * 0.65)), /* łuk nie wybiega dalej, niż jest miejsca między wylotem a wtyczką */ f = room((tip[0] - face[0]) * out[0] + (tip[1] - face[1]) * out[1]), e = down ? Math.min(28, h) : room((face[0] - tip[0]) * u[0] + (face[1] - tip[1]) * u[1]), top = Math.max(face[2], tip[2]), sag = Math.min(24, L * 0.07), n = Math.max(3, Math.ceil(L / 12));
+  const a: P3 = [face[0] + out[0] * f, face[1] + out[1] * f, face[2]], b = tip.map((v, k) => v + u[k] * e) as P3;
+  return Array.from({ length: n + 1 }, (_, i): P3 => { const t = i / n, s = 1 - t, p = [0, 1, 2].map(k => face[k] * s ** 3 + 3 * a[k] * s * s * t + 3 * b[k] * s * t * t + tip[k] * t ** 3); return [p[0], p[1], Math.min(top, p[2] - sag * Math.sin(Math.PI * t))]; });
+}
 /** Przebieg plecionki: ta sama linia, po której w jej środku biegną kable. */
 export const bundleShape = (b: BundleInst): P3[] => smooth(hang(b.path));
 /** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
@@ -89,7 +98,18 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
     const a = ri * 1.55 + 0.4;
     const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
-    const pts = [...hang(tied[0] ? q.from : q.from.map(spread)), ...axis, ...hang(tied[1] ? q.to : q.to.map(spread))];
+    /** Odcinek od wylotu do sprzętu, liczony od kanału. Przy szpuli lub zwoju na samym końcu kabel idzie jak dotąd. */
+    const loose = (l: P3[], end: 'a' | 'b'): P3[] => {
+      const N = r.nodes, at = end === 'a' ? N[0] : N[N.length - 1], next = end === 'a' ? N[1] : N[N.length - 2], tip = l[1], prev = l[2]; if (r.direct || !at || !tip || !prev || r.coil?.at) return hang(l);
+      if (reels.some(o => !o.sp.inline || o.sp.cells.some(n => String(n) === String(at)))) return hang(l);
+      const mid: P3 = [g.ox + (at[0] + s.width / 2) * g.p, g.oy + (at[1] + s.width / 2) * g.p, zc], lane = ln.get(r.id) ?? 0; let out: [number, number];
+      if (next) out = [Math.sign(at[0] - next[0]), Math.sign(at[1] - next[1])];
+      else { // kanał o jednym polu: każdy koniec kabla wychodzi swoją stroną
+        const k = s.channels.find(o => o.cells.some(n => String(n) === String(at)))?.dirs[0] ?? 0, away = end === 'a' ? r.endFree[1] : r.startFree[r.startFree.length - 2], w = (tip[k % 2] - (away?.[k % 2] ?? mid[k % 2])) < 0 ? -1 : 1; out = k % 2 ? [0, w] : [w, 0]; }
+      const far = s.width * g.p / 2 + 6, face: P3 = [mid[0] + out[0] * far + Math.abs(out[1]) * lane, mid[1] + out[1] * far + Math.abs(out[0]) * lane, zc];
+      return [l[0], ...lead(face, out, tip, prev), ...hang(l.slice(1)).slice(1)];
+    }, turned = (l: P3[]) => [...l].reverse();
+    const pts = [...turned(loose(turned(tied[0] ? q.from : q.from.map(spread)), 'a')), ...axis, ...loose(tied[1] ? q.to : q.to.map(spread), 'b')];
     // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
     ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
       const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top' || d.arm || tied[end]) return;

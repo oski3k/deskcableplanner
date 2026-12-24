@@ -48,8 +48,8 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   const special = (n: number) => net.reach[n] >= arm;
   const isL = (n: number) => special(n) && !net.wound[n] && !net.needC[n] && [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)).length === 2;
 
-  /** pojedyncze pole bez sąsiadów kładziemy tak, by oba wyloty były wolne */
-  const flat = (n: number) => net.isOpen(net.step(n, 0)) && net.isOpen(net.step(n, 2));
+  /** pojedyncze pole bez sąsiadów kładziemy tak, by oba wyloty były wolne i patrzyły na wtyczki */
+  const flat = (n: number) => net.level(n);
   // proste odcinki
   for (const horiz of [true, false]) {
     const f = horiz ? 0 : 1, b = opp(f);
