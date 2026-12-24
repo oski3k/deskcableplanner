@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { BRAND } from '../config/brand';
 import { followNames } from '../data/connect';
 import { freshProject, ownGear } from '../data/guide';
+import { namesIn } from '../data/names';
+import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
@@ -105,6 +107,10 @@ export async function start() {
     try { const p = await decodeProject(m[1]); s.load(p); s.set({ step: p.cables.length ? 'layout' : 'devices', view: p.cables.length ? 'bottom' : 'top' }); s.set({ msg: { pl: 'Otwarto projekt z linku. Poprzedni wróci po naciśnięciu Cofnij.', en: 'Opened the project from the link. Undo brings back your previous one.' } }); }
     catch { s.set({ msg: { pl: 'Link jest uszkodzony lub niepełny. Pokazuję Twój ostatni projekt.', en: 'The link is damaged or incomplete. Showing your last project.' } }); }
     history.replaceState(null, '', location.pathname + location.search);
+  } else if (isOldSample(s.project) && read('sample') !== SAMPLE) {
+    // raz: kto po Cofnij woli stary przykład, ten go zachowa
+    write('sample', SAMPLE); s.load(namesIn(s.lang, sampleProject()));
+    s.set({ msg: { pl: 'Przykładowe biurko ma nową wersję. Poprzednia wróci po naciśnięciu Cofnij.', en: 'The example desk has a new version. Undo brings back the previous one.' } });
   }
   // w krokach z formularzem nic nie liczymy, dopóki ktoś nie poprosi o układ
   if (['layout', 'parts', 'assembly'].includes(useStore.getState().step)) useStore.getState().solve();

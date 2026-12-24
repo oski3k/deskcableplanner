@@ -51,6 +51,8 @@ export const warm = (pr: Project, pack: SystemPack, c: Cable) => !!pack.spool &&
 export const spoolLow = (pr: Project, pack: SystemPack) => pack.spool!.inner <= pr.rules.maxHeight || pr.devices.some(d => d.zone === 'under' && d.h >= pack.spool!.height);
 /** Ile nadmiaru mieści jedna szpula. */
 const holds = (pr: Project, pack: SystemPack, c: Cable, s: SpoolSpec, under = 0) => Math.min(winding(pack, s, c, under).capacity, coolLength(pr, pack, c, s));
+/** Ile nadmiaru zostanie poza szpulami tego zestawu. */
+export const unwound = (pr: Project, pack: SystemPack, c: Cable, l: Want[], spare: number) => spare - l.reduce((a, q) => a + holds(pr, pack, c, pack.spool!.sizes.find(s => s.n === q.n)!), 0);
 /** Rozdziela nadmiar na kolejne szpule. */
 const share = (caps: number[], spare: number) => { let rest = spare; return caps.map(h => { const v = Math.min(h, rest); rest -= v; return v; }); };
 /** Zestawy szpul na ten nadmiar, od najmniejszego (jedna szpula albo kilka na jednym kablu), albo powód, dla którego żaden się nie nadaje. */

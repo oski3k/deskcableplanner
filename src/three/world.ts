@@ -45,9 +45,10 @@ export class World {
     cam.fov = p.fov; const deep = Math.hypot(D.w, D.d) + 900; cam.near = Math.max(5, d - deep); cam.far = d + deep; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const s = smooth(-0.12, 0.35, z.z), free = this.flat ? 0 : Math.min(1, Math.log(p.fov / FLAT) / Math.log(LENS / FLAT)), st = this.stage, turned = s !== this.side;
     if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
-    const top = s > 0.02 ? D.t + 20 + s * 1500 : D.t + 30, back = free > 0.5 && s < 0.5 ? D.d + 30 : 1e5, low = free > 0.5 ? -170 : -1e5, cut = CUT.uTop.value !== top || CUT.uBack.value !== back; CUT.uTop.value = top; CUT.uBack.value = back; CUT.uLow.value = low;
-    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, s); o.visible = s > 0.03; } if (u.zone === 'wall') o.visible = free < 0.5; });
-    const r = p.h / 2 * Math.hypot(1, cam.aspect) * 1.1 + 80; st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null; st.close = r < st.radius * 0.8 ? { at: p.t.clone().setZ(0), r } : null;
+    // sprzęt na blacie znika tylko na płaskim rysunku od spodu; w 3D widać go z każdej strony
+    const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), low = free > 0.5 ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
+    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.zone === 'wall') o.visible = free < 0.5; });
+    st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null;
     st.draw(turned || cut);
   }
   private fromControls() { const { cam } = this.stage; this.apply({ q: cam.quaternion.clone(), t: this.ctl.target.clone(), h: 2 * cam.position.distanceTo(this.ctl.target) * Math.tan(cam.fov * Math.PI / 360), fov: cam.fov }, true); this.onOrbit(); }
@@ -85,7 +86,7 @@ export class World {
   /** Podmienia model. `join`: 'all' składa wszystko, zbiór składa tylko podane części, null pokazuje od razu. */
   build(pr: Project, sol: Solution | null, pack: SystemPack, o: SceneOptions, join: 'all' | Set<string> | null) {
     this.halt('join'); if (this.root) { this.stage.scene.remove(this.root); disposeTree(this.root); }
-    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0); this.stage.radius = Math.hypot(D.width, D.depth) / 2 + 80;
+    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0);
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
     this.veil(0); this.showLids(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
@@ -96,12 +97,12 @@ export class World {
   nudge(id: string, dx: number, dy: number, turn = 0) {
     for (const o of [...(this.root?.children ?? [])]) {
       const u = o.userData; if (u.device === id || u.obstacle === id) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
-      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); disposeTree(o); o.clear(); o.add(...n.children); o.traverse(q => { q.castShadow = q.receiveShadow = true; }); }
+      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); disposeTree(o); o.clear(); o.add(...n.children); }
     }
     this.stage.draw(true);
   }
   private lidShown(o: THREE.Object3D) { return this.lidK > 0.01 && !this.picked.cable && (!this.lidOnly || this.lidOnly.has(o.userData.id as string)); }
-  private showLids() { this.root?.children.forEach(o => { if (!isLid(o)) return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); o.castShadow = this.lidK > 0.4; mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
+  private showLids() { this.root?.children.forEach(o => { if (!isLid(o)) return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
   /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */
   lids(on: boolean, only: Set<string> | null = null) { this.lidOnly = only; if (on === this.lidsOn) { this.showLids(); this.stage.draw(true); return; } this.lidsOn = on; const a = this.lidK, b = on ? 1 : 0; this.run('lids', tween(480, k => { this.lidK = a + (b - a) * inOut(k); this.showLids(); this.stage.draw(true); })); }
 

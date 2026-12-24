@@ -3,8 +3,8 @@
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; -webkit-mask-image: linear-gradient(to top, transparent, #000 18px); mask-image: linear-gradient(to top, transparent, #000 18px); }
 .stage canvas, .stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { opacity: 0; transition: opacity .5s var(--ease); outline: none; } .ready canvas { opacity: 1; }
-.free canvas { cursor: grab; filter: drop-shadow(0 30px 28px rgba(52, 36, 20, .28)); } .free canvas:active { cursor: grabbing; }
-.under { pointer-events: none; filter: drop-shadow(0 26px 24px rgba(52, 36, 20, .3)) drop-shadow(0 4px 9px rgba(52, 36, 20, .16)); transition: opacity .2s; } .under path { fill: #a87a4b; stroke-linejoin: round; } .free .under, .moving .under { opacity: 0; transition-duration: .08s; }
+.free canvas { cursor: grab; } .free canvas:active { cursor: grabbing; }
+.under { pointer-events: none; transition: opacity .2s; } .under path { fill: #a87a4b; stroke-linejoin: round; } .free .under, .moving .under { opacity: 0; transition-duration: .08s; }
 .over { user-select: none; -webkit-user-select: none; font-family: var(--sans); transition: opacity .3s var(--ease); cursor: grab; } .over.dragging { cursor: grabbing; } .moving .over { opacity: 0; transition-duration: .08s; } .free .over { opacity: 0; visibility: hidden; pointer-events: none; }
 .over path, .over rect, .over circle, .over ellipse, .pplan path, .pplan rect, .pplan circle, .pplan ellipse { vector-effect: non-scaling-stroke; }
 .over text, .pplan text { text-anchor: middle; dominant-baseline: central; fill: var(--ink); font-weight: 500; pointer-events: none; } .over text.num, .pplan text.num { font-family: var(--mono); } text.start { text-anchor: end !important; } text.end { text-anchor: start !important; }

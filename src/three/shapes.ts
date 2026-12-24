@@ -52,7 +52,7 @@ export const ringGeometry = (pack: SystemPack) => fit(loft(8, [[12.5, 0], [12.5,
 export const nodeGeometry = (pack: SystemPack) => fit(merge([ext(shape([[HD, 0], [0, HD], [-HD, 0], [0, -HD]], [[0, 0, 3.75]]), T, 0, 0, 10), loft(16, [[3.75, T], [3.3, T + 0.55], [3.3, T + 1.1], [3.02, T + 1.6], [3.3, T + 2.1], [3.3, T + 5.8], [3.75, 0]])]), pack);
 /** Brzeg płytki między dwoma polami: trójkąt po stronie d. */
 export const edgeGeometry = (d: number, pack: SystemPack) => { const u: V2 = [DX[d], DY[d]], v: V2 = [-u[1], u[0]]; return fit(ext(shape([[v[0] * HD, v[1] * HD], [-v[0] * HD, -v[1] * HD], [u[0] * HD, u[1] * HD]]), T, 0), pack); };
-/** Uproszczone wersje części, których są setki. Widać je tylko w ruchu na słabszym sprzęcie, w cieniach i z daleka. */
+/** Uproszczone wersje części, których są setki. Widać je tylko w ruchu na słabszym sprzęcie i z daleka. */
 export const ringLite = (pack: SystemPack) => fit(loft(8, [[12.5, T], [11.6, T], [11.1, T + 1], [11.1, 0]], Math.PI / 8), pack);
 export const nodeLite = (pack: SystemPack) => { const s = shape([[HD, 0], [0, HD], [-HD, 0], [0, -HD]], [[0, 0, 3.3]]), cap = new THREE.ShapeGeometry(s, 4).translate(0, 0, T); return fit(merge([cap, loft(8, [[3.1, T], [3.1, 0]])]), pack); };
 export const snapLite = (pack: SystemPack, end: number) => { const k = pack.pitch / 25; return loft(8, [[11, 0], [11, -6.4], [8.6, -6.4], [8.6, -9.4], [7.5, -9.4], [7.5, -end], [2.6, -end], [2.6, -end + 3.4], [0.01, -end + 3.4]]).scale(k, k, pack.plate.thickness / 6.4); };

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onMonitor } from '../engine/arrange';
 import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
 import { floorZ } from '../engine/ends';
@@ -99,8 +100,8 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     const used = new Set(usedPorts(pr, d.id).keys()), b = body(['gear', { ...d, id: '', name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false, lift: 0, ports: d.ports.map(p => ({ ...p, name: '' })) }, [...used]], () => gear(d, used)), q = new THREE.Group(), r = a.rect; b.position.set(-d.w / 2, -d.d / 2, 0); q.add(b); q.rotation.z = a.rot * Math.PI / 180;
     q.position.set(r.x + r.w / 2, r.y + r.d / 2, under ? -th - pack.holder.back : d.zone === 'wall' ? Math.min(-40, floorZ(pr) + d.z) : D.thickness + d.lift); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
     if (d.zone !== 'top') continue;
-    if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
-    else if (d.lift > 12 && d.template !== 'webcam') { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
+    if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot, low: d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
+    else if (d.lift > 12 && d.template !== 'webcam' && !onMonitor(pr, d)) { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
   }
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
@@ -109,7 +110,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spools.length) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
-  root.traverse(q => { q.castShadow = q.receiveShadow = true; const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
+  root.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
   return root;
 }
 /** Łańcuch albo osłona od spodu płytki do dolnego końca. */
@@ -132,7 +133,6 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
   else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
   else if (t.screw) { const q = screwGeometry(pack.screw.length, true); put(q.head, steel()); put(q.slot, dark()); }
-  g.traverse(q => { q.castShadow = q.receiveShadow = true; });
   return g;
 }
 export const disposeTree = (o: THREE.Object3D) => o.traverse(q => { const m = q as THREE.Mesh; m.geometry?.dispose(); for (const k of ['lite', 'full']) (q.userData[k] as THREE.BufferGeometry | undefined)?.dispose(); const a = m.material; (Array.isArray(a) ? a : a ? [a] : []).forEach(x => x.dispose()); });

@@ -108,11 +108,12 @@ export function plugRect(pw: { x: number; y: number; dir: number | null }, l: nu
   const L = l + 5;
   return { x: DX[pw.dir] ? (DX[pw.dir] > 0 ? pw.x : pw.x - L) : pw.x - w / 2, y: DY[pw.dir] ? (DY[pw.dir] > 0 ? pw.y : pw.y - L) : pw.y - w / 2, w: DX[pw.dir] ? L : w, d: DY[pw.dir] ? L : w };
 }
-/** Droga kabla od portu sprzętu na blacie do samego blatu. Przy monitorze na ramieniu biegnie wzdłuż ramienia do zacisku. */
+/** Droga kabla od portu sprzętu na blacie do samego blatu. Przy monitorze na ramieniu opada za ekranem i dopiero pod nim idzie do zacisku. */
 export function topLead(pr: Project, d: Device, w: PortAt): P3[] {
   const t = pr.desk.thickness, z = t + w.z; if (!d.arm) return [[w.x, w.y, z], [w.x, w.y, t + 5]];
   const y = pr.desk.depth - 30, k = w.u && d.template === 'monitor' ? d.d - monitorParts(d).housing : 0;
-  return [[w.x - (w.u?.[0] ?? 0) * k, w.y - (w.u?.[1] ?? 0) * k, z], [d.arm.x, y, z], [d.arm.x, y, t + 5]];
+  const X = w.x - (w.u?.[0] ?? 0) * k, Y = w.y - (w.u?.[1] ?? 0) * k, low = Math.min(z, t + Math.max(20, d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) - 5));
+  return [[X, Y, z], [X, Y, low], [d.arm.x, y, low], [d.arm.x, y, t + 5]];
 }
 /** Sprawdza, czy odcinek pod blatem omija przeszkody, zaciski i podane urządzenia, także te pod kątem. */
 export function clearLine(pr: Project, near: { d: Device; at: PlacedDevice }[]) {

@@ -1,6 +1,6 @@
 import { bodyPoly, footprint, placedNow } from './devices';
 import { clamps, notchRect } from './grid';
-import { bounds, depth, frontEnds, inside, norm, placedSolids, rectPoly, rotOf, toDesk, type Pt } from './shape';
+import { bounds, depth, frontEnds, inside, norm, outline, placedSolids, rectPoly, rotOf, toDesk, type Pt } from './shape';
 import type { Device, Issue, Project, Rect } from './types';
 import { T } from './util';
 
@@ -28,6 +28,9 @@ export function seatOf(pr: Project): { x: number; y: number } {
 export function facing(pr: Project, d: Device): number {
   const s = seatOf(pr), [cx, cy] = centre(d), x = s.x - cx, y = s.y - cy; return Math.hypot(x, y) < 1 ? norm(d.rot) : norm(Math.round(Math.atan2(x, -y) * 180 / Math.PI));
 }
+
+/** Sprzęt zaczepiony na górnej krawędzi monitora, np. lampka. Trzyma go monitor, więc nie potrzebuje podstawki. */
+export const onMonitor = (pr: Project, d: Device) => d.zone === 'top' && pr.devices.some(o => o.id !== d.id && o.zone === 'top' && o.template === 'monitor' && Math.abs(o.lift + o.h - d.lift) < 15 && inside(outline(o, rectOf(o), rotOf(o), 30), ...centre(d)));
 
 /** Pary, które zajmują to samo miejsce na tej samej wysokości. */
 export function clash(a: Device, b: Device): boolean {

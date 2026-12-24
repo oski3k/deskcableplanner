@@ -9,7 +9,7 @@ import { deviceName, directPath, endCands, lattice, type Direct, type Lattice } 
 import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { busyCells, freePath, openLength, planCoils, planSpools, shortage } from './lengths';
 import { makePlates, minimalCells } from './plates';
-import { COIL_FROM, laidSpool, spoolSets, windCoil } from './spools';
+import { COIL_FROM, laidSpool, spoolSets, unwound, windCoil } from './spools';
 import { bendInC, bendInL, Net, occupied, type Cand, type RCable, type Route, type Weights } from './router';
 import { bundleIssues, projectSafety, resultSafety } from './safety';
 import type { BundleInst, Cable, CableRoute, Cell, ChannelInst, Coil, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult, SpoolInst } from './types';
@@ -150,7 +150,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
     // najpierw szpule na prostych odcinkach tej samej trasy: nic jej nie wydłuża i nie trzeba szukać nowej
     if (sets.length) { net.build([...routes, [id, r]]); let same: Route | null = null; for (const set of sets) { const l = net.inlay(c, r, set); if (l) { same = { ...r, spools: l }; break; } } const ok = same && net.build([...routes, [id, same]]); net.build(routes); if (ok) return same!; }
     for (const set of sets) for (const l of set.length > 1 && set[0].n !== set[set.length - 1].n ? [set, [...set].reverse()] : [set]) {
-      const q = seek(id, { ...c, spools: l }, w, (r.cost ?? 0) + DETOUR * (l.length + 1)); if (q && spare(q) >= COIL_FROM / 2 * l.length && spare(q) <= spare(r) + 100) return q;
+      const q = seek(id, { ...c, spools: l }, w, (r.cost ?? 0) + DETOUR * (l.length + 1)); if (q && spare(q) >= COIL_FROM / 2 * l.length && spare(q) <= spare(r) + 100 && /* na krótszej drodze zostaje więcej kabla */ unwound(pr, pack, o, l, spare(q)) < COIL_FROM) return q;
     }
     return r;
   };

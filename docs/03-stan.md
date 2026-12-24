@@ -6,7 +6,7 @@ Stan na 2026-12-24.
 
 - Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
-- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 20 kabli. Sprzęt bez kabli pominięto. Od autora są wymiary blatu i dwa DisplayPorty (3 m i 2 m).
+- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 19 kabli. Sprzęt bez kabli pominięto. Od autora są wymiary blatu i dwa DisplayPorty (3 m i 2 m).
   Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, sterownik biurka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
@@ -65,7 +65,7 @@ Stan na 2026-12-24.
 - Nowy sprzęt sam znajduje wolne miejsce, a drugi monitor staje obok pierwszego, skierowany do osoby przy biurku.
 - Gdy dwa monitory się nie mieszczą, aplikacja odsuwa pierwszy, chyba że użytkownik już go ruszył.
 - Zacisk ramienia monitora zajmuje też miejsce pod blatem i kanały go omijają.
-- Długość kabla uwzględnia wysokość monitora nad blatem i drogę wzdłuż ramienia.
+- Długość kabla uwzględnia wysokość monitora nad blatem i drogę za ekranem do zacisku ramienia.
 - Kolejne 80 losowych biurek łączy długości i rejony z kątami, podniesieniami i ramionami.
 
 - Kontrola działa też w aplikacji: układ z błędem nie jest pokazywany jako gotowy. Z algorytmem dzieli tylko kilka wzorów (zgięcie, wypełnienie, zgodność kabli).
@@ -79,7 +79,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Jedyny motyw jest jasny, niezależnie od ustawień systemu. Wydruk i PDF są białe.
 - Rysunek z góry, od spodu i widok 3D to ten sam model: drewniany blat, wydruki z widocznymi warstwami, gwinty, profile kanałów, sprzęt. Na wierzchu leżą wymiary, linijka i podpisy.
 - Na telefonie wszystkie kroki są na dolnym pasku. W krokach z formularzem rysunek jest u góry, a w Układzie i Montażu blat stoi pionowo.
-- Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu dostaje miękkie cienie.
+- Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu wygładza krawędzie. Cieni nie ma, bo migotały i spowalniały widok.
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.
 - Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund, a w podglądzie wbudowanym w aplikację Claude ponad minutę.

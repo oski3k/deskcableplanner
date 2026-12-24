@@ -1,5 +1,8 @@
 import type { Cable, Device, Port, Project } from '../engine/types';
 import { DEFAULT_SYSTEM } from '../systems';
+import { facing, turned } from '../engine/arrange';
+import { footprint } from '../engine/devices';
+import { frontEnds, toDesk } from '../engine/shape';
 import { ARM, CABLES, DEVICES, newCable, printer } from './presets';
 
 export const device = (tpl: string, id: string, name: string, x: number, y: number, over: Partial<Device> = {}): Device => ({ ...DEVICES.find(d => d.id === tpl)!.make(), id, name, x, y, ...over });
@@ -34,24 +37,28 @@ export function sampleProject(): Project {
   p.obstacles = [
     { id: 'o1', name: 'Noga lewa', kind: 'leg', x: 330, y: 60, w: 80, d: 400, h: 700, margin: 10 }, { id: 'o2', name: 'Noga prawa', kind: 'leg', x: 1360, y: 60, w: 80, d: 400, h: 700, margin: 10 },
     { id: 'o3', name: 'Belka ramy', kind: 'beam', x: 410, y: 300, w: 950, d: 50, h: 40, margin: 5 }];
-  // Naprawdę oba ramiona mają wspólny zacisk przy x = 480, ale kable środkowego monitora schodzą prosto za blat, więc jego zacisk stoi tam, gdzie one
-  const screen = { h: 477, lift: 40, arm: { ...ARM, x: 480 } };
+  // oba ramiona wychodzą z jednego zacisku pod miejscem, w którym stykają się monitory
+  const screen = { h: 477, lift: 40, arm: { ...ARM, x: 600 } };
   p.devices = [
     device('strip', 'strip', 'Listwa', 1060, 575, { w: 380, pinned: true, ports: [port('in', 'Zasilanie', 'power', 'in', 'left', 30), ...[1, 2, 3, 4, 5, 6].map(n => port(`out${n}`, `Gniazdo ${n}`, 'power', 'out', 'front', 10 + n * 50))] }),
     device('wall-power', 'wall', 'Gniazdko', 1450, wall),
     device('router', 'wifi', 'Wi-Fi', 1680, wall, { zone: 'wall', z: 300, w: 80, d: 50, h: 90, weight: 150, watts: 0, ports: [port('lan', 'LAN', 'data', 'both', 'front', 40)] }),
-    device('monitor', 'mon1', 'Monitor lewy', 60, 200, { ...screen, w: 615, rot: 28, watts: 28 }),
-    device('monitor', 'mon2', 'Monitor środkowy', 640, 330, { ...screen, w: 613, watts: 65, arm: { ...ARM, x: 945 } }),
-    device('custom', 'bar', 'Lampka na monitorze', 740, 390, { w: 410, d: 30, h: 25, lift: screen.lift + screen.h, watts: 5, weight: 400, ports: [port('usb', 'USB', 'data', 'in', 'back', 205)] }),
+    device('monitor', 'mon1', 'Monitor lewy', 0, 0, { ...screen, w: 615, rot: 36, watts: 28 }),
+    device('monitor', 'mon2', 'Monitor środkowy', 515, 550, { ...screen, w: 613, watts: 65 }),
+    device('custom', 'bar', 'Lampka na monitorze', 617, 610, { w: 410, d: 30, h: 25, lift: screen.lift + screen.h, watts: 5, weight: 400, ports: [port('usb', 'USB', 'data', 'in', 'back', 205)] }),
     device('psu', 'psu1', 'Zasilacz monitora L', 0, 0, { watts: 0 }), device('psu', 'psu2', 'Zasilacz monitora Ś', 0, 0, { watts: 0 }),
     device('pc-floor', 'pc', 'Komputer', 1545, 30, { zone: 'under', mount: 'own', anyRot: false, w: 205, d: 413, h: 448, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 20), port('dp1', 'DisplayPort 1', 'video', 'out', 'back', 55), port('dp2', 'DisplayPort 2', 'video', 'out', 'back', 80), port('usb1', 'USB 1', 'data', 'out', 'back', 105), port('usb2', 'USB 2', 'data', 'out', 'back', 125), port('usb3', 'USB 3', 'data', 'out', 'back', 145), port('lan', 'LAN', 'data', 'both', 'back', 165), port('aud', 'Audio', 'audio', 'out', 'back', 185)] }),
-    device('speaker', 'spk1', 'Głośnik lewy', 130, 455, { w: 228, d: 184, h: 140, watts: 0, ports: [port('in', 'Sygnał', 'audio', 'in', 'back', 185)] }),
-    device('speaker', 'spk2', 'Głośnik prawy', 1600, 440, { w: 140, d: 198, h: 228, watts: 42, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 35), port('in', 'Sygnał', 'audio', 'in', 'back', 70), port('out', 'Głośnik lewy', 'audio', 'out', 'back', 105), port('jack', 'Słuchawki', 'audio', 'out', 'front', 110)] }),
+    device('speaker', 'spk1', 'Głośnik lewy', 51, 408, { w: 228, d: 184, h: 140, watts: 0, ports: [port('in', 'Sygnał', 'audio', 'in', 'back', 185)] }),
+    device('speaker', 'spk2', 'Głośnik prawy', 1573, 428, { w: 140, d: 198, h: 228, watts: 42, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 35), port('in', 'Sygnał', 'audio', 'in', 'back', 70), port('out', 'Głośnik lewy', 'audio', 'out', 'back', 105), port('jack', 'Słuchawki', 'audio', 'out', 'front', 110)] }),
     device('dock', 'dock', 'Stacja dokująca', 1290, 470, { w: 210, d: 160, h: 40, watts: 67, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 85), port('usb', 'USB', 'data', 'in', 'back', 30), port('host', 'Do laptopa', 'data', 'out', 'right', 80)] }),
-    device('laptop', 'lap', 'Laptop', 1260, 130, { w: 312, d: 221, h: 16, weight: 1600, watts: 0 }),
-    device('hub', 'hub', 'Hub USB', 0, 0), device('mic', 'mic', 'Mikrofon', 1640, 60), device('headphones', 'ear', 'Słuchawki', 1595, 230),
+    device('laptop', 'lap', 'Laptop', 1250, 130, { w: 312, d: 221, h: 16, weight: 1600, watts: 0 }),
+    device('hub', 'hub', 'Hub USB', 0, 0), device('mic', 'mic', 'Mikrofon', 1640, 60),
     device('custom', 'lift', 'Sterownik biurka', 450, 400, { zone: 'under', mount: 'own', w: 230, d: 90, h: 40, weight: 800, watts: 200, ports: [port('ac', 'Zasilanie', 'power', 'in', 'right', 45)] }),
   ];
+  // głośniki i laptop patrzą na osobę, a lewy monitor dotyka rogiem środkowego, który stoi równo z tylną krawędzią
+  p.devices = p.devices.map(d => (['spk1', 'spk2', 'lap'].includes(d.id) ? { ...d, ...turned(d, facing(p, d)) } : d));
+  const mon = (id: string) => p.devices.find(d => d.id === id)!, corner = (d: Device, k: 0 | 1) => toDesk(d, { x: d.x, y: d.y, ...footprint(d) }, d.rot, ...frontEnds(d)[k]), a = corner(mon('mon2'), 0), b = corner(mon('mon1'), 1);
+  p.devices = p.devices.map(d => (d.id === 'mon1' ? { ...d, x: Math.round(a[0] - 3 - b[0]), y: Math.round(a[1] - b[1]) } : d));
   p.cables = [
     cable('strip-lead', 'k1', 'Przewód listwy', 'wall.o1', 'strip.in'), cable('c13', 'k2', 'Zasilanie komputera', 'strip.out1', 'pc.ac'),
     cable('flat', 'k3', 'Zasilacz monitora L', 'strip.out2', 'psu1.ac'), cable('dc', 'k4', 'Zasilanie monitora L', 'psu1.dc', 'mon1.ac'),
@@ -62,10 +69,17 @@ export function sampleProject(): Project {
     cable('usbc', 'k12', 'Ładowarka stacji', 'strip.out5', 'dock.ac', { kind: 'power', color: '#ea8a4a', plugA: { w: 50, h: 28, l: 63 } }),
     cable('usbc', 'k13', 'USB-C do laptopa', 'dock.host', 'lap.usbc', { way: 'free' }), cable('usba', 'k14', 'USB stacji', 'pc.usb2', 'dock.usb'),
     cable('usba', 'k15', 'USB huba', 'pc.usb3', 'hub.up'), cable('usba', 'k16', 'Zasilanie lampki', 'hub.p1', 'bar.usb'), cable('usba', 'k17', 'Mikrofon', 'pc.usb1', 'mic.usb'),
-    cable('audio', 'k18', 'Słuchawki', 'spk2.jack', 'ear.jack', { way: 'free' }), cable('lan', 'k19', 'Internet', 'wifi.lan', 'pc.lan'), cable('flat', 'k20', 'Zasilanie sterownika', 'strip.out6', 'lift.ac'),
+    cable('lan', 'k18', 'Internet', 'wifi.lan', 'pc.lan'), cable('flat', 'k19', 'Zasilanie sterownika', 'strip.out6', 'lift.ac'),
   ];
   return p;
 }
+/** Numer wersji przykładu. Podnieś po każdej zmianie, a poprzedni wygląd dopisz do `isOldSample`. */
+export const SAMPLE = '3';
+/** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650 ze stojakiem na słuchawki. */
+export const isOldSample = (p: Project) => {
+  const ids = p.devices.map(d => d.id).join(), size = `${p.desk.width}x${p.desk.depth}`; if (!['Przykładowe biurko', 'Example desk'].includes(p.name)) return false;
+  return (size === '1600x750' && ids === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (size === '1770x650' && ids === 'strip,wall,wifi,mon1,mon2,bar,psu1,psu2,pc,spk1,spk2,dock,lap,hub,mic,ear,lift' && p.cables.length === 20);
+};
 /** Najmniejszy pełny przebieg: jedna listwa i trzy kable. */
 export function smallProject(): Project {
   count = 0;

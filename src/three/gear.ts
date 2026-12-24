@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { monitorParts } from '../engine/shape';
+import { cosSin, monitorParts } from '../engine/shape';
 import type { Device } from '../engine/types';
 import { plain } from './materials';
 import { box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './shapes';
@@ -85,16 +85,16 @@ export function riser(d: Device, up: number): THREE.Group {
   const g = new THREE.Group(), t = Math.min(12, up * 0.3), m = 10, w = d.w + 2 * m, D = d.d + 2 * m, put = (geo: THREE.BufferGeometry) => g.add(new THREE.Mesh(geo, plain(0xe6e4df, 0.55)));
   put(box(-m, -m, up - t, w, D, up, 8, 1.5)); if (up - t > 4) put(merge([box(-m + 6, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1), box(w - m - 6 - t, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1)])); return g;
 }
-/** Ramię monitora: szczęka na tylnej krawędzi, słupek i dwa człony do pleców ekranu. Współrzędne blatu, z=0 to spód blatu. */
-export function monitorArm(a: { x: number; w: number; d: number }, back: number, th: number, to: { x: number; y: number; z: number; rot: number }): THREE.Group {
-  const g = new THREE.Group(), put = (geo: THREE.BufferGeometry, c = 0x2a2c30, r = 0.45, m = 0.35) => g.add(new THREE.Mesh(geo, plain(c, r, m))), px = a.x, py = back - 34, R = 17, z = Math.max(th + 60, to.z), W = Math.min(a.w, 90);
+/** Ramię monitora: szczęka na tylnej krawędzi, niski słupek, człon pod ekranem i drugi, który wznosi się już za ekranem. `low` to wysokość dolnego brzegu ekranu nad blatem. Współrzędne blatu, z=0 to spód blatu. */
+export function monitorArm(a: { x: number; w: number; d: number }, back: number, th: number, to: { x: number; y: number; z: number; rot: number; low: number }): THREE.Group {
+  const g = new THREE.Group(), put = (geo: THREE.BufferGeometry, c = 0x2a2c30, r = 0.45, m = 0.35) => g.add(new THREE.Mesh(geo, plain(c, r, m))), px = a.x, py = back - 34, R = 17, z = Math.max(th + 60, to.z), zl = th + Math.min(110, Math.max(34, to.low - 34)), W = Math.min(a.w, 90);
   put(box(px - W / 2, back - Math.min(a.d, 90), th, W, Math.min(a.d, 90) + 8, th + 9, 8, 2)); put(box(px - W / 2, back + 1, -46, W, 8, th + 9, 3, 1.5)); put(box(px - W / 2, back - a.d * 0.8, -46, W, a.d * 0.8 + 9, -38, 6, 2)); put(loft(24, [[5, -4], [5, -60], [11, -60], [11, -68], [0.01, -68]]).translate(px, back - a.d * 0.45, 0), 0xd4d6d9, 0.36, 0.55); put(loft(32, [[20, 0], [20, -4], [0.01, -4]]).translate(px, back - a.d * 0.45, 0));
-  put(new THREE.CylinderGeometry(R, R, z + 26 - th, 32).rotateX(Math.PI / 2).translate(px, py, (z + 26 + th) / 2), 0xc3c5c8, 0.42, 0.45);
-  // Łokieć po tej stronie, na której zostaje więcej miejsca od ściany; zawsze przed tylną krawędzią, gdy się da.
-  const dx = to.x - px, dy = to.y - py, L = Math.hypot(dx, dy) || 1, l = Math.max(L * 0.56, 150), off = Math.sqrt(Math.max(0, l * l - L * L / 4)), s = -Math.sign(dx || 1), ex = px + dx / 2 + s * -dy / L * off, ey = py + dy / 2 + s * dx / L * off;
-  const bar = (x0: number, y0: number, x1: number, y1: number, h: number) => { const n = Math.hypot(x1 - x0, y1 - y0); if (n > 1) put(box(-15, -15, h - 13, n + 30, 30, h + 13, 14, 5).rotateZ(Math.atan2(y1 - y0, x1 - x0)).translate(x0, y0, 0), 0xc3c5c8, 0.42, 0.45); };
-  bar(px, py, ex, ey, z + 14); bar(ex, ey, to.x, to.y, z - 14); put(new THREE.CylinderGeometry(16, 16, 58, 28).rotateX(Math.PI / 2).translate(ex, ey, z));
-  const t = to.rot * Math.PI / 180, hub = merge([box(-50, -20, -50, 100, 6, 50, 6, 1.5), box(-13, -16, -16, 26, 18, 16, 5, 2)]).rotateZ(t).translate(to.x, to.y, z - 14); put(hub); return g;
+  put(new THREE.CylinderGeometry(R, R, zl + 16 - th, 32).rotateX(Math.PI / 2).translate(px, py, (zl + 16 + th) / 2), 0xc3c5c8, 0.42, 0.45);
+  // Łokieć stoi za plecami ekranu, w stronę słupka, więc żaden człon nie przechodzi przez ekran.
+  const [c, s] = cosSin(to.rot), u = ((px - to.x) * c + (py - to.y) * s) * 0.6, ex = to.x + u * c - s * 24, ey = to.y + u * s + c * 24;
+  const bar = (a: [number, number, number], b: [number, number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.hypot(dx, dy), n = Math.hypot(f, b[2] - a[2]); if (n > 1) put(box(-15, -15, -13, n + 30, 30, 13, 14, 5).rotateY(-Math.atan2(b[2] - a[2], f)).rotateZ(Math.atan2(dy, dx)).translate(...a), 0xc3c5c8, 0.42, 0.45); };
+  bar([px, py, zl], [ex, ey, zl]); bar([ex, ey, zl + 28], [to.x, to.y, z]); put(new THREE.CylinderGeometry(16, 16, 58, 28).rotateX(Math.PI / 2).translate(ex, ey, zl + 14));
+  const t = to.rot * Math.PI / 180, hub = merge([box(-50, -20, -50, 100, 6, 50, 6, 1.5), box(-13, -16, -16, 26, 18, 16, 5, 2)]).rotateZ(t).translate(to.x, to.y, z); put(hub); return g;
 }
 /** Rama i inne przeszkody pod blatem. Długa noga to stopa ramy z wkrętami i mocowaniem kolumny. */
 export function obstacle(kind: string, o: { x: number; y: number; w: number; d: number; h: number }): THREE.Group {
