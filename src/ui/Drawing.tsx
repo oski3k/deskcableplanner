@@ -45,12 +45,18 @@ function Dim({ a, b, s, q, k, at = 0.5 }: { a: [number, number]; b: [number, num
 }
 const Corners = ({ r, k }: { r: { x: number; y: number; width: number; height: number }; k: number }) => { const g = 5 * k, c = Math.min(16 * k, r.width / 2 + g, r.height / 2 + g), x0 = r.x - g, y0 = r.y - g, x1 = r.x + r.width + g, y1 = r.y + r.height + g, d = `M${x0} ${y0 + c}V${y0}H${x0 + c}M${x1 - c} ${y0}H${x1}V${y0 + c}M${x1} ${y1 - c}V${y1}H${x1 - c}M${x0 + c} ${y1}H${x0}V${y1 - c}`; return <g className="corners"><path d={d} /><path d={d} /></g>; };
 
-/** Podpisy nad blatem z cienką kreską do urządzenia, rozsunięte tak, żeby się nie nakładały. Gniazdko w ścianie ma podpis obok siebie. */
+/** Podpisy nad blatem z cienką kreską do urządzenia, rozsunięte tak, żeby się nie nakładały. Gniazdko w ścianie ma podpis obok siebie, a gdy przecięłaby go kreska, nad sobą. */
 function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean; at: [number, number]; r: { x: number; y: number; width: number; height: number } }[]; q: Proj; k: number }) {
-  if (q.turn) return null; const f = 13 * k, wide = (n: string) => n.length * f * 0.56 + 14 * k, walls = list.filter(o => o.wall).map(o => ({ ...o, x: o.r.x + o.r.width + 8 * k, y: o.r.y + o.r.height / 2 })), l = list.filter(o => !o.wall).map(o => ({ ...o, w: wide(o.name), x: o.at[0] })).sort((a, b) => a.x - b.x);
+  if (q.turn) return null; const f = 13 * k, len = (n: string) => n.length * f * 0.56, wide = (n: string) => len(n) + 14 * k, l = list.filter(o => !o.wall).map(o => ({ ...o, w: wide(o.name), x: o.at[0] })).sort((a, b) => a.x - b.x);
   for (let n = 0; n < 24; n++) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], gap = b.x - a.x - (a.w + b.w) / 2; if (gap < 0) { a.x += gap / 2; b.x -= gap / 2; } }
-  const hit = walls.some(o => l.some(b => b.x + b.w / 2 > o.r.x - 8 * k && b.x - b.w / 2 < o.x + wide(o.name))), y = hit ? Math.min(-26 * k, ...walls.map(o => o.y - 22 * k)) : -26 * k;
-  return <g className="names">{l.map(o => <g key={o.id}><path d={`M${f1(o.at[0])} ${f1(o.at[1])}V${f1(-13 * k)}L${f1(o.x)} ${f1(y + 10 * k)}`} /><circle cx={o.at[0]} cy={o.at[1]} r={3 * k} /><text x={o.x} y={y} fontSize={f}>{o.name}</text></g>)}{walls.map(o => <text key={o.id} className="end" x={o.x} y={o.y} fontSize={f}>{o.name}</text>)}</g>;
+  const all = list.filter(o => o.wall), walls = all.map(o => {
+    const w = len(o.name), spots = [{ x: o.r.x + o.r.width + 8 * k, y: o.r.y + o.r.height / 2 }, { x: o.r.x + o.r.width / 2 - w / 2, y: o.r.y - f * 0.8 }];
+    const clear = (s: { x: number; y: number }) => !l.some(b => b.at[0] > s.x - 5 * k && b.at[0] < s.x + w + 5 * k) && !all.some(b => b.id !== o.id && b.r.x < s.x + w + 5 * k && b.r.x + b.r.width > s.x - 5 * k);
+    return { ...o, ...(spots.find(clear) ?? spots[0]) };
+  });
+  // gdy podpisy ścienne sięgają pod górne, kreski idą prosto aż ponad nie i dopiero tam skręcają
+  const hit = walls.some(o => l.some(b => b.x + b.w / 2 > Math.min(o.x, o.r.x) - 8 * k && b.x - b.w / 2 < o.x + wide(o.name))), knee = hit ? Math.min(-13 * k, ...walls.map(o => Math.min(o.y - f * 0.7, o.r.y) - 3 * k)) : -13 * k, y = hit ? knee - 24 * k : -26 * k;
+  return <g className="names">{l.map(o => <g key={o.id}><path d={`M${f1(o.at[0])} ${f1(o.at[1])}V${f1(knee)}L${f1(o.x)} ${f1(y + 10 * k)}`} /><circle cx={o.at[0]} cy={o.at[1]} r={3 * k} /><text x={o.x} y={y} fontSize={f}>{o.name}</text></g>)}{walls.map(o => <text key={o.id} className="end" x={o.x} y={o.y} fontSize={f}>{o.name}</text>)}</g>;
 }
 function Ruler({ q, k, pr, pack, inch, t }: { q: Proj; k: number; pr: Project; pack: SystemPack; inch: boolean; t: DrawingProps['t'] }) {
   const u = inch ? 25.4 : 1, D = pr.desk, sizes = inch ? [2, 5, 10, 20, 50] : [50, 100, 200, 500, 1000], big = (sizes.find(v => v * u / k >= 58) ?? sizes[sizes.length - 1]) * u, mid = big / 2, small = inch ? u : pack.pitch, f = 11.5 * k, y0 = q.H + 9 * k, x0 = q.W + 9 * k, W = D.width, H = D.depth, is = (v: number, m: number) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
@@ -93,7 +99,7 @@ export function Drawing(p: DrawingProps) {
     {D.cutouts.map(c => { const r = q.r(c); return <g key={c.id} data-h={`cutout:${c.id}`} className={photo ? 'hit' : 'cut'}>{c.round ? <ellipse cx={r.x + r.width / 2} cy={r.y + r.height / 2} rx={r.width / 2} ry={r.height / 2} /> : <rect {...r} rx={3} />}</g>; })}
     {q.bottom && pr.obstacles.map(o => <rect key={o.id} data-h={`obstacle:${o.id}`} className={photo ? 'hit' : 'obs'} {...q.r(o)}><title>{o.name}</title></rect>)}
     {q.bottom && [...chans, ...reels].map(({ c, fill, line: l }) => <g key={c.id} data-h={`part:${c.id}`} className={photo ? 'hit chan' : 'chan flat'}><path d={fill} />{!photo && <path className="line" d={l} />}</g>)}
-    {(p.ink && p.cable ? [...wires].sort((a, b) => Number(a.id === p.cable) - Number(b.id === p.cable)) : wires).map(w => { const l = paths.get(w.id); return <g key={w.id} data-h={`cable:${w.id}`} className="wire">{!photo && <path d={l} stroke={w.c.color} strokeWidth={5} opacity={p.cable && p.cable !== w.id ? 0.25 : 1} />}{p.ink && p.cable === w.id && <><path d={l} stroke="#fff" strokeWidth={7 * k} /><path d={l} stroke={w.c.color} strokeWidth={3.6 * k} /></>}<path className="grab" d={l}><title>{w.c.name}</title></path></g>; })}
+    {(p.ink && p.cable ? [...wires].sort((a, b) => Number(a.id === p.cable) - Number(b.id === p.cable)) : wires).map(w => { const l = paths.get(w.id); return <g key={w.id} data-h={`cable:${w.id}`} className="wire">{!photo && <path d={l} stroke={w.c.color} strokeWidth={5} opacity={p.cable && p.cable !== w.id ? 0.25 : 1} />}{p.ink && p.cable === w.id && <><path d={l} stroke="#fff" strokeWidth={8} /><path d={l} stroke={w.c.color} strokeWidth={4.5} /></>}<path className="grab" d={l}><title>{w.c.name}</title></path></g>; })}
     {braids.map(({ b, l }) => <path key={b.id} className="braid" d={l} strokeWidth={b.d} />)}
     {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{d.name}</title></g>)}
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
