@@ -35,6 +35,8 @@ export function addWired(p0: Project, lang: Lang, template: string): Added {
     p = { ...p, devices: p.devices.map(d => (d.id === mains.id ? withOutlets(p, q, n, lang) : d)) };
     notes.push(T(`Zabrakło gniazd, więc „${mains.name}” ma ich teraz ${n}. Popraw, jeśli Twoja ma inaczej.`, `Sockets ran out, so “${mains.name}” now has ${n}. Correct this if yours differs.`));
   }
+  // stacja czekała na laptopa: teraz dostaje prąd i monitory, zanim te trafią prosto do laptopa
+  if (template === 'laptop') ids.unshift(...p.devices.filter(d => d.template === 'dock').map(d => d.id));
   for (const id of ids) p = autowire(p, lang, id).project;
   // gdy nowe urządzenie dostało wolny monitor od stacji, reszta monitorów wraca tam, skąd je zabrano
   if (template === 'dock') for (const m of p.devices.filter(d => d.template === 'monitor')) if (!p.cables.some(c => c.kind === 'video' && c.to.device === m.id)) p = autowire(p, lang, m.id).project;

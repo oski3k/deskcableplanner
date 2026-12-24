@@ -18,7 +18,7 @@ describe('prowadzenie krok po kroku', () => {
   });
   it('laptop dostaje zasilacz i aplikacja o tym mówi', () => {
     const r = addWired(freshProject('pl'), 'pl', 'laptop'); expect(pairs(r.project)).toEqual(['psu>laptop', 'strip>psu', 'wall-power>strip']); expect(r.notes[0].pl).toContain('zasilacz laptopa');
-    expect(add('dock', 'laptop').devices.some(d => d.template === 'psu')).toBe(false); expect(pairs(add('laptop', 'dock'))).toEqual(pairs(add('dock', 'laptop')));
+    expect(add('dock', 'laptop').devices.some(d => d.template === 'psu')).toBe(false); expect(pairs(add('laptop', 'dock'))).toEqual(pairs(add('dock', 'laptop'))); expect(pairs(add('dock', 'monitor', 'laptop'))).toEqual(pairs(add('laptop', 'monitor', 'dock')));
   });
   it('stacja dodana po laptopie przejmuje monitor, ale nie rusza kabla z wpisaną długością', () => {
     const a = add('laptop', 'monitor'), b = addWired(a, 'pl', 'dock').project; expect(pairs(b)).toContain('dock>monitor'); expect(pairs(b)).toContain('dock>laptop'); expect(pairs(b)).not.toContain('laptop>monitor'); sound(b);
