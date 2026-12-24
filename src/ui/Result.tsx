@@ -71,20 +71,21 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   useEffect(() => { if (sel?.t === 'device') setPlace(true); if (sel?.t === 'cable') setCables(true); }, [sel]);
   if (running || !result || stale) return <Waiting title={t('Układ', 'Layout')} />;
   if (!sol) return <><Head title={t('Nie znalazłem układu', 'No layout found')} /><Issues list={result.issues} /></>;
-  const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), infos = issues.filter(i => i.level === 'info'), under = pr.devices.some(d => d.zone === 'under' && placedNow(d, sol)), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
+  const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), infos = issues.filter(i => i.level === 'info'), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  const list = <More title={t('Kable', 'Cables') + ` (${pr.cables.length})`} on={cables} toggle={setCables}><CableList sol={sol} /></More>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t('Najlepszy znaleziony układ', 'Best layout found')}</h1><p>{lang === 'pl' ? plural(m.parts, 'część', 'części', 'części') : `${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Szczegóły', 'Details')}</button></div><Issues list={issues.filter(i => i.level === 'error')} /><Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p>{list}<Variants /><ChannelChoice short /><BundleBox short /><UnderList sol={sol} /><Issues list={issues.filter(i => i.level !== 'error')} /></Reveal></div>;
+  const list = <More title={t('Kable i długości', 'Cables and lengths') + ` (${pr.cables.length})`} on={cables} toggle={setCables}><CableList sol={sol} /></More>;
+  const change = <More title={t('Zmień układ', 'Change the layout')} on={place} toggle={setPlace}><section><span className="lab">{t('Warianty i ilość filamentu', 'Variants and filament')}</span><Variants /></section><UnderList sol={sol} /><ChannelChoice short /><BundleBox short /></More>;
+  const notes = (l: Issue[]) => l.length > 0 && <More title={t('Uwagi', 'Notes') + ` (${l.length})`}><Issues list={l} /></More>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t('Najlepszy znaleziony układ', 'Best layout found')}</h1><p>{lang === 'pl' ? plural(m.parts, 'część', 'części', 'części') : `${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Szczegóły', 'Details')}</button></div><Issues list={issues.filter(i => i.level === 'error')} /><Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><Issues list={issues.filter(i => i.level === 'warn')} /><div className="mores">{list}{change}{notes(infos)}</div></Reveal></div>;
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said} {lang === 'pl' ? `Do druku: ${plural(m.parts, 'część', 'części', 'części')}, około ${kg(m.filament)} filamentu.` : `To print: ${m.parts} parts, about ${kg(m.filament)} of filament.`}</Head>
-    <Simplify sol={sol} />
     <Issues list={issues.filter(i => i.level === 'error')} />
     {shown}<Issues list={issues.filter(i => i.level === 'warn')} />
     {pr.locks.length > 0 && <p className="note">{t(`Zablokowane fragmenty: ${pr.locks.length}.`, `Locked sections: ${pr.locks.length}.`)} <button className="link" onClick={() => { clearLocks(); solve(); }}>{t('Odblokuj i ułóż od nowa', 'Unlock and route again')}</button></p>}
-    <div className="mores">{list}<More title={t('Zmień układ', 'Change the layout')}><section><span className="lab">{t('Warianty i ilość filamentu', 'Variants and filament')}</span><Variants /></section><ChannelChoice short /><BundleBox short /></More>
-      {under && <More title={t('Miejsce listwy i zasilaczy', 'Where the strip and bricks go')} on={place} toggle={setPlace}><UnderList sol={sol} /></More>}
-      {infos.length > 0 && <More title={t('Uwagi', 'Notes') + ` (${infos.length})`}><Issues list={infos} /></More>}</div>
+    <Simplify sol={sol} />
+    <div className="mores">{list}{change}
+      {notes(infos)}</div>
   </>;
 }
 

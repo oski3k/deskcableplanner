@@ -47,7 +47,32 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
     <button onClick={act(about)}>{t('O aplikacji i licencjach', 'About and licences')}</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
 }
 
-const HEAD_STEPS = (t: (a: string, b: string) => string): [StepId, string][] => [['devices', t('Sprzęt', 'Devices')], ['cables', t('Kable', 'Cables')], ['desk', t('Biurko', 'Desk')], ['layout', t('Układ', 'Layout')], ['parts', t('Części', 'Parts')], ['assembly', t('Montaż', 'Assembly')]];
+/** Trzy etapy, a w nich kroki. W nagłówku widać tylko etapy, kroki bieżącego etapu są nad treścią. */
+const PHASES = (t: (a: string, b: string) => string): { name: string; steps: [StepId, string][] }[] => [
+  { name: t('Twoje biurko', 'Your desk'), steps: [['devices', t('Sprzęt', 'Devices')], ['cables', t('Kable', 'Cables')], ['desk', t('Spód blatu', 'Underside')]] },
+  { name: t('Układ', 'Layout'), steps: [['layout', t('Układ', 'Layout')]] },
+  { name: t('Druk i montaż', 'Print and build'), steps: [['parts', t('Części', 'Parts')], ['assembly', t('Montaż', 'Assembly')]] },
+];
+const ORDER: StepId[] = PHASES(a => a).flatMap(f => f.steps.map(s => s[0]));
+/** Ostatnio otwarty krok każdego etapu, żeby powrót do etapu trafiał tam, gdzie się skończyło. */
+const visited: Partial<Record<number, StepId>> = {};
+function PhaseNav({ className }: { className?: string }) {
+  const { t } = useT(), step = useStore(s => s.step), empty = useStore(s => !s.project.cables.length), all = PHASES(t), at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = t('Najpierw dodaj sprzęt i kable.', 'Add devices and cables first.');
+  useEffect(() => { visited[at] = step; }, [at, step]);
+  return <nav className={className} aria-label={t('Etapy', 'Stages')}>{all.map((f, i) => <button key={f.name} aria-current={i === at ? 'step' : undefined} disabled={i > 0 && i !== at && empty} title={i > 0 && i !== at && empty ? why : undefined} onClick={() => { if (i !== at) goTo(visited[i] ?? f.steps[0][0]); }}><i aria-hidden="true">{i + 1}</i><span data-t={f.name}>{f.name}</span></button>)}</nav>;
+}
+/** Kroki bieżącego etapu. Etap z jednym krokiem nie potrzebuje podziału. */
+function SubSteps() {
+  const { t } = useT(), step = useStore(s => s.step), l = PHASES(t).find(f => f.steps.some(s => s[0] === step))!.steps, at = l.findIndex(s => s[0] === step); if (l.length < 2) return null;
+  return <nav className="sub" aria-label={t('Kroki etapu', 'Steps of this stage')}>{l.map(([k, n], i) => <button key={k} className={i <= at ? 'ok' : ''} aria-current={i === at ? 'step' : undefined} onClick={() => { if (i !== at) goTo(k); }}>{n}</button>)}</nav>;
+}
+/** Pierwsza wizyta: co to jest, co się wydarzy i dwa wyjścia. */
+function Intro() {
+  const { t } = useT(), rows = [[t('Twoje biurko', 'Your desk'), t('Klikasz sprzęt, który masz. Typowe kable dodają się same.', 'Click the devices you have. The usual cables are added for you.')], [t('Układ', 'Layout'), t('Aplikacja szuka tras i mówi, jak długie kable kupić.', 'The app finds the routes and tells you which cable lengths to buy.')], [t('Druk i montaż', 'Print and build'), t('Dostajesz listę wydruków i instrukcję krok po kroku.', 'You get a list of parts to print and step-by-step instructions.')]];
+  return <><S.Head title={t('Zaplanuj kable pod biurkiem', 'Plan the cables under your desk')}>{t('Pod blatem, w kanałach z drukarki 3D, na siatce Multiboard.', 'Under the desktop, in 3D-printed channels, on a Multiboard grid.')}</S.Head>
+    <ol className="intro">{rows.map(([a, b], i) => <li key={a}><i aria-hidden="true">{i + 1}</i><div><b>{a}</b><p>{b}</p></div></li>)}</ol></>;
+}
+const IntroFoot = () => { const { t } = useT(); return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>{t('Zaplanuj swoje biurko', 'Plan your desk')}</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>{t('Zobacz przykład', 'See an example')}</button></div></div>; };
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
 /** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne. */
 const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && s.project.cables.length && (!s.result || isStale())) s.solve(); };
@@ -57,7 +82,7 @@ const isStale = () => { const s = useStore.getState(); return s.solvedFor === nu
 function useNext(): { label: string; go: () => void; why: string | null } | null {
   const { t } = useT(), pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = pr.cables.length ? null : t('Najpierw dodaj choć jeden kabel.', 'Add at least one cable first.');
   if (step === 'devices') return { label: t('Dalej: kable', 'Next: cables'), go: () => goTo('cables'), why: ownGear(pr).length ? null : t('Najpierw dodaj choć jedno urządzenie.', 'Add at least one device first.') };
-  if (step === 'cables') return { label: t('Dalej: biurko', 'Next: desk'), go: () => goTo('desk'), why: none };
+  if (step === 'cables') return { label: t('Dalej: spód blatu', 'Next: underside'), go: () => goTo('desk'), why: none };
   if (step === 'desk') return { label: old ? t('Ułóż kable', 'Route cables') : t('Dalej: układ', 'Next: layout'), go: () => goTo('layout'), why: none };
   if (running) return null;
   if (old) return { label: t('Ułóż kable', 'Route cables'), go: () => useStore.getState().solve(), why: none };
@@ -65,7 +90,7 @@ function useNext(): { label: string; go: () => void; why: string | null } | null
   return step === 'layout' ? { label: t('Dalej: części', 'Next: parts'), go: () => goTo('parts'), why: null } : step === 'parts' ? { label: t('Dalej: montaż', 'Next: assembly'), go: () => goTo('assembly'), why: null } : null;
 }
 function Foot() {
-  const { t } = useT(), step = useStore(s => s.step), next = useNext(), sol = useSolution(), order = HEAD_STEPS(t).map(q => q[0]), back = order[order.indexOf(step) - 1]; if (!next && step === 'assembly' && sol) return null;
+  const { t } = useT(), step = useStore(s => s.step), next = useNext(), sol = useSolution(), back = ORDER[ORDER.indexOf(step) - 1]; if (!next && step === 'assembly' && sol) return null;
   return <div className="foot">{next?.why && <p className="note">{next.why}</p>}<div>{back && <button className="second" onClick={() => goTo(back)}>{t('Wstecz', 'Back')}</button>}{next && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></div>;
 }
 
@@ -80,8 +105,10 @@ function History() {
 
 function Phone({ menu }: { menu: React.ReactNode }) {
   const { t } = useT(), s = useStore(), step = s.step, form = step === 'devices' || step === 'cables' || step === 'desk';
+  if (s.intro) return <div className="phone"><header className="top"><Mark /><strong>{BRAND.name}</strong>{menu}</header><main className="ph-form"><div className="ph-body"><Plan bar={false} /><div className="ph-panel"><Intro /><p className="legal">{t('Nieoficjalne narzędzie, niezwiązane z MultiBuild.', 'Unofficial tool, not affiliated with MultiBuild.')}</p></div></div><IntroFoot /></main></div>;
   return <div className="phone">
     <header className="top"><Mark /><ProjectName /><History />{menu}</header>
+    <SubSteps />
     <main className={form ? 'ph-form' : `ph-${step}`}>
       {step === 'assembly' && <AssemblyPanel part="top" />}
       <div className="ph-body" hidden={step === 'parts'}><Plan turn={!form} bar={!form && step !== 'assembly'} />
@@ -90,7 +117,7 @@ function Phone({ menu }: { menu: React.ReactNode }) {
       {step === 'assembly' && <AssemblyPanel part="nav" />}
       <Foot />
     </main>
-    <nav className="tabbar" aria-label={t('Kroki', 'Steps')}>{HEAD_STEPS(t).map(([k, n]) => <button key={k} aria-current={k === step ? 'step' : undefined} onClick={() => goTo(k)}>{n}</button>)}</nav>
+    <PhaseNav className="tabbar" />
   </div>;
 }
 
@@ -113,11 +140,11 @@ export default function App() {
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`} lang={lang}>
     {narrow ? <Phone menu={menu} /> : <>
-      <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong><ProjectName /></div>
-        <nav aria-label={t('Kroki', 'Steps')}>{HEAD_STEPS(t).map(([k, n], i) => <button key={k} aria-current={k === s.step ? 'step' : undefined} onClick={() => goTo(k)}><i aria-hidden="true">{i + 1}</i><span data-t={n}>{n}</span></button>)}</nav>
+      <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong>{!s.intro && <ProjectName />}</div>
+        {s.intro ? <span /> : <PhaseNav />}
         <div className="acts"><History />{menu}{(s.step === 'assembly' || s.step === 'parts') && !s.running && !old && sol && <button className="quiet strong" onClick={print}>{t('Drukuj', 'Print')}</button>}{next && (full || s.step === 'parts') && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></header>
-      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls"><div className="panel" key={s.step}>{panel}</div><p className="legal">{t('Nieoficjalne narzędzie, niezwiązane z MultiBuild.', 'Unofficial tool, not affiliated with MultiBuild.')}</p></div><Foot /></aside><main><Plan /></main></div>
-      {s.step === 'parts' && <main className="scroll"><PartsPage /></main>}
+      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><p className="legal">{t('Nieoficjalne narzędzie, niezwiązane z MultiBuild.', 'Unofficial tool, not affiliated with MultiBuild.')}</p></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main><Plan bar={!s.intro} /></main></div>
+      {s.step === 'parts' && <main className="scroll"><SubSteps /><PartsPage /></main>}
     </>}
     {s.msg && <div className="toast" role="status">{t(s.msg)}<button className="icon" aria-label={t('Zamknij', 'Close')} onClick={() => set({ msg: null })}><Icon n="close" /></button></div>}
     {printing !== null && <div className="toast" role="status">{t('Przygotowuję zdjęcia do wydruku', 'Preparing pictures for print')}<span className="mono">{Math.round(printing * 100)}%</span></div>}

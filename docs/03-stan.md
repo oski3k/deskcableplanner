@@ -4,18 +4,20 @@ Stan na 2026-12-24.
 
 ## Prowadzenie krok po kroku
 
-- Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
-- Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
+- Trzy etapy w nagłówku (na telefonie na dolnym pasku): Twoje biurko (kroki Sprzęt, Kable, Spód blatu), Układ, Druk i montaż (Części, Montaż). Kroki bieżącego etapu są paskiem nad treścią, a powrót do etapu otwiera ostatnio oglądany krok. Układ oraz Druk i montaż są nieaktywne, dopóki nie ma żadnego kabla. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
+- Pierwsza wizyta zaczyna się od ekranu startowego (`Intro` w `App.tsx`): trzy etapy w trzech zdaniach oraz „Zaplanuj swoje biurko” i „Zobacz przykład”. Nie widzi go nikt, kto ma już własny sprzęt lub otwiera link. Potem jest puste biurko z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest też w menu Projekt. Aplikacja pamięta krok.
+- O rozmiar blatu pytamy raz, w kroku Sprzęt. Obok, zwinięte, są kształt i grubość blatu oraz źródło prądu z listwą i gniazdkami.
 - Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m), zasilanie głośników (1 m), miejsce listwy w tylnym prawym rogu i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód pod blatem. Komputer stoi 105 mm od boku: tamtędy idą kable mikrofonu i prawego głośnika. Listwa ma gniazda skierowane w dół, w kolejności sprzętu, więc wtyczki nie zajmują przejścia przed nią, a zasilacze stoją przy belce. Myszy ani klawiatury w przykładzie nie ma. W innym ustawieniu kable zagradzały sobie drogę i część szła po blacie. To miejsca dobrane pod układ, nie odczytane ze zdjęć. Oba stoją pionowo. Układ liczy się z ustawieniem „Połączona sieć”.
   Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
   i dodatkowych gniazdach, których użytkownik sam nie wybrał, aplikacja mówi w komunikacie. Druga listwa i gniazdko są pod „Coś innego”.
-- Kable (`src/ui/Cables.tsx`): lista urządzeń, a przy każdym jego kable z trzema polami: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”.
+- Kable (`src/ui/Cables.tsx`): lista urządzeń, a przy każdym jego kable, każdy w jednym wierszu z celem i długością („auto” to długość, którą policzy aplikacja). Kliknięty kabel pokazuje trzy pola: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”.
   Wybrane urządzenie zostawia na rysunku i w 3D tylko swoje kable, a wybrany kabel tylko siebie. Bez wyboru widać wszystkie.
   W 3D ten krok patrzy z góry przez przezroczysty blat. Przed policzeniem układu kable biegną poglądowo (`draftShapes`), a sprzęt pod blatem stoi w miejscu wstępnym; po policzeniu widać prawdziwe trasy bez płytek i kanałów.
   Zmiana samego celu zostawia wymiary wpisane przez użytkownika. Przejście z prądu na sygnał i odwrotnie pyta o nowy cel.
-- Rzadziej potrzebne ustawienia są zwinięte: wspólne prowadnice i plecionki, zasady układania, obszary do omijania, siatka, kształt blatu, porty, waga i moc.
+- Rzadziej potrzebne ustawienia są zwinięte pod jednym „Więcej ustawień” na krok: w Kablach wspólne prowadnice i plecionki, zasady układania i obszary do omijania, w Spodzie blatu siatka i wymiary drukarki. Porty, waga i moc są pod „Więcej” przy urządzeniu.
+- Układ pokazuje wynik, błędy i ostrzeżenia. Lista kabli z długościami, zmiana układu (warianty, miejsce listwy i zasilaczy, prowadnice, plecionki) i uwagi są zwinięte, a wskazanie czegoś na rysunku samo otwiera właściwą listę.
 - Na telefonie działa wszystko, także edycja i Cofnij.
 
 ## Działa i jest sprawdzane testami
@@ -70,7 +72,7 @@ Stan na 2026-12-24.
 - Układ inteligentny (`rules.mode: 'smart'`, domyślny w nowych projektach, zapisane projekty trzymają swój wybór): `src/engine/groups.ts` przypisuje każdy kabel do lewej, środkowej albo prawej strony biurka
   według sprzętu, któremu kabel służy. Kable jednej strony dzielą kanały, a wspólny kanał z inną stroną jest dużo droższy, ale nie zakazany, bo w wąskim przejściu bywa jedyną drogą. Na 40 losowych biurkach kable z różnych stron
   dzielą 18 pól kanałów zamiast 96, a liczba ułożonych kabli jest taka sama. W przykładzie wąsko jest przy komputerze, hubie i zasilaczach, więc część odcinków zostaje tam wspólna.
-- Wybór przed układaniem: inteligentnie, kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
+- Wybór przed układaniem: inteligentnie, kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Więcej ustawień”, „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
   może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
 - Typowe kable (`src/data/autowire.ts`) dodawane razem z urządzeniem albo przyciskiem „Dodaj typowe kable” w kroku Kable: prąd, monitory, stacja z laptopem,
   dźwięk, urządzenia USB, sieć i tablet z ładowarki. Klawiatury i myszy pomija, bo często są bezprzewodowe. Kable od stacji bez laptopa przepina na komputer.
@@ -99,7 +101,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 - Jedyny motyw jest jasny, niezależnie od ustawień systemu. Wydruk i PDF są białe.
 - Rysunek z góry, od spodu i widok 3D to ten sam model: drewniany blat, wydruki z widocznymi warstwami, gwinty, profile kanałów, sprzęt. Na wierzchu leżą wymiary, linijka i podpisy.
-- Na telefonie wszystkie kroki są na dolnym pasku. W krokach z formularzem rysunek jest u góry, a w Układzie i Montażu blat stoi pionowo.
+- Na telefonie trzy etapy są na dolnym pasku, a kroki etapu pod nagłówkiem. W krokach z formularzem rysunek jest u góry, a w Układzie i Montażu blat stoi pionowo.
 - Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu wygładza krawędzie. Cieni nie ma, bo migotały i spowalniały widok.
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.

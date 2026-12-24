@@ -17,7 +17,8 @@ export type Lang = 'pl' | 'en'; export type Unit = 'mm' | 'in';
 interface State {
   project: Project; past: Project[]; future: Project[]; tag: string; tagAt: number;
   step: StepId; view: View; sel: Sel; tool: Tool; stepId: string | null;
-  /** czy w kroku Biurko widać siatkę do edycji */ mesh: boolean;
+  /** czy w kroku Spód blatu widać siatkę do edycji */ mesh: boolean;
+  /** ekran powitalny: tylko dla kogoś, kto nie ma jeszcze swojego projektu */ intro: boolean;
   lang: Lang; unit: Unit; lids: boolean; msg: { pl: string; en: string } | null;
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; load(p: Project): void;
@@ -43,7 +44,7 @@ const STEPS: readonly StepId[] = ['devices', 'cables', 'desk', 'layout', 'parts'
 const step0: StepId = !saved ? 'devices' : (s => (s && (saved.cables.length || s === 'devices') ? s : ownGear(saved).length && saved.cables.length ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
 export const useStore = create<State>((set, get) => ({
   project: saved ?? freshProject(lang0), past: [], future: [], tag: '', tagAt: 0,
-  step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false,
+  step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false, intro: !read('intro') && !(saved && (saved.cables.length || ownGear(saved).length)),
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
@@ -54,8 +55,8 @@ export const useStore = create<State>((set, get) => ({
   },
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: { ...p, progress: s.project.progress }, past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
   redo() { const s = get(), p = s.future[0]; if (p) set({ project: { ...p, progress: s.project.progress }, past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },
-  load(p) { const s = get(); s.cancel(); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); },
-  set(q) { set(q); if (q.lang) { write('lang', q.lang); document.documentElement.lang = q.lang; } if (q.unit) write('unit', q.unit); },
+  load(p) { const s = get(); s.cancel(); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); s.set({ intro: false }); },
+  set(q) { set(q); if (q.lang) { write('lang', q.lang); document.documentElement.lang = q.lang; } if (q.unit) write('unit', q.unit); if (q.intro === false) write('intro', '1'); },
   solve() {
     get().cancel(); const p = get().project, sig = signature(p);
     worker = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
