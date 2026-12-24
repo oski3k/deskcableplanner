@@ -3,13 +3,13 @@ import type { P3 } from './types';
 import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
-export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number }
+export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** kierunek, w którym kabel wychodzi z gniazda; brak, gdy pionowo */ u?: readonly [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number }
 export interface RCable {
   id: string; d: number; area: number; minBend: number;
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;
   starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
-export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi bokiem względem portu */ side: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number }
+export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi z kanału bokiem względem portu, zamiast przez kolanko */ side: number; /** wylot patrzy w przeciwną stronę niż port, więc kabel musiałby zawrócić */ back: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number }
 export interface Route { nodes: number[]; a: Cand; b: Cand; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
 /** Szpula, której potrzebuje kabel: długość boku i najgrubszy cudzy kabel, jaki może przejść pod zwojem. */
 export interface Want { n: number; room: number }
@@ -18,11 +18,18 @@ export interface Laid { run: number[]; drum: number[]; o: number; s: number; roo
 /** Węzły prostego boku, przy których szpula zachowuje się jak kształt z ramionami: co trzeci, począwszy od drugiego. */
 const isMid = (i: number, n: number) => i % 3 === 1 || (i === n - 2 && n % 3 !== 0);
 
+/** Samo porównanie kierunków, bez wagi celu. */
+const EVEN = { side: 1, back: 4 } as Weights;
 /** Po tylu krokach na pole siatki szukania drogi przez szpule dajemy spokój: jeśli jest, zwykle znajduje się dużo wcześniej. */
 const PATIENCE = 4;
 const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
 const POP2DIR: Record<number, number> = { 1: 0, 2: 1, 4: 2, 8: 3 };
 const straight = (m: number) => m === 5 || m === 10;
+/** Kara za wylot w stronę out, który nie patrzy na wtyczkę. Kabel ma wyjść z kanału na wprost, najwyżej lekko na skos, i nie zawracać do gniazda. */
+export const awkward = (e: Cand, out: number, w: Weights) => {
+  const [x, y] = e.dir, t = x * DX[out] + y * DY[out], face = e.u ? -(e.u[0] * DX[out] + e.u[1] * DY[out]) : 1; if (x === 0 && y === 0) return 0;
+  return t < -0.25 || face < -0.5 ? w.back : (t < 0.4 ? w.side : t < 0.7 ? w.side * 0.25 : 0) + (face < 0.3 ? w.side * 0.25 : 0);
+};
 
 /**
  * Sieć kanałów na siatce węzłów. Węzeł to blok W×W pól, więc kanały o szerokości W nigdy nie zachodzą na siebie częściowo.
@@ -37,6 +44,7 @@ export class Net {
   /** ile kabli wisi luzem nad węzłem */ readonly flown: Uint8Array;
   /** prosty bok szpuli: 1 zwykłe pole, 2 pole trzymające odstęp od sąsiednich kształtów */ readonly wound: Uint8Array; /** szpula stojąca na polu i kabel, który zawija */ readonly winder = new Map<number, { id: string; room: number }>();
   /** sąsiedzi każdego węzła, -1 poza siatką */ private readonly next: Int32Array;
+  /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
   private used: number[] = [];
   private dist = new Float64Array(0); private prev = new Int32Array(0);
   readonly rmax: number;
@@ -77,13 +85,13 @@ export class Net {
   /** Buduje sieć z gotowych tras. Zwraca false, gdy z tras nie da się złożyć elementów. */
   build(list: Iterable<[string, Route]>): boolean {
     for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.extra[n] = 0; this.wound[n] = 0; }
-    this.mouths.fill(0); this.flown.fill(0); this.winder.clear();
+    this.mouths.fill(0); this.flown.fill(0); this.winder.clear(); this.single.clear();
     this.used = []; this.nodeCables.clear(); this.edgeCables.clear(); this.edgeArea.clear();
     const touch = (n: number) => { this.used.push(n); };
     let ok = true;
     const routes = [...list];
     for (const [id, r] of routes) {
-      const c = this.cables.get(id)!, N = r.nodes; for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
+      const c = this.cables.get(id)!, N = r.nodes; if (N.length === 1) this.single.set(N[0], r); for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
       for (let k = 0; k < N.length; k++) {
         const n = N[k]; touch(n);
         const l = this.nodeCables.get(n); if (l) l.push(id); else this.nodeCables.set(n, [id]);
@@ -134,12 +142,26 @@ export class Net {
     return 99;
   }
 
+  /** Kierunek kanału o jednym polu: ten z wolnych, w którym oba końce patrzą na swoje wtyczki. */
+  private lone(n: number, a: Cand, b: Cand, w: Weights): { d: number; k: number } | null {
+    let best: { d: number; k: number } | null = null;
+    for (let d = 0; d < 4; d++) if (this.isOpen(this.step(n, d)) && this.isOpen(this.step(n, opp(d)))) { const k = awkward(a, d, w) + awkward(b, opp(d), w); if (!best || k < best.k) best = { d, k }; }
+    return best;
+  }
+  /** Czy kanał o jednym polu leży w poprzek blatu, od lewej do prawej. */
+  level(n: number) { const r = this.single.get(n), q = r && this.lone(n, r.a, r.b, EVEN); return q ? q.d % 2 === 0 : this.isOpen(this.step(n, 0)) && this.isOpen(this.step(n, 2)); }
+  /** Ile kosztują nienaturalne wejścia ułożonej trasy: wyloty nie w stronę wtyczek i luźne odcinki nad kanałami. Wymaga zbudowanej sieci. */
+  fret(r: Route, w: Weights) {
+    const N = r.nodes, m = N.length - 1; let k = m ? awkward(r.a, this.dirOf(N[1], N[0]), w) + awkward(r.b, this.dirOf(N[m - 1], N[m]), w) : this.lone(N[0], r.a, r.b, w)?.k ?? 0;
+    for (const e of [r.a, r.b]) for (const n of e.over) k += this.under(n, w); return k;
+  }
+
   /** limit: droższa trasa się nie liczy; przydaje się przy szukaniu drogi przez szpule */
   route(c: RCable, w: Weights, limit = Infinity): Route | null {
-    const ban = new Set<number>();
+    const ban = new Set<number>(); let spare: Route | null = null;
     for (let t = 0; t < (c.spools ? 4 : 8); t++) {
       const r = this.search(c, w, ban, limit);
-      if (!r) return null;
+      if (!r || (spare && r.cost! > spare.cost! + w.over)) return spare;
       const seen = new Set<number>(); let dup = -1;
       for (const n of r.nodes) { if (seen.has(n)) { dup = n; break; } seen.add(n); }
       if (dup < 0 && c.needR) for (let k = 1; k + 1 < r.nodes.length && dup < 0; k++) {
@@ -150,10 +172,13 @@ export class Net {
         const loose = new Set([...r.a.over, ...r.b.over, r.a.n, r.b.n]);
         for (const p of r.spools) for (const n of p.drum) { if (dup < 0 && (seen.has(n) || loose.has(n))) dup = n; seen.add(n); }
       }
-      if (dup < 0) return r;
+      if (dup < 0) { // własny luźny koniec nad własnym kanałem: szukamy drogi, która go omija
+        const loose = new Set([...r.a.over, ...r.b.over]), under = r.nodes.find(n => loose.has(n)); if (under === undefined) return r;
+        if (!spare || r.cost! < spare.cost!) spare = r; dup = under;
+      }
       ban.add(dup);
     }
-    return null;
+    return spare;
   }
 
   /* Najgorętsza pętla programu. */
@@ -172,8 +197,6 @@ export class Net {
     const usable = (n: number) => n >= 0 && open[n] === 1;
     const pitch = W * this.pack.pitch;
     const sideOpen = (n: number, m: number) => m === 5 ? this.isOpen(this.step(n, 1)) || this.isOpen(this.step(n, 3)) : this.isOpen(this.step(n, 0)) || this.isOpen(this.step(n, 2));
-    /** Kara, gdy kabel po wyjściu z kanału musi zawrócić w stronę portu. */
-    const awkward = (e: Cand, out: number) => { const [x, y] = e.dir, t = x * DX[out] + y * DY[out]; return x === 0 && y === 0 ? 0 : t < -0.3 ? 90 : t < 0.3 ? w.side : 0; };
     const overs = (e: Cand) => { let k = this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; };
     let best = limit, found = false, bestS = -1, bestZero = -1;
     // A*: najtańszy możliwy koszt do końca, policzony transformatą odległości; przy szpulach zakłada nowe kanały, bo dokładne szukanie trwa tam kilka razy dłużej
@@ -239,7 +262,7 @@ export class Net {
     for (const [n, ci] of startOf) {
       if (!usable(n) || this.wound[n]) continue;
       const cost = c.starts[ci].cost + overs(c.starts[ci]), g = goal.get(n), m0 = mask[n], lay = c.via[0] === n ? 1 : 0;
-      if (g !== undefined && !this.nodeCables.has(n) && !this.mouths[n] && ((this.isOpen(this.step(n, 0)) && this.isOpen(this.step(n, 2))) || (this.isOpen(this.step(n, 1)) && this.isOpen(this.step(n, 3)))) && lay === c.via.length && !want.length && cost + endCost[g] < best) { best = cost + endCost[g] + pitch * w.fresh; bestZero = n; bestS = -1; found = true; }
+      if (g !== undefined && !this.nodeCables.has(n) && !this.mouths[n] && lay === c.via.length && !want.length) { const l = this.lone(n, c.starts[ci], c.ends[g], w), k = l ? cost + endCost[g] + pitch * w.fresh + l.k : Infinity; if (k < best) { best = k; bestZero = n; bestS = -1; found = true; } }
       if (this.nodeCables.has(n) && !okAll(this.nodeCables.get(n))) continue;
       for (let o = 0; o < 4; o++) {
         const nm = m0 | (1 << o), q = this.reachOf(nm, this.needC[n], true);
@@ -250,7 +273,7 @@ export class Net {
           if (!okc) continue;
           go(-1 - n, cost + w.cut, n, o, 0, lay);
         } else if (this.mouths[n] === 0 && this.isOpen(this.step(n, opp(o)))) {
-          const k = cost + awkward(c.starts[ci], opp(o)); go(-1 - n, k, n, o, W, lay);
+          const k = cost + awkward(c.starts[ci], opp(o), w); go(-1 - n, k, n, o, W, lay);
           if (want.length && !mask[n]) { hop(-1 - n, k, n, o, 0); const m = this.step(n, o); if (m >= 0) hop(-1 - n, k, m, o, lay); }
         }
       }
@@ -266,7 +289,7 @@ export class Net {
       if (g !== undefined && layer === LY - 1 && (!this.wound[n] || !here) && (!here || okAll(here))) {
         const nm = m0 | inBit, q = this.reachOf(nm, this.needC[n], true);
         let extra = -1;
-        if (q === -1) { if (f + W >= 0 && this.isOpen(this.step(n, din))) extra = awkward(c.ends[g], din); }
+        if (q === -1) { if (f + W >= 0 && this.isOpen(this.step(n, din))) extra = awkward(c.ends[g], din, w); }
         else if (q === 0 && c.canCut && f >= 0 && sideOpen(n, nm)) { extra = w.cut; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < 0) extra = -1; }
         if (extra >= 0) { const t = top + extra + endCost[g]; if (t < best) { best = t; bestS = st; bestZero = -1; found = true; } }
       }
