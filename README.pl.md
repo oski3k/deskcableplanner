@@ -40,7 +40,7 @@ npm install
 npm run dev
 ```
 
-Otwórz adres z terminala. Zaczynasz od pustego biurka. Gotowe zobaczysz po kliknięciu „Otwórz przykład”.
+Otwórz adres z terminala. Ekran startowy pozwala zaplanować swoje biurko albo zobaczyć gotowy przykład.
 
 | Polecenie | Co robi |
 |---|---|

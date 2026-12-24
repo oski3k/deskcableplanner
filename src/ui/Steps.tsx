@@ -9,7 +9,7 @@ import { buildGrid, gridIssues, gridKey } from '../engine/grid';
 import { projectSafety } from '../engine/safety';
 import type { CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
 import { fits } from '../engine/util';
-import { newId, openSample, useStore, type View } from '../state/store';
+import { newId, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import { Check, More, Num, Pick, Row, Seg, Txt } from './fields';
 import { useT } from './i18n';
@@ -35,10 +35,23 @@ export function Issues({ list }: { list: Issue[] }) {
   return <ul className="issues">{list.map((i, n) => { const full = msg(i.text), cut = full.length > 90 ? full.indexOf(': ') : -1, [a, ...rest] = cut > 0 ? [full.slice(0, cut), full.slice(cut + 2)] : full.split(/(?<=[^\s.]{3})\.\s+(?=[A-ZŁŚŻĆ„“])/), more = rest.join('. '); return <li key={n} className={i.level}><details open={i.level === 'error'}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{i.fix && <p>{msg(i.fix)}</p>}{i.refs?.length ? <button className="link" onClick={() => go(i)}>{t('Pokaż na rysunku', 'Show on the drawing')}</button> : null}</div></details></li>; })}</ul>;
 }
 
-/** Rozmiar blatu: ten sam w kroku Sprzęt i Biurko. */
 function DeskSize() {
   const { t } = useT(), D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
   return <Row><Num label={t('Szerokość blatu', 'Desk width')} value={D.width} min={100} max={4000} set={v => d({ width: v }, 'w')} /><Num label={t('Głębokość blatu', 'Desk depth')} value={D.depth} min={100} max={3000} set={v => d({ depth: v }, 'd')} /></Row>;
+}
+/** Wysokość blatu nad podłogą: jedna albo zakres przy biurku regulowanym. */
+function Heights() {
+  const { t } = useT(), D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
+  return <Row><Num label={D.sitStand ? t('Najniżej', 'Lowest') : t('Wysokość biurka', 'Desk height')} value={D.heightMin} min={300} max={1500} set={v => d({ heightMin: v, ...(D.sitStand ? {} : { heightMax: v }) }, 'hm')} />{D.sitStand && <Num label={t('Najwyżej', 'Highest')} value={D.heightMax} min={D.heightMin} max={1500} set={v => d({ heightMax: v }, 'hx')} />}</Row>;
+}
+function DeskShape() {
+  const { t } = useT(), D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag = '') => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
+  return <>
+    <Seg label={t('Kształt', 'Shape')} value={D.shape} set={v => d({ shape: v, notch: { ...D.notch, w: Math.min(D.notch.w, D.width - 200), d: Math.min(D.notch.d, D.depth - 200) } })} options={[['rect', t('Prostokąt', 'Rectangle')], ['L', t('Kształt L', 'L-shape')]]} />
+    {D.shape === 'L' && <><p className="note">{t('Wymiary biurka to cały obrys. Podaj róg, którego brakuje z przodu.', 'The desk size is the whole outline. Enter the missing front corner.')}</p><Seg label={t('Brakujący róg', 'Missing corner')} value={D.notch.side} set={v => d({ notch: { ...D.notch, side: v } })} options={[['left', t('Po lewej', 'Left')], ['right', t('Po prawej', 'Right')]]} /><Row><Num label={t('Szerokość rogu', 'Corner width')} value={D.notch.w} max={D.width - 100} set={v => d({ notch: { ...D.notch, w: v } }, 'nw')} /><Num label={t('Głębokość rogu', 'Corner depth')} value={D.notch.d} max={D.depth - 100} set={v => d({ notch: { ...D.notch, d: v } }, 'nd')} /></Row></>}
+    <Row><Num label={t('Grubość blatu', 'Thickness')} value={D.thickness} min={5} max={100} set={v => d({ thickness: v }, 't')} /><Num label={t('Odstęp od ściany', 'Gap to the wall')} value={D.wallGap} max={1000} set={v => d({ wallGap: v }, 'wg')} /></Row>
+    {!D.sitStand && <Heights />}
+  </>;
 }
 export function DeskStep() {
   const { t, len, lang } = useT(), pr = useStore(s => s.project), { edit, set } = useStore.getState(), sel = useStore(s => s.sel), mesh = useStore(s => s.mesh), tool = useStore(s => s.tool), D = pr.desk, pack = getSystem(pr.system), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]);
@@ -46,12 +59,11 @@ export function DeskStep() {
   const hole = (kind: 'grommet' | 'cutout') => { const id = newId('g', D.cutouts), w = kind === 'grommet' ? 80 : 200, mid = Math.round(D.width / 2 - w / 2), y = Math.round(D.depth - 120), taken = (x: number) => D.cutouts.some(c => Math.abs(c.x - x) < c.w + 20) || arrangeIssues({ ...pr, desk: { ...D, cutouts: [{ id, name: '', kind: 'grommet', round: true, x, y, w, d: 80 }] } }).some(i => i.code === 'covered'), /* pierwsze miejsce od środka, którego nic nie zasłania */ x = [...Array(40)].map((_, n) => mid + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 40).find(v => v >= 20 && v + w <= D.width - 20 && !taken(v)) ?? mid; d({ cutouts: [...D.cutouts, { id, kind, name: kind === 'grommet' ? t('Przelotka', 'Grommet') + ` ${D.cutouts.length + 1}` : t('Wycięcie', 'Cutout') + ` ${D.cutouts.length + 1}`, round: kind === 'grommet', x, y, w, d: 80 }] }); set({ sel: null, tool: 'select', view: 'bottom' }); };
   /** Kolejne nogi trafiają w kolejne rogi, reszta na środek. */
   const block = (o: (typeof OBSTACLES)[number]) => { const id = newId('o', pr.obstacles), w = Math.min(o.w, D.width - 100), nth = pr.obstacles.filter(q => q.kind === o.kind).length, gap = 40, leg = o.kind === 'leg' && nth < 4, x = leg ? (nth % 2 ? D.width - w - gap : gap) : Math.round((D.width - w) / 2), y = leg ? (nth < 2 ? D.depth - o.d - gap : gap) : Math.round((D.depth - o.d) / 2); edit(p => ({ ...p, obstacles: [...p.obstacles, { id, kind: o.kind, name: o.name[lang] + (nth ? ` ${nth + 1}` : ''), w, d: o.d, h: o.h, margin: o.margin, x, y }] })); set({ sel: null, tool: 'select', view: 'bottom' }); };
+  const [rare, setRare] = useState(false), [open, setOpen] = useState(mesh), [bed, setBed] = useState(false), common = ['leg', 'beam'], tile = (o: (typeof OBSTACLES)[number]) => <button key={o.kind} onClick={() => block(o)}>+ {t(o.name)}</button>;
   const pick = (k: 'cutout' | 'obstacle', id: string) => () => set({ sel: sel?.t === k && sel.id === id ? null : { t: k, id }, tool: 'select' }), short = (v: number) => len(v).replace(' mm', ''), tools = [['select', t('Wskazuj', 'Select')], ['erase', t('Usuń pola', 'Erase cells')], ['erase-rect', t('Usuń prostokąt', 'Erase area')], ['restore', t('Przywróć pola', 'Restore cells')], ['restore-rect', t('Przywróć prostokąt', 'Restore area')]] as const;
-  const heights = <Row><Num label={D.sitStand ? t('Najniżej', 'Lowest') : t('Wysokość biurka', 'Desk height')} value={D.heightMin} min={300} max={1500} set={v => d({ heightMin: v, ...(D.sitStand ? {} : { heightMax: v }) }, 'hm')} />{D.sitStand && <Num label={t('Najwyżej', 'Highest')} value={D.heightMax} min={D.heightMin} max={1500} set={v => d({ heightMax: v }, 'hx')} />}</Row>;
   return <>
-    <Head title={t('Co jest pod blatem?', 'What is under the desk?')}>{t('Dodaj nogi, belki i otwory, żeby kanały je ominęły. Przeciągnij je na rysunku na miejsce.', 'Add legs, beams and holes so the channels avoid them. Drag them into place on the drawing.')}</Head>
-    <DeskSize />
-    <section><div className="kinds" role="group" aria-label={t('Dodaj przeszkodę lub otwór', 'Add an obstacle or a hole')}>{OBSTACLES.map(o => <button key={o.kind} onClick={() => block(o)}>+ {t(o.name)}</button>)}<button onClick={() => hole('grommet')}>+ {t('Przelotka', 'Grommet')}</button><button onClick={() => hole('cutout')}>+ {t('Wycięcie w blacie', 'Desktop cutout')}</button></div><ul className="list">
+    <Head title={t('Co jest pod blatem?', 'What is under the desk?')}>{t('Dodaj to, co kanały mają ominąć, i przeciągnij na miejsce. Nic tam nie ma? Idź dalej.', 'Add what the channels must avoid and drag it into place. Nothing there? Move on.')}</Head>
+    <section><div className="kinds" role="group" aria-label={t('Dodaj przeszkodę lub otwór', 'Add an obstacle or a hole')}>{OBSTACLES.filter(o => common.includes(o.kind)).map(tile)}<button onClick={() => hole('grommet')}>+ {t('Przelotka', 'Grommet')}</button>{rare && <>{OBSTACLES.filter(o => !common.includes(o.kind)).map(tile)}<button onClick={() => hole('cutout')}>+ {t('Wycięcie w blacie', 'Desktop cutout')}</button></>}<button aria-expanded={rare} className="other" onClick={() => setRare(!rare)}>{rare ? t('Mniej', 'Fewer') : t('Coś innego', 'Something else')}</button></div><ul className="list">
       {pr.obstacles.map(o => <Item key={o.id} name={o.name} info={`${short(o.w)} × ${short(o.d)}`} on={sel?.t === 'obstacle' && sel.id === o.id} pick={pick('obstacle', o.id)} del={() => edit(p => ({ ...p, obstacles: p.obstacles.filter(x => x.id !== o.id) }))}>
         <Txt label={t('Nazwa', 'Name')} value={o.name} set={v => ob(o.id, { name: v }, 'n')} />
         <div className="grid2"><Num label={t('Od lewej', 'From left')} value={o.x} min={-500} set={v => ob(o.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={o.y} min={-500} set={v => ob(o.id, { y: v }, 'y')} /><Num label={t('Szerokość', 'Width')} value={o.w} min={1} set={v => ob(o.id, { w: v }, 'w')} /><Num label={t('Głębokość', 'Depth')} value={o.d} min={1} set={v => ob(o.id, { d: v }, 'd')} /><Num label={t('Wysokość w dół', 'Height down')} value={o.h} min={1} set={v => ob(o.id, { h: v }, 'h')} /><Num label={t('Margines wokół', 'Margin around')} value={o.margin} max={300} set={v => ob(o.id, { margin: v }, 'm')} /></div>
@@ -64,16 +76,10 @@ export function DeskStep() {
       </Item>)}</ul>
       {!D.cutouts.length && <p className="note">{t('Bez przelotki kable zejdą za tylną krawędzią blatu.', 'Without a grommet, cables go down behind the rear edge.')}</p>}
     </section>
-    <section><Check label={t('Biurko regulowane', 'Height-adjustable desk')} hint={t('Kable do podłogi i ściany dostaną długość na najwyższe położenie.', 'Floor and wall cables get enough length for the highest position.')} value={D.sitStand} set={v => d({ sitStand: v, heightMax: v ? Math.max(D.heightMax, D.heightMin + 400) : D.heightMin })} />{D.sitStand && heights}</section>
-    <PrinterPick />
+    <section><Check label={t('Biurko regulowane', 'Height-adjustable desk')} hint={t('Kable do podłogi i ściany dostaną długość na najwyższe położenie.', 'Floor and wall cables get enough length for the highest position.')} value={D.sitStand} set={v => d({ sitStand: v, heightMax: v ? Math.max(D.heightMax, D.heightMin + 400) : D.heightMin })} />{D.sitStand && <Heights />}</section>
+    <PrinterPick custom={() => { setOpen(true); setBed(true); }} />
     <Issues list={gridIssues(pr, g, pack)} />
-    <div className="mores">
-      <More title={t('Kształt i grubość blatu', 'Desk shape and thickness')}>
-        <Seg label={t('Kształt', 'Shape')} value={D.shape} set={v => d({ shape: v, notch: { ...D.notch, w: Math.min(D.notch.w, D.width - 200), d: Math.min(D.notch.d, D.depth - 200) } })} options={[['rect', t('Prostokąt', 'Rectangle')], ['L', t('Kształt L', 'L-shape')]]} />
-        {D.shape === 'L' && <><p className="note">{t('Wymiary biurka to cały obrys. Podaj róg, którego brakuje z przodu.', 'The desk size is the whole outline. Enter the missing front corner.')}</p><Seg label={t('Brakujący róg', 'Missing corner')} value={D.notch.side} set={v => d({ notch: { ...D.notch, side: v } })} options={[['left', t('Po lewej', 'Left')], ['right', t('Po prawej', 'Right')]]} /><Row><Num label={t('Szerokość rogu', 'Corner width')} value={D.notch.w} max={D.width - 100} set={v => d({ notch: { ...D.notch, w: v } }, 'nw')} /><Num label={t('Głębokość rogu', 'Corner depth')} value={D.notch.d} max={D.depth - 100} set={v => d({ notch: { ...D.notch, d: v } }, 'nd')} /></Row></>}
-        <Row><Num label={t('Grubość blatu', 'Thickness')} value={D.thickness} min={5} max={100} set={v => d({ thickness: v }, 't')} /><Num label={t('Odstęp od ściany', 'Gap to the wall')} value={D.wallGap} max={1000} set={v => d({ wallGap: v }, 'wg')} /></Row>
-        {!D.sitStand && heights}
-      </More>
+    <div className="mores"><More title={t('Więcej ustawień', 'More settings')} on={open} toggle={v => { setOpen(v); if (!v && mesh) set({ mesh: false, tool: 'select' }); }}><div>
       <More title={t('Siatka pod blatem', 'Grid under the desk')} on={mesh} toggle={v => set({ mesh: v, tool: 'select', sel: null, ...(v ? { view: 'bottom' } : {}) })}>
         <p className="note">{t('Płytki pokryją cały wolny spód. Usuń miejsca, w których ich nie chcesz.', 'Plates cover the whole free underside. Remove the places where you do not want them.')}</p>
         <div className="kinds" role="group" aria-label={t('Narzędzia siatki', 'Grid tools')}>{tools.map(([k, l]) => <button key={k} aria-pressed={tool === k} onClick={() => set({ tool: k, view: 'bottom' })}>{l}</button>)}</div>
@@ -84,8 +90,8 @@ export function DeskStep() {
         <Check label={t('Schowaj zapas i zejścia kabli', 'Hide spare cable and drops')} hint={t('Kable biegną w kanałach od wtyczki do wtyczki, a nadmiar nawija się na szpule, każda na jeden kabel. Kable do podłogi i ściany idą we wspólnej osłonie lub łańcuchu. Więcej druku, mniej kabli na widoku.', 'Cables run in channels from plug to plug, and spare cable winds onto spools, one cable per spool. Cables to the floor and wall share a sleeve or chain. More printing, fewer cables in sight.')} value={pr.rules.hide} set={v => edit(p => ({ ...p, rules: { ...p.rules, hide: v } }))} />
         <Check label={t('Tylko potrzebna siatka', 'Only the grid that is needed')} hint={t('Płytki powstaną tylko pod kanałami i uchwytami. Mniej druku, ale trudniej coś później dołożyć.', 'Plates only under channels and holders. Less printing, but harder to extend later.')} value={pr.rules.minimalGrid} set={v => edit(p => ({ ...p, rules: { ...p.rules, minimalGrid: v } }))} />
       </More>
-      <More title={t('Wymiary i ustawienia drukarki', 'Printer size and settings')}><PrinterForm /></More>
-    </div>
+      <More title={t('Wymiary i ustawienia drukarki', 'Printer size and settings')} on={bed} toggle={setBed}><PrinterForm /></More>
+    </div></More></div>
   </>;
 }
 
@@ -139,21 +145,24 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
     </>}</Item>;
 }
 export function DevicesStep() {
-  const { t, lang } = useT(), pr = useStore(s => s.project), { edit, set, solve } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  const { t, lang } = useT(), pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), source = useStore(s => s.sel?.t === 'device' && mains.some(d => d.id === (s.sel as { id: string }).id)), [power, setPower] = useState(source), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  // listwa lub gniazdko wskazane na rysunku otwiera swoją listę
+  useEffect(() => { if (source) setPower(true); }, [source]);
   const add = (id: string) => { const r = addWired(useStore.getState().project, lang, id); edit(() => r.project); set({ sel: null, ...side(r.project.devices.find(d => d.id === r.id)!), msg: r.notes.length ? { pl: r.notes.map(n => n.pl).join(' '), en: r.notes.map(n => n.en).join(' ') } : null }); };
   return <>
     <Head title={t('Co masz na biurku?', 'What is on your desk?')}>{t('Klikaj, co masz. Potem przeciągnij rzeczy na rysunku tam, gdzie stoją.', 'Click what you have. Then drag things on the drawing to where they stand.')}</Head>
+    <DeskSize />
     <AddDevice add={add} />
-    {own.length > 0 ? <section><h2>{t('Twój sprzęt', 'Your devices')} <span>{own.length}</span></h2><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>
-      : <p className="note">{t('Wolisz najpierw zobaczyć gotowy projekt?', 'Would you rather see a finished project first?')} <button className="link" onClick={() => { openSample(); set({ step: 'layout', view: 'bottom' }); solve(); }}>{t('Otwórz przykład', 'Open the example')}</button></p>}
+    {own.length > 0 && <section><h2>{t('Twój sprzęt', 'Your devices')} <span>{own.length}</span></h2><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>}
     <Issues list={projectSafety(pr).filter(i => i.level !== 'info' && /* o ciężarze pod blatem mówi Układ i Montaż */ i.code !== 'heavy')} />
-    <section><h2>{t('Blat i prąd', 'Desk and power')}</h2><DeskSize /><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</section>
+    <div className="mores"><More title={t('Kształt i grubość blatu', 'Desk shape and thickness')}><DeskShape /></More>
+      <More title={strip ? t('Prąd: z listwy', 'Power: from a strip') : t('Prąd: prosto z gniazdka', 'Power: straight from the wall')} on={power} toggle={setPower}><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</More></div>
     {own.length > 0 && <p className="note">{t('Wymiary sprzętu są typowe. Kliknij urządzenie, żeby wpisać swoje.', 'Device sizes are typical. Click a device to enter yours.')} {pack.plannerNotes[1] && t(pack.plannerNotes[1])}</p>}
   </>;
 }
-function PrinterPick() {
+function PrinterPick({ custom }: { custom: () => void }) {
   const { t } = useT(), P = useStore(s => s.project.printer), edit = useStore(s => s.edit);
-  return <Pick label={t('Drukarka', 'Printer')} value={P.id} set={v => { const q = PRINTERS.find(x => x.id === v)!; edit(p => ({ ...p, printer: { ...p.printer, id: v, name: q.name, ...(v === 'custom' ? {} : { x: q.x, y: q.y, z: q.z }) } })); }} options={PRINTERS.map(q => [q.id, q.id === 'custom' ? t('Inna, podam wymiary niżej', 'Other, I will enter the size below') : q.name])} />;
+  return <Pick label={t('Drukarka', 'Printer')} value={P.id} set={v => { const q = PRINTERS.find(x => x.id === v)!; edit(p => ({ ...p, printer: { ...p.printer, id: v, name: q.name, ...(v === 'custom' ? {} : { x: q.x, y: q.y, z: q.z }) } })); if (v === 'custom') custom(); }} options={PRINTERS.map(q => [q.id, q.id === 'custom' ? t('Inna, podam wymiary niżej', 'Other, I will enter the size below') : q.name])} />;
 }
 function PrinterForm() {
   const { t, lang, len } = useT(), pr = useStore(s => s.project), edit = useStore(s => s.edit), P = pr.printer, pack = getSystem(pr.system), s = (q: Partial<Project['printer']>, tag = '') => edit(p => ({ ...p, printer: { ...p.printer, ...q } }), tag);

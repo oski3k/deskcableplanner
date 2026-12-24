@@ -41,7 +41,7 @@ npm install
 npm run dev
 ```
 
-Open the address shown in the terminal. You start with an empty desk. To see a finished one, click “Open the example”.
+Open the address shown in the terminal. The start screen lets you plan your own desk or see a finished example.
 
 | Command | What it does |
 |---|---|
