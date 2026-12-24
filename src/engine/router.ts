@@ -4,13 +4,15 @@ import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
 export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** kierunek, w którym kabel wychodzi z gniazda; brak, gdy pionowo */ u?: readonly [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number }
+/** Kandydat gotowy do szukania trasy; run to długość swobodnego odcinka, liczona raz, bo pytamy o nią bez przerwy. */
+export interface Lead extends Cand { run: number }
 export interface RCable {
   id: string; d: number; area: number; minBend: number;
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;
-  starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
+  starts: Lead[]; ends: Lead[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
 export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi z kanału bokiem względem portu, zamiast przez kolanko */ side: number; /** wylot patrzy w przeciwną stronę niż port, więc kabel musiałby zawrócić */ back: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number; /** wspólny kanał z kablem z innej strony biurka, za milimetr */ mix?: number }
-export interface Route { nodes: number[]; a: Cand; b: Cand; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
+export interface Route { nodes: number[]; a: Lead; b: Lead; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
 /** Szpula, której potrzebuje kabel: długość boku i najgrubszy cudzy kabel, jaki może przejść pod zwojem. */
 export interface Want { n: number; room: number }
 /** Szpula na trasie: run to węzły prostego boku w kierunku o, drum pola bębna po stronie s. Zawija jeden kabel, inne mogą tylko przejść prosto. */
@@ -46,7 +48,7 @@ export class Net {
   /** sąsiedzi każdego węzła, -1 poza siatką */ private readonly next: Int32Array;
   /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
   private used: number[] = [];
-  private dist = new Float64Array(0); private prev = new Int32Array(0);
+  private dist = new Float64Array(0); private prev = new Int32Array(0); private heapK = new Float64Array(1 << 14); private heapV = new Int32Array(1 << 14);
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
     readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
@@ -159,7 +161,7 @@ export class Net {
   /** limit: droższa trasa się nie liczy; przydaje się przy szukaniu drogi przez szpule */
   route(c: RCable, w: Weights, limit = Infinity): Route | null {
     const ban = new Set<number>(); let spare: Route | null = null;
-    for (let t = 0; t < (c.spools ? 4 : 8); t++) {
+    for (let t = 0; t < (c.spools ? 10 : 8); t++) {
       const r = this.search(c, w, ban, limit);
       if (!r || (spare && r.cost! > spare.cost! + w.over)) return spare;
       const seen = new Set<number>(); let dup = -1;
@@ -187,14 +189,19 @@ export class Net {
     if (this.dist.length < S) { this.dist = new Float64Array(S); this.prev = new Int32Array(S); }
     const dist = this.dist, prev = this.prev; dist.fill(Infinity, 0, S);
     const goal = new Map<number, number>(), endCost = c.ends.map(e => { let k = e.cost + this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; }); c.ends.forEach((e, i) => { const o = goal.get(e.n); if (o === undefined || endCost[o] > endCost[i]) goal.set(e.n, i); });
+    const goalAt = new Int32Array(N).fill(-1); goal.forEach((i, n) => { goalAt[n] = i; });
     const startOf = new Map<number, number>(); c.starts.forEach((e, i) => { const o = startOf.get(e.n); if (o === undefined || c.starts[o].cost > e.cost) startOf.set(e.n, i); });
-    const heapK: number[] = [], heapV: number[] = [];
-    const push = (k: number, v: number) => { let i = heapK.length; heapK.push(k); heapV.push(v); while (i) { const p = (i - 1) >> 1; if (heapK[p] < k || (heapK[p] === k && heapV[p] <= v)) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = k; heapV[i] = v; };
-    const pop = () => { const v = heapV[0], k = heapK.pop()!, x = heapV.pop()!, n = heapK.length; if (n) { let i = 0; for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && (heapK[q + 1] < heapK[q] || (heapK[q + 1] === heapK[q] && heapV[q + 1] < heapV[q]))) q++; if (heapK[q] > k || (heapK[q] === k && heapV[q] >= x)) break; heapK[i] = heapK[q]; heapV[i] = heapV[q]; i = q; } heapK[i] = k; heapV[i] = x; } return v; };
+    let heapK = this.heapK, heapV = this.heapV, size = 0;
+    const push = (k: number, v: number) => {
+      if (size === heapK.length) { const a = new Float64Array(size * 2), b = new Int32Array(size * 2); a.set(heapK); b.set(heapV); heapK = this.heapK = a; heapV = this.heapV = b; }
+      let i = size++; while (i) { const p = (i - 1) >> 1; if (heapK[p] < k || (heapK[p] === k && heapV[p] <= v)) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = k; heapV[i] = v;
+    };
+    const pop = () => { const v = heapV[0], n = --size; if (n) { const k = heapK[n], x = heapV[n]; let i = 0; for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && (heapK[q + 1] < heapK[q] || (heapK[q + 1] === heapK[q] && heapV[q + 1] < heapV[q]))) q++; if (heapK[q] > k || (heapK[q] === k && heapV[q] >= x)) break; heapK[i] = heapK[q]; heapV[i] = heapV[q]; i = q; } heapK[i] = k; heapV[i] = x; } return v; };
     const okAll = (l: string[] | undefined) => !l || l.every(o => o === c.id || this.compat(c.id, o));
     const can = (n: number) => this.avail[n] === 1 && !this.extra[n] && !ban.has(n) && (!this.wound[n] || this.passes([...this.nodeCables.get(n)!.filter(q => q !== this.winder.get(n)!.id), c.id], this.winder.get(n)!.room)) && !(c.avoid && c.avoid[n]);
     const open = new Uint8Array(N); for (let n = 0; n < N; n++) if (can(n)) open[n] = 1;
     const usable = (n: number) => n >= 0 && open[n] === 1;
+    const okEnd = (n: number) => { const here = this.nodeCables.get(n); return !here || (!this.wound[n] && okAll(here)); };
     const pitch = W * this.pack.pitch, mix = pitch * (w.mix ?? 0);
     const sideOpen = (n: number, m: number) => m === 5 ? this.isOpen(this.step(n, 1)) || this.isOpen(this.step(n, 3)) : this.isOpen(this.step(n, 0)) || this.isOpen(this.step(n, 2));
     const overs = (e: Cand) => { let k = this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; };
@@ -208,23 +215,25 @@ export class Net {
     };
     spread(h);
 
+    /** Koszt kroku z n w stronę o, liczony raz na szukanie; NaN: jeszcze nie policzony, Infinity: tędy się nie da. */
+    const steps4 = new Float64Array(N * 4).fill(NaN), stepCost = (n: number, o: number): number => {
+      const m = this.step(n, o); if (!usable(m) || (this.mouths[m] && !(this.mouths[m] === 1 && this.mouthOf[m] === n))) return Infinity;
+      const e = this.edge(n, o), l = this.edgeCables.get(e); let k = pitch * w.len;
+      if (l) {
+        if (!okAll(l) || (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return Infinity;
+        if (l.some(q => this.bonus(c.id, q))) k -= pitch * w.len * 0.3;
+        return mix && l.some(q => this.foreign(c.id, q)) ? k + mix : k;
+      }
+      if (c.area > this.cap) return Infinity;
+      k += pitch * w.fresh + this.toll[m];
+      if (!mask[m]) { for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.nodeCables.has(q)) k += w.near; } if (this.flown[m]) k += w.over; }
+      return k;
+    };
     /** Krok z n w stronę o; f to wolne pola od ostatniego kształtu. */
     const go = (from: number, base: number, n: number, o: number, f: number, layer: number) => {
-      const m = this.step(n, o); if (!usable(m) || (this.mouths[m] && !(this.mouths[m] === 1 && this.mouthOf[m] === n))) return;
-      const e = this.edge(n, o), l = this.edgeCables.get(e);
-      let k = base + pitch * w.len;
-      if (l) {
-        if (!okAll(l) || (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return;
-        if (!l.some(q => this.bonus(c.id, q))) k += 0; else k -= pitch * w.len * 0.3;
-        if (mix && l.some(q => this.foreign(c.id, q))) k += mix;
-      } else {
-        if (c.area > this.cap) return;
-        k += pitch * w.fresh + this.toll[m];
-        if (!mask[m]) for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.nodeCables.has(q)) k += w.near; }
-        if (!mask[m] && this.flown[m]) k += w.over;
-      }
-      const v = layer % VV, lay = v < c.via.length && m === c.via[v] ? layer + 1 : layer;
-      const st = (((lay * N + m) * 4 + o) * F) + Math.min(rmax, Math.max(-rmax, f)) + rmax;
+      const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o); if (d === Infinity) return;
+      const m = this.next[i], v = layer % VV, lay = v < c.via.length && m === c.via[v] ? layer + 1 : layer, k = base + d;
+      const st = (((lay * N + m) * 4 + o) * F) + (f > rmax ? rmax : f < -rmax ? -rmax : f) + rmax;
       const t = k + h[m]; if (k < dist[st] - 1e-9 && t < best) { dist[st] = k; prev[st] = from; if (laid.size) laid.delete(st); push(t, st); }
     };
     /** Szpule postawione po drodze do danego stanu. */
@@ -279,16 +288,36 @@ export class Net {
         }
       }
     }
+    /** Przejście przez węzeł n z kierunku din w stronę o. Zależy tylko od sieci, więc liczymy je raz: zasięg powstałego kształtu i dopłata. */
+    const UNKNOWN = -100, CLOSED = -99, passQ = new Int8Array(N * 16).fill(UNKNOWN), passK = new Float64Array(N * 16), pass = (n: number, din: number, o: number, i: number): number => {
+      const m0 = mask[n], back = opp(din), inBit = 1 << back, inNew = !(m0 & inBit), here = this.nodeCables.get(n), outNew = !(m0 & (1 << o)), turn = o !== din, nm = m0 | inBit | (1 << o); let cost = 0;
+      if (this.wound[n] === 2 && (inNew || outNew)) return CLOSED;
+      if (here && (inNew || outNew)) {
+        const perp = (1 << ((din + 1) & 3)) | (1 << ((din + 3) & 3)), crossing = inNew && outNew && !turn && m0 === perp && !this.exits[n];
+        if (!crossing && !okAll(here)) return CLOSED;
+        if (crossing) cost += w.cross;
+      }
+      const needR = Math.max(this.needC[n], turn ? c.needR : 0), q = this.wound[n] === 2 ? 1 : this.reachOf(nm, needR, this.exits[n] > 0);
+      if (q === null) return CLOSED;
+      if (turn) cost += w.bend;
+      if (q === 0 && this.reach[n] < 0) cost += w.cut;
+      if (q >= 0) {
+        if (here && (q > this.reach[n] || nm !== m0)) for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < q) return CLOSED;
+        if (needR > this.needC[n] && POP[nm] === 2 && this.sweep(n, back, o, needR).some(s => s < 0 || !usable(s) || this.mouths[s] || this.nodeCables.has(s))) return CLOSED;
+        if (POP[nm] > 2 && POP[nm] > POP[m0]) cost += w.joint;
+      }
+      passK[i] = cost; return q;
+    };
     let steps = 0;
-    while (heapK.length) {
+    while (size) {
       const key = heapK[0]; if (key >= best) break;
       const st = pop(), top = dist[st]; if (want.length && ++steps > PATIENCE * N) break;
       const f = st % F - rmax; let r = (st / F) | 0; const din = r & 3; r >>= 2; const n = r % N, layer = (r / N) | 0; if (key > top + h[n] + 1e-9) continue;
-      const m0 = mask[n], back = opp(din), inBit = 1 << back, inNew = !(m0 & inBit), here = this.nodeCables.get(n);
+      const back = opp(din);
       // koniec trasy
-      const g = goal.get(n);
-      if (g !== undefined && layer === LY - 1 && (!this.wound[n] || !here) && (!here || okAll(here))) {
-        const nm = m0 | inBit, q = this.reachOf(nm, this.needC[n], true);
+      const g = goalAt[n];
+      if (g >= 0 && layer === LY - 1 && okEnd(n)) {
+        const m0 = mask[n], nm = m0 | (1 << back), q = this.reachOf(nm, this.needC[n], true);
         let extra = -1;
         if (q === -1) { if (f + W >= 0 && this.isOpen(this.step(n, din))) extra = awkward(c.ends[g], din, w); }
         else if (q === 0 && c.canCut && f >= 0 && sideOpen(n, nm)) { extra = w.cut; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < 0) extra = -1; }
@@ -296,28 +325,9 @@ export class Net {
       }
       for (let o = 0; o < 4; o++) {
         if (o === back) continue;
-        const outNew = !(m0 & (1 << o)), turn = o !== din, nm = m0 | inBit | (1 << o);
-        let cost = top;
-        if (this.wound[n] === 2 && (inNew || outNew)) continue;
-        if (here && (inNew || outNew)) {
-          const perp = (1 << ((din + 1) & 3)) | (1 << ((din + 3) & 3));
-          const crossing = inNew && outNew && !turn && m0 === perp && !this.exits[n];
-          if (!crossing && !okAll(here)) continue;
-          if (crossing) cost += w.cross;
-        }
-        const needR = Math.max(this.needC[n], turn ? c.needR : 0), q = this.wound[n] === 2 ? 1 : this.reachOf(nm, needR, this.exits[n] > 0);
-        if (q === null) continue;
-        if (turn) cost += w.bend;
-        if (q === 0 && this.reach[n] < 0) cost += w.cut;
-        let nf = f + W;
-        if (q >= 0) {
-          if (f < q) continue;
-          const old = this.reach[n];
-          if (here && (q > old || nm !== m0)) { let okc = true; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < q) { okc = false; break; } if (!okc) continue; }
-          if (needR > this.needC[n] && POP[nm] === 2 && this.sweep(n, back, o, needR).some(s => s < 0 || !usable(s) || this.mouths[s] || this.nodeCables.has(s))) continue;
-          if (POP[nm] > 2 && POP[nm] > POP[m0]) cost += w.joint;
-          nf = -q;
-        }
+        const i = (n * 4 + din) * 4 + o; let q = passQ[i]; if (q === UNKNOWN) q = passQ[i] = pass(n, din, o, i);
+        if (q === CLOSED || (q >= 0 && f < q)) continue;
+        const cost = top + passK[i], nf = q >= 0 ? -q : f + W;
         go(st, cost, n, o, nf, layer);
         if (want.length && nf >= 0) { const m = this.step(n, o); if (m >= 0) hop(st, cost, m, o, layer); }
       }
