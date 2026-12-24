@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { autowire } from '../data/autowire';
 import { addDevice, cableTemplate, connect, guessCable } from '../data/connect';
 import { cablesOf, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
-import { CABLES, DEVICES, KIND_COLORS } from '../data/presets';
+import { CABLES, DEVICES } from '../data/presets';
 import type { Cable, CableKind, Device, Project } from '../engine/types';
 import { useStore } from '../state/store';
 import { getSystem } from '../systems';
@@ -11,7 +11,7 @@ import { Check, More, Num, Pick, Row, Seg, Slide, Txt } from './fields';
 import { plural, useT } from './i18n';
 import { Icon } from './icons';
 import { LengthPick, Notes } from './Place';
-import { Dash, Head, Item, KINDS, upd } from './Steps';
+import { Dash, Head, Item, upd } from './Steps';
 import { BundleBox, CableChannel, ChannelChoice } from './Wire';
 
 const kindOf = (id: string): CableKind => CABLES.find(x => x.id === id)!.kind;
@@ -44,9 +44,6 @@ function CableRow({ c, d }: { c: Cable; d: Device }) {
       <Row>{pin(d)}{other && pin(other)}</Row>
       {[c.from, c.to].every(e => pr.devices.find(o => o.id === e.device)?.zone !== 'under') && <Seg label={t('Którędy', 'Which way')} value={c.way} set={v => cb({ way: v }, 'way')} options={[['auto', t('Pod blatem', 'Under the desk')], ['free', t('Poza kanałami', 'Outside the channels')]]} />}
       {c.way !== 'free' && <CableChannel c={c} />}
-      <Row><Num label={t('Średnica', 'Diameter')} value={c.diameter} min={1} max={60} set={v => cb({ diameter: v }, 'dm')} /><Num label={t('Promień zgięcia', 'Bend radius')} value={c.minBend} max={500} set={v => cb({ minBend: v, bendKnown: true }, 'mb')} /></Row>
-      <Pick label={t('Rodzaj', 'Type')} value={c.kind} set={v => cb({ kind: v, color: KIND_COLORS[v][0] }, 'k')} options={KINDS(t)} />
-      {(['plugA', 'plugB'] as const).map(k => <div key={k}><span className="lab">{k === 'plugA' ? t('Wtyczka na początku', 'Plug at the start') : t('Wtyczka na końcu', 'Plug at the end')}</span><Row n={3}><Num label={t('Szerokość', 'Width')} value={c[k].w} min={2} max={100} set={v => cb({ [k]: { ...c[k], w: v } }, k + 'w')} /><Num label={t('Wysokość', 'Height')} value={c[k].h} min={2} max={100} set={v => cb({ [k]: { ...c[k], h: v } }, k + 'h')} /><Num label={t('Długość', 'Length')} value={c[k].l} min={5} max={150} set={v => cb({ [k]: { ...c[k], l: v } }, k + 'l')} /></Row></div>)}
       <div><span className="lab">{t('Punkty przejścia', 'Waypoints') + (c.via.length ? ` (${c.via.length})` : '')}</span><div className="kinds"><button aria-pressed={tool === 'via'} onClick={() => set(tool === 'via' ? { tool: 'select', view: 'top' } : { tool: 'via', view: 'bottom' })}>{tool === 'via' ? t('Zakończ wskazywanie', 'Finish picking') : t('Wskaż na rysunku', 'Pick on the drawing')}</button>{c.via.length > 0 && <button onClick={() => cb({ via: [] }, 'v0')}>{t('Usuń punkty', 'Clear points')}</button>}</div></div>
       {pr.locks.some(l => l.cables.includes(c.id)) && <div className="kinds"><button onClick={() => useStore.getState().clearLocks(c.id)}>{t('Odblokuj trasę', 'Unlock route')}</button></div>}
     </More></li>;

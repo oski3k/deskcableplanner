@@ -54,7 +54,7 @@ Open the address shown in the terminal. You start with an empty desk. To see a f
 
 - It plans for Original Octagon plates and Underware 2.0 channels. The newer MultiBuild plates have no thread and are not supported.
 - Nobody publishes how much weight these parts hold when hung upside down, so GridRoute gives no figure. Give the power strip and heavier devices a second fixing.
-- Many device sizes, cable diameters and bend radii are typical values. Replace them with your own.
+- Many device sizes, cable diameters and bend radii are typical values. Replace the device sizes with your own.
 - So far it has only been checked in Chromium, not in Safari, in Firefox or on a real phone.
 
 ## Documentation

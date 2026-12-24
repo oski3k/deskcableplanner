@@ -56,7 +56,7 @@ Otwórz adres z terminala. Zaczynasz od pustego biurka. Gotowe zobaczysz po klik
 
 - Planuje na płytkach Original Octagon i kanałach Underware 2.0. Nowsze płytki MultiBuild nie mają gwintu i nie są obsługiwane.
 - Nikt nie podaje, ile te części utrzymają zawieszone pod blatem, więc GridRoute też nie podaje żadnej liczby. Listwę i cięższe urządzenia zamocuj dodatkowo.
-- Wiele wymiarów sprzętu, średnic kabli i promieni zgięcia to typowe wartości. Popraw je na swoje.
+- Wiele wymiarów sprzętu, średnic kabli i promieni zgięcia to typowe wartości. Wymiary sprzętu popraw na swoje.
 - Na razie sprawdzono tylko Chromium, bez Safari, Firefoksa i prawdziwego telefonu.
 
 ## Dokumenty
