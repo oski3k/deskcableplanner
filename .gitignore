@@ -17,3 +17,9 @@ pliki-multibuild/*
 
 # Wynik npm run moje-biurko
 moje-biurko/projekt.*
+
+# Graf wiedzy graphify: lokalny, odtwarzany poleceniem graphify update .
+graphify-out/
+
+# Kopie robocze innych sesji
+.claude/worktrees/

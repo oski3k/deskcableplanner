@@ -29,3 +29,8 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 - Zmiana algorytmu: porównaj `npx vite-node scripts/jakosc.ts 0 8` przed i po oraz przejdź `npx vite-node scripts/losowe.ts 0 40`, a potem to samo ze słowem `mieszane` (kąty, długości i rejony naraz) i `spiete` (plecionki).
 - Po zmianie wymiarów: `npm run katalog` i `npm run zestaw-probny`.
 - Małe opisane commity. Stan i braki: `docs/03-stan.md`.
+
+## Graf wiedzy (graphify)
+- `graphify-out/` to lokalny graf kodu i dokumentów (poza gitem). Gdy istnieje, pytania o budowę kodu zaczynaj od `graphify query "<pytanie>"`, `graphify explain "<symbol>"`, `graphify path "<A>" "<B>"` albo `graphify affected "<symbol>"`. Pytaj nazwami z kodu, a przed zmianą sprawdź plik: graf bywa nieaktualny.
+- Po zmianie kodu: `graphify update .` (lokalnie, bez modelu językowego). Po zmianie dokumentów: `/graphify --update`, ale bez Gemini, bo wysyła treść do Google. Z tego powodu nie uruchamiaj też `graphify label` ani `graphify extract`.
+- Zakres wyznacza `.graphifyignore`. `pliki-multibuild/` i `moje-biurko/` nigdy nie trafiają do grafu.
