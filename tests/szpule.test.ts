@@ -4,8 +4,8 @@ import { buildGrid } from '../src/engine/grid';
 import { instructions } from '../src/engine/instructions';
 import { cableShapes } from '../src/engine/paths';
 import { solve } from '../src/engine/solve';
-import { spoolRect, spoolsFor, winding, woundBend } from '../src/engine/spools';
-import type { Project, Solution } from '../src/engine/types';
+import { coolLength, spoolRect, spoolSets, winding, woundBend } from '../src/engine/spools';
+import type { Cable, Project, Solution } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
 import { decodeProject, encodeProject } from '../src/state/io';
 import { multiboard as pack } from '../src/systems/multiboard';
@@ -16,11 +16,12 @@ function one(type: string, owned: number, f: (p: Project) => void = () => {}): P
   p.cables.push({ ...cable(type, 'k', 'Kabel', 'a.host', 'b.usb'), owned }); f(p); return p;
 }
 const best = (p: Project): Solution => { const r = solve(p, undefined, 2); for (const s of r.solutions) expect(validate(p, s, pack)).toEqual([]); return r.solutions[0]; };
+const sets = (p: Project, c: Cable, spare: number) => spoolSets(p, pack, c, spare).sets.map(l => l.map(q => q.n));
 const codes = (s: Solution) => s.issues.map(i => i.code);
 
 describe('szpula na nadmiar kabla', () => {
   it('zastępuje luźny zwój: jest na liście, ma łączniki, krok montażu i pokrywę', () => {
-    const p = one('usbc', 3000), s = best(p), q = s.spools[0], r = s.routes[0]; expect(s.spools).toHaveLength(1); expect(q).toMatchObject({ id: 'S1', cable: 'k' }); expect(r.coil).toMatchObject({ spool: 'S1', why: null, spare: 3000 - r.needed });
+    const p = one('usbc', 3000), s = best(p), q = s.spools[0], r = s.routes[0]; expect(s.spools).toHaveLength(1); expect(q).toMatchObject({ id: 'S1', cable: 'k' }); expect(r.coil).toMatchObject({ why: null, spare: 3000 - r.needed }); expect(r.coil!.spools.map(w => w.id)).toEqual(['S1']);
     const row = s.bom.find(b => b.group === 'spools')!; expect(row).toMatchObject({ qty: 1, ids: ['S1'] }); expect(row.info.name.pl).toMatch(/^Underware Cable Spool/); expect(row.info.author).toBe('JoshPrints'); expect(row.prints.map(x => x.label.pl)).toEqual(['Podstawa', 'Pokrywa']);
     const st = instructions(p, s, pack); expect(st.find(x => x.id === 'spools')!.ids).toEqual(['S1']); expect(st.find(x => x.cables[0] === 'k')!.lines.some(l => l.pl.includes('na szpulę S1'))).toBe(true); expect(st.find(x => x.id === 'lids')!.ids).toContain('S1'); expect(st[0].lines.some(l => l.pl.includes('opask'))).toBe(false);
   });
@@ -29,31 +30,39 @@ describe('szpula na nadmiar kabla', () => {
     const own = inside.reduce((a, v, i) => a + (i ? Math.min(20, Math.hypot(v[0] - inside[i - 1][0], v[1] - inside[i - 1][1])) : 0), 0); expect(own).toBeGreaterThan(s.routes[0].coil!.spare * 0.6); for (const v of inside) expect(-v[2]).toBeLessThan(pack.plate.thickness + pack.channel.standoff + pack.spool!.height);
   });
   it('dobiera najmniejszą szpulę, a pojemność spada z grubością kabla', () => {
-    const p = one('usbc', 3000), c = p.cables[0], w = (d: number, n: number) => winding(pack, { n }, { diameter: d, minBend: 4 * d }).capacity; expect(spoolsFor(p, pack, c, 400).sizes.map(q => q.n)).toEqual([3, 6]); expect(w(4, 3)).toBeGreaterThan(w(6, 3)); expect(w(6, 6)).toBeGreaterThan(w(6, 3));
-    const cap = winding(pack, { n: 3 }, c).capacity; expect(spoolsFor(p, pack, c, cap + 1).sizes.map(q => q.n)).toEqual([6, 3]); expect(spoolsFor(p, pack, c, 1e5)).toEqual({ sizes: [], why: 'long' });
-    const top = winding(pack, { n: 6 }, c).capacity; expect(spoolsFor(p, pack, c, top + 200).sizes.map(q => q.n)).toEqual([6]); const s = best(one('usbc', Math.round(solve(p, undefined, 2).solutions[0].routes[0].needed + top + 200))); expect(s.routes[0].coil!.left).toBeGreaterThan(100); expect(instructions(p, s, pack).find(x => x.cables[0] === 'k')!.lines.some(l => l.pl.includes('jako luz przy wtyczkach'))).toBe(true);
+    const p = one('usbc', 3000), c = p.cables[0], w = (d: number, n: number) => winding(pack, { n }, { diameter: d, minBend: 4 * d, kind: 'data' }).capacity; expect(sets(p, c, 400)[0]).toEqual([3]); expect(w(4, 3)).toBeGreaterThan(w(6, 3)); expect(w(6, 6)).toBeGreaterThan(w(6, 3));
+    const cap = winding(pack, { n: 3 }, c).capacity, top = winding(pack, { n: 6 }, c).capacity; expect(sets(p, c, cap + 1)[0]).toEqual([6]); expect(sets(p, c, top + 400)[0].length).toBeGreaterThan(1); expect(spoolSets(p, pack, c, 1e5)).toEqual({ sets: [], why: 'long' });
+  });
+  it('duży nadmiar dzieli na kilka szpul na tym samym kablu', () => {
+    const top = winding(pack, { n: 6 }, one('usbc', 0).cables[0]).capacity, need = solve(one('usbc', 0), undefined, 2).solutions[0].routes[0].needed, s = best(one('usbc', Math.round(need + top + 900)));
+    expect(s.spools.length).toBeGreaterThan(1); expect(s.routes[0].coil!.spools).toHaveLength(s.spools.length); expect(new Set(s.spools.map(q => q.cable))).toEqual(new Set(['k'])); expect(s.routes[0].coil!.left).toBeLessThan(300);
+  });
+  it('dwa kable obok siebie: każdy zawija się na swojej szpuli, a po cudzej najwyżej przechodzi prosto', () => {
+    const p = one('usbc', 2500); p.devices[0].ports.push({ ...p.devices[0].ports.find(q => q.id === 'host')!, id: 'h2', offset: 30 }); p.devices[1].ports.push({ ...p.devices[1].ports.find(q => q.id === 'usb')!, id: 'u2' });
+    p.cables.push({ ...structuredClone(p.cables[0]), id: 'm', name: 'Drugi', from: { device: 'a', port: 'h2' }, to: { device: 'b', port: 'u2' } }); const s = best(p);
+    expect(s.spools.map(q => q.cable).sort()).toEqual(['k', 'm']); for (const r of s.routes) expect(r.coil!.spools).toHaveLength(1); expect(s.spools.every(q => q.inline)).toBe(true); expect(s.spools.some(q => q.pass.length === 1)).toBe(true);
   });
   it('promień podany przez użytkownika jest święty, typowy można na szpuli zmniejszyć do 4 średnic i trzeba to powiedzieć', async () => {
-    expect(woundBend({ diameter: 7, minBend: 35 })).toBe(28); expect(woundBend({ diameter: 7, minBend: 35, bendKnown: true })).toBe(35);
+    expect(woundBend(pack, { diameter: 7, minBend: 35, kind: 'data' })).toBe(28); expect(woundBend(pack, { diameter: 7, minBend: 35, bendKnown: true, kind: 'data' })).toBe(35);
     const p = one('hdmi', 0), c = p.cables[0], need = solve(p, undefined, 2).solutions[0].routes[0].needed; c.owned = Math.round(need) + 500; const s = best(p); expect(s.spools).toHaveLength(1); expect(codes(s)).toContain('spool-bend');
-    c.bendKnown = true; const t = best(p); expect(t.spools).toHaveLength(0); expect(t.routes[0].coil).toMatchObject({ spool: null, why: 'stiff' }); expect(t.routes[0].coil!.inside).toHaveLength(2); expect(codes(t)).not.toContain('spool-stiff'); p.rules.hide = false; expect(best(p).routes[0].coil!.inside).toBeUndefined(); p.rules.hide = true;
+    c.bendKnown = true; const t = best(p); expect(t.spools).toHaveLength(0); expect(t.routes[0].coil).toMatchObject({ spools: [], why: 'stiff' }); expect(codes(t)).toContain('spool-stiff');
     expect(await decodeProject(await encodeProject(p))).toMatchObject({ cables: [{ bendKnown: true }] });
   });
-  it('przewód do mocnego sprzętu i przewód listwy zostają w luźnym zwoju', () => {
-    const p = sampleProject(), k = p.cables.find(c => c.to.device === 'strip')!; expect(spoolsFor(p, pack, k, 500).why).toBe('hot');
-    const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!; expect(spoolsFor(p, pack, m, 400).why).toBeNull(); p.devices.find(d => d.id === m.to.device)!.watts = 450; expect(spoolsFor(p, pack, m, 400).why).toBe('hot');
+  it('im większa moc i cieńszy przewód, tym mniej wolno zwinąć', () => {
+    const p = sampleProject(), k = p.cables.find(c => c.to.device === 'strip')!, big = { n: 6 }, full = coolLength(p, pack, k, big); expect(full).toBeGreaterThan(500); expect(full).toBeLessThan(3000); expect(coolLength(p, pack, { ...k, diameter: 6 }, big)).toBeLessThan(full);
+    const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!, dev = p.devices.find(d => d.id === m.to.device)!; dev.watts = 40; const low = coolLength(p, pack, m, big); dev.watts = 450; expect(coolLength(p, pack, m, big)).toBeLessThan(low); expect(coolLength(p, pack, p.cables.find(c => c.kind !== 'power')!, big)).toBe(Infinity);
   });
-  it('za niski limit wysokości: zamiast szpuli płaskie pudełko', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spool: null, why: 'low' }); expect(s.routes[0].coil!.inside).toHaveLength(2); });
+  it('za niski limit wysokości: luźny zwój i podpowiedź', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spools: [], why: 'low' }); expect(codes(s)).toContain('spool-low'); });
   it('wolny kabel do szpuli nie przechodzi nad inną szpulą', () => {
     const p = sampleProject(); for (const s of solve(p, undefined, 2).solutions) {
       expect(validate(p, s, pack)).toEqual([]); const g = buildGrid(p, pack), lines = cableShapes(p, s, g, pack);
-      for (const q of s.spools) { const b = spoolRect(g, q); for (const o of s.spools) if (o !== q) expect(lines.get(o.cable)!.filter(v => v[2] < 0 && v[0] > b.x + 8 && v[0] < b.x + b.w - 8 && v[1] > b.y + 8 && v[1] < b.y + b.d - 8).length, `${o.cable} nad ${q.id}`).toBe(0); }
+      for (const q of s.spools) { const b = spoolRect(g, q); for (const o of s.spools) if (o.cable !== q.cable && !q.pass.includes(o.cable)) expect(lines.get(o.cable)!.filter(v => v[2] < 0 && v[0] > b.x + 8 && v[0] < b.x + b.w - 8 && v[1] > b.y + 8 && v[1] < b.y + b.d - 8).length, `${o.cable} nad ${q.id}`).toBe(0); }
     }
   });
   it('oszczędna siatka sięga pod szpulę', () => { const s = best(one('usbc', 3000, p => { p.rules.minimalGrid = true; })); expect(s.spools).toHaveLength(1); });
   it('walidator widzi źle postawioną szpulę', () => {
     const p = one('usbc', 3000), s = best(p), bad = (f: (t: Solution) => void) => { const t = structuredClone(s); f(t); return validate(p, t, pack).length; };
     expect(bad(t => { t.spools[0].cells = t.spools[0].cells.map(([i, j]) => [i, j - 1]); })).toBeGreaterThan(0); expect(bad(t => { t.spools = []; })).toBeGreaterThan(0); expect(bad(t => { t.spools[0].snaps = [[0, 0]]; })).toBeGreaterThan(0);
-    expect(bad(t => { t.routes[0].coil!.r = 10; })).toBeGreaterThan(0); expect(bad(t => { t.spools[0].cells[8] = t.channels[0].cells[0]; })).toBeGreaterThan(0); expect(bad(t => { t.routes[0].coil!.spare += 9000; })).toBeGreaterThan(0);
+    expect(bad(t => { t.routes[0].coil!.spools[0].r = 10; })).toBeGreaterThan(0); expect(bad(t => { t.spools[0].cells[8] = t.channels[0].cells[0]; })).toBeGreaterThan(0); expect(bad(t => { t.routes[0].coil!.spare += 9000; })).toBeGreaterThan(0);
   });
 });

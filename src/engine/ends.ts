@@ -18,7 +18,7 @@ export { floorZ };
 
 export const plugFits = (p: Plug, c: Cutout) => c.round ? Math.hypot(p.w, p.h) <= Math.min(c.w, c.d) : (p.w <= c.w && p.h <= c.d) || (p.h <= c.w && p.w <= c.d);
 /** Milimetr kabla luzem pod blatem albo widoczny na biurku kosztuje więcej niż w kanale. */
-const LOOSE = 3, VISIBLE = 3.2;
+const LOOSE = 10, VISIBLE = 3.2;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }

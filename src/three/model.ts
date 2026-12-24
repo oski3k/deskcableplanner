@@ -89,7 +89,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
       if (!on(c.id)) continue; const q = pair(['spool', c.spec], ['base', 'lid'], () => spoolGeometry(c.spec, pack)), key = spoolKey(c), [x, y] = spoolCorner(g, c.at, c.dir);
       for (const part of ['base', 'lid'] as const) { const m = new THREE.Mesh(q[part], fdm(WHITE, 0.55)); m.rotation.z = c.dir * Math.PI / 2; m.position.set(x, y, -th - pack.channel.standoff); add(m, { kind: part, id: c.id, key }); }
     }
-    for (const h of s.holders) if (on(h.id)) { const hold = (part: 'body' | 'cover') => get(['holder', h.rect, h.closed, h.spec, h.pair, part], () => holderGeometry(h.rect, h.closed, h.spec, h.pair, pack, part)), m = new THREE.Mesh(hold('body'), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); if (h.spec.shut) { const c = new THREE.Mesh(hold('cover'), fdm(WHITE, 0.55)); c.position.z = -th; add(c, { kind: 'cover', id: h.id }); } }
+    for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(get(['holder', h.rect, h.closed, h.spec, h.pair], () => holderGeometry(h.rect, h.closed, h.spec, h.pair, pack)), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
     for (const q of s.drops) if (on(q.id)) add(dropObject(q, pack), { kind: 'drop', id: q.id, keys: dropParts(q, pack) });
     for (const b of s.bundles) if (on(b.id)) { const p = bundleShape(b), line = new Poly(p), braid = (lite: boolean) => along(`braid:${b.id}:${b.d}:${lite}`, line, p, () => braidGeometry(line, line.total, b.d / 2, lite)); add(new THREE.Mesh(braid(false), cord(BRAID, 0.88)), { kind: 'bundle', id: b.id, key: bundleKey(b), cables: b.cables, lite: braid(true) }); }
   }
@@ -106,7 +106,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
     add(new THREE.Mesh(tube(id, line, p, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.2)), cord(c.color)), { kind: 'cable', cable: id });
     // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
-    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spool || k.inside) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
+    const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spools.length) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
   root.traverse(q => { q.castShadow = q.receiveShadow = true; const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
@@ -128,7 +128,7 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
     const p = t.plate, P = pack.pitch, M = (x: number, y: number) => new THREE.Matrix4().makeTranslation(x * P, y * P, 0), inst = (geo: THREE.BufferGeometry, l: THREE.Matrix4[]) => { if (!l.length) return; const m = new THREE.InstancedMesh(geo, fdm(BOARD, 0.5), l.length); l.forEach((x, i) => m.setMatrixAt(i, x)); g.add(m); };
     const ring: THREE.Matrix4[] = [], node: THREE.Matrix4[] = []; for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.ny; j++) { ring.push(M(i + 0.5, j + 0.5)); if (i && j) node.push(M(i, j)); }
     const xs = Array.from({ length: p.nx - 1 }, (_, i) => i + 1), ys = Array.from({ length: p.ny - 1 }, (_, i) => i + 1); inst(ringGeometry(pack), ring); inst(nodeGeometry(pack), node); inst(edgeGeometry(1, pack), xs.map(x => M(x, 0))); inst(edgeGeometry(3, pack), xs.map(x => M(x, p.ny))); inst(edgeGeometry(0, pack), ys.map(y => M(0, y))); inst(edgeGeometry(2, pack), ys.map(y => M(p.nx, y)));
-  } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); if (s.shut) put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack, 'cover'), fdm(WHITE, 0.55)); }
+  } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); }
   else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
   else if (t.screw) { const q = screwGeometry(pack.screw.length, true); put(q.head, steel()); put(q.slot, dark()); }

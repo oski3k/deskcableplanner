@@ -13,6 +13,8 @@ export const sources: Record<string, Source> = {
   'mw-chain': { id: 'mw-chain', title: 'Cable Drag Chain for Adjustable Height Desk', url: 'https://makerworld.com/en/models/430223', author: 'user_78182441 (MakerWorld)', licence: 'sprawdź na stronie modelu / check the model page' },
   'uw-spool': { id: 'uw-spool', title: 'Underware Cable Spool', url: 'https://makerworld.com/en/models/1419947-underware-cable-spool', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
   'uw-spool-36': { id: 'uw-spool-36', title: 'Underware Cable Spool [3x6]', url: 'https://makerworld.com/en/models/1539678-underware-cable-spool-3x6', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
+  'nx-bend': { id: 'nx-bend', title: 'Radius of curvature for flexible cables (HD 516)', url: 'https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf', author: 'Nexans', licence: '' },
+  'iec-60228': { id: 'iec-60228', title: 'IEC 60228, class 5 conductors', url: 'https://www.bayka.de/en/service/technical-information/conductor-resistance', author: 'IEC', licence: '' },
   own: { id: 'own', title: 'GridRoute', url: '', author: '', licence: '' },
 };
 
@@ -60,6 +62,11 @@ export const D = {
   spoolWall: d(2, 'assumed', 'uw-spool', 'Ścianka jak w kanale.', 'Wall as in a channel.'),
   spoolCore: d(5, 'assumed', 'uw-spool', 'Promień trzpienia, ze zdjęcia.', 'Core pin radius, from the photo.'),
   spoolFill: d(0.7, 'assumed', 'own', 'Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści.', 'A hand-wound cable does not fill the spool. The author does not say how much cable fits.'),
+  leadBend: d(3, 'documented', 'nx-bend', 'Najmniejszy łuk giętkiego przewodu ułożonego na stałe, w średnicach, do 12 mm grubości. Liczony do wewnętrznej strony.', 'Smallest bend of a flexible lead in a fixed installation, in diameters, up to 12 mm thick. Measured to the inner side.'),
+  leadOhmThin: d(0.026, 'documented', 'iec-60228', 'Żyła 0,75 mm² w 20°C, Ω/m. Że cienki przewód ma taką żyłę, to założenie.', '0.75 mm² conductor at 20°C, Ω/m. That a thin lead has this conductor is an assumption.'),
+  leadOhm: d(0.0195, 'documented', 'iec-60228', 'Żyła 1,0 mm² w 20°C, Ω/m. Że przewód od 6,5 mm ma taką żyłę, to ostrożne założenie, często ma 1,5 mm².', '1.0 mm² conductor at 20°C, Ω/m. That a lead from 6.5 mm up has this conductor is a cautious assumption; many have 1.5 mm².'),
+  spoolWarm: d(15, 'assumed', 'own', 'O ile stopni może się ogrzać ścianka szpuli przy pełnym obciążeniu. PLA mięknie około 55°C.', 'How many degrees the spool wall may warm up at full load. PLA softens around 55°C.'),
+  spoolCooling: d(10, 'assumed', 'own', 'Oddawanie ciepła do spokojnego powietrza, W/m²K. Liczymy tylko spód i boki, bez strony przy blacie.', 'Heat given off to still air, W/m²K. Only the bottom and sides count, not the side facing the desk.'),
   density: d(1.24, 'assumed', 'own', 'PLA, g/cm³.', 'PLA, g/cm³.'),
   solidity: d(0.92, 'assumed', 'own', 'Cienkie ścianki drukują się prawie pełne.', 'Thin walls print almost solid.'),
   heights: [12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72],

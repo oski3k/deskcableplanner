@@ -17,8 +17,7 @@ const FLAT = 0.6, LENS = 24.5;
 const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], bundle: [0.7, 20], cable: [0.42, 0], strap: [0.45, 20] };
 const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
-/** Pokrywy kanałów i zamknięte przody pudełek zdejmują się razem. */
-const isLid = (o: THREE.Object3D) => o.userData.kind === 'lid' || o.userData.kind === 'cover';
+const isLid = (o: THREE.Object3D) => o.userData.kind === 'lid';
 type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } } };
 const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const m = (q as THREE.Mesh).material as Mat | undefined; if (m) f(m); });
 

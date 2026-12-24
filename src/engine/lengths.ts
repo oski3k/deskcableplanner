@@ -2,8 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { portWorld, topLead, type Placement } from './devices';
 import { floorZ } from './heights';
 import { clamps, OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
-import { numbered } from './channels';
-import { COIL_FROM, placeSpool, spoolCoil, spoolSpot, spoolsFor, SPOOL_WATTS, type Gap, type Spot } from './spools';
+import { COIL_FROM, placeSpool, spoolRect, spoolSets, spoolSpot, type Gap, type Spot } from './spools';
 import type { Cable, CableRoute, Cell, ChannelInst, Coil, Issue, P3, Plug, Project, Rect, SpoolInst } from './types';
 import { mm, overlap, T } from './util';
 
@@ -42,8 +41,18 @@ export function coilRefs(pr: Project, g: Grid, r: CableRoute, W: number): { end:
 /** Przewód 230 V zwijamy luźniej, bo ciasny zwój się grzeje. */
 export const leastRadius = (c: Cable) => Math.max(c.minBend, c.kind === 'power' ? 55 : 35) + 5;
 
-/** Stawia szpule na nadmiar kabli, które się na nie nadają. Szpula w linii kanału skraca listę `channels`. Dla reszty zwraca powód. */
-export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement, routes: CableRoute[], channels: ChannelInst[], W: number, { a: busy, grid }: Busy, quick = false): { spools: SpoolInst[]; why: Map<string, Coil['why']> } {
+/** Ile kabla widać pod blatem: od wtyczki, przelotki albo zejścia do kanału i między sprzętem połączonym wprost. Sama wtyczka się nie liczy. */
+export function openLength(pr: Project, g: Grid, r: CableRoute, W: number): number {
+  if (r.direct && r.why !== 'near') return 0; const c = pr.cables.find(q => q.id === r.id)!, half = r.direct ? 0 : W * g.p / 2, D = pr.desk.depth;
+  return [[c.from.device, r.startFree] as const, [c.to.device, [...r.endFree].reverse()] as const].reduce((sum, [id, p]) => {
+    const under = pr.devices.find(d => d.id === id)?.zone === 'under'; let l = 0;
+    for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(a[0] - b[0], Math.min(D, a[1]) - Math.min(D, b[1])); }
+    return sum + Math.max(0, l - half);
+  }, 0);
+}
+
+/** Stawia obok trasy szpule na nadmiar kabli, dla których router nie znalazł miejsca na samej trasie. Dla reszty zwraca powód. */
+export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement, routes: CableRoute[], channels: ChannelInst[], W: number, { a: busy, grid }: Busy, /** kable, które mają już szpule na trasie */ taken: Set<string>, quick = false): { spools: { s: SpoolInst; end: 'a' | 'b' }[]; why: Map<string, Coil['why']> } {
   const allow = (k: number) => grid(k % g.nx, (k / g.nx) | 0);
   const solid = [...[...pr.obstacles, ...clamps(pr)].map(o => ({ id: `!${o.id}`, r: o as Rect })), ...pr.devices.flatMap(d => { const q = pl.placed.get(d.id); return d.zone === 'under' && q ? [{ id: d.id, r: q.rect }] : []; })];
   type Loose = Map<number, Set<string>>;
@@ -56,27 +65,26 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
   // pole przed każdym wylotem zostaje wolne, żeby szpula nie zatkała kanału; wolno tam stanąć tylko szpuli tego samego kabla, w jednej linii
   for (const r of routes) for (const e of [r.exitA, r.exitB]) if (e) for (let u = 0; u < W; u++) for (const [i, j] of [[e[0] + W, e[1] + u], [e[0] - 1, e[1] + u], [e[0] + u, e[1] + W], [e[0] + u, e[1] - 1]]) if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) mark(start, j * g.nx + i, r.id);
   const wants = routes.flatMap(r => {
-    const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil || (r.direct && r.why !== 'near')) return [];
-    const spare = c.owned - r.needed, fit = spoolsFor(pr, pack, c, spare), xy = (p: P3): [number, number] => [p[0], p[1]], S = r.startFree, E = r.endFree;
+    const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil || taken.has(r.id) || (r.direct && r.why !== 'near')) return [];
+    const spare = c.owned - r.needed, set = spoolSets(pr, pack, c, spare), fit = { why: set.why, sizes: set.sets.filter(l => l.length === 1).map(l => ({ n: l[0].n })) }, xy = (p: P3): [number, number] => [p[0], p[1]], S = r.startFree, E = r.endFree;
     const gaps: Gap[] = r.direct ? [{ end: 'a', exit: null, from: xy(S[1]), to: xy(S[2]) }] : [{ end: 'a', exit: r.exitA, from: xy(S[S.length - 2] ?? S[0]), to: xy(S[S.length - 1]) }, { end: 'b', exit: r.exitB, from: xy(E[0]), to: xy(E[1] ?? E[0]) }];
     return [{ r, c, spare, fit, gaps }];
   });
   const why = new Map<string, Coil['why']>(wants.filter(q => q.fit.why).map(q => [q.r.id, q.fit.why])), able = wants.filter(q => q.fit.sizes.length);
   const attempt = (order: typeof able) => {
-    const loose: Loose = new Map([...start].map(([k, v]) => [k, new Set(v)])), used = busy.slice(), walls = [...solid], chans = [...channels], done: { q: (typeof able)[number]; s: SpoolInst; coil: Coil }[] = []; let score = 0;
+    const loose: Loose = new Map([...start].map(([k, v]) => [k, new Set(v)])), used = busy.slice(), walls = [...solid], done: { q: (typeof able)[number]; s: SpoolInst; end: 'a' | 'b' }[] = []; let score = 0;
     for (const q of order) {
-      let spot = null as Spot | null; for (const s of q.fit.sizes) { spot = spoolSpot({ pr, g, pack, W, channels: chans, busy: used, solid: walls, loose, allow }, s, q.c, q.r.nodes, q.gaps); if (spot) break; } if (!spot) continue;
-      const s = placeSpool(pack, chans, spot, q.r.id), coil = spoolCoil(pack, g, spot, s, q.c, q.spare); s.cells.forEach(([i, j]) => { used[j * g.nx + i] = 1; }); done.push({ q, s, coil }); score += spot.score;
+      let spot = null as Spot | null; for (const s of q.fit.sizes) { spot = spoolSpot({ pr, g, pack, W, channels, busy: used, solid: walls, loose, allow }, s, q.c, q.gaps); if (spot) break; } if (!spot) continue;
+      const s = placeSpool(pack, spot, q.r.id); s.cells.forEach(([i, j]) => { used[j * g.nx + i] = 1; }); done.push({ q, s, end: spot.end }); score += spot.score;
       // następne szpule i ich kable omijają tę szpulę i jej kabel
-      walls.push({ id: `#${q.r.id}`, r: coil.box! }); spot.link.forEach(l => wire(loose, q.r.id, l.map(([x, y]): P3 => [x, y, -20])));
+      walls.push({ id: `#${q.r.id}`, r: spoolRect(g, s) }); spot.link.forEach(l => wire(loose, q.r.id, l.map(([x, y]): P3 => [x, y, -20])));
     }
-    return { chans, done, score };
+    return { done, score };
   };
   // kolejność decyduje, kto komu zastawi drogę: próbujemy każdego kabla jako pierwszego i bierzemy układ z największą liczbą szpul
   let top = attempt(able); if (!quick) for (const base of [able, [...able].reverse()]) for (let i = 0; i < Math.min(8, able.length) && able.length > 1; i++) { const t = attempt([base[i], ...base.filter((_, k) => k !== i)]); if (t.done.length > top.done.length || (t.done.length === top.done.length && t.score < top.score - 1e-6)) top = t; }
-  const spools = top.done.map(({ q, s, coil }) => { q.r.coil = coil; s.cells.forEach(([i, j]) => { busy[j * g.nx + i] = 1; }); return s; }); channels.splice(0, channels.length, ...top.chans); for (const q of able) if (!q.r.coil) why.set(q.r.id, 'room');
-  numbered(channels); spools.sort((a, b) => b.at[1] - a.at[1] || b.at[0] - a.at[0]).forEach((s, i) => { s.id = `S${i + 1}`; routes.find(r => r.id === s.cable)!.coil!.spool = s.id; });
-  return { spools, why };
+  for (const q of wants) if (!q.fit.why && !top.done.some(o => o.q.r === q.r)) why.set(q.r.id, 'room');
+  return { why, spools: top.done.map(({ s, end }) => { s.cells.forEach(([i, j]) => { busy[j * g.nx + i] = 1; }); return { s, end }; }) };
 }
 
 /** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału. */
@@ -93,11 +101,11 @@ export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy 
         if (d > n * g.p / 2 + 200) continue; const s = d + Math.max(0, pr.desk.depth * 0.45 - y) * 0.4; if (s >= bs) continue;
         let free = true; for (let v = 0; v < n && free; v++) for (let u = 0; u < n; u++) if (busy[(j + v) * g.nx + i + u]) { free = false; break; }
         const box = { x: g.ox + i * g.p, y: g.oy + j * g.p, w: n * g.p, d: n * g.p }; if (!free || avoid.some(z => overlap(z, box, 1))) continue;
-        bs = s; best = { end: near.end, at: [x, y], r: R, loops, spare, box, spool: null, left: 0, why: null };
+        bs = s; best = { end: near.end, at: [x, y], r: R, loops, spare, box, spools: [], left: 0, why: null };
       }
       if (best) break;
     }
-    r.coil = best ?? { end: 'a', at: null, r: least, loops: Math.max(1, Math.round(spare / (2 * Math.PI * least))), spare, box: null, spool: null, left: 0, why: null };
+    r.coil = best ?? { end: 'a', at: null, r: least, loops: Math.max(1, Math.round(spare / (2 * Math.PI * least))), spare, box: null, spools: [], left: 0, why: null };
     if (best?.box) { const b = best.box, n = Math.round(b.w / g.p), i0 = Math.round((b.x - g.ox) / g.p), j0 = Math.round((b.y - g.oy) / g.p); for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) busy[(j0 + v) * g.nx + i0 + u] = 1; }
   }
 }
@@ -117,15 +125,15 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
     out.push(k === 2 ? { level: 'error', code: 'too-short', refs: [c.id], text: T(`„${c.name}” nie sięgnie: masz ${mm(c.owned!)}, a najkrótsza znaleziona droga z zapasem ma ${mm(r.needed)}.`, `“${c.name}” will not reach: you have ${mm(c.owned!)}, and the shortest route found, including slack, is ${mm(r.needed)}.`), fix: T(pre.pl + end.pl, pre.en + end.en) }
       : { level: 'warn', code: 'tight', refs: [c.id], text: T(`„${c.name}” sięgnie na styk: masz ${mm(c.owned!)}, z zapasem potrzeba ${mm(r.needed)}.`, `“${c.name}” only just reaches: you have ${mm(c.owned!)}, with slack it needs ${mm(r.needed)}.`), fix: end });
   }
-  const long = routes.filter(r => r.coil), lost = long.filter(r => !r.coil!.at && !r.direct), wound = long.filter(r => r.coil!.spool).length, boxed = long.filter(r => r.coil!.inside).length, names = (w: NonNullable<CableRoute['coil']>['why']) => long.filter(r => r.coil!.why === w && !r.coil!.inside).map(r => cab.get(r.id)!.name);
-  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1).map(r => r.id), text: T(`Za długie kable: ${long.length}. Do zwinięcia zostaje razem ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`, `Cables longer than needed: ${long.length}. Total spare length to coil: ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`), fix: T(`${wound ? `Na szpulach: ${wound}. ` : ''}${boxed ? `W pudełkach i koszach: ${boxed}. ` : ''}${wound + boxed < long.length ? `W luźnych zwojach z opaską rzepową: ${long.length - wound - boxed}. ` : ''}Miejsca są na rysunku.`, `${wound ? `On spools: ${wound}. ` : ''}${boxed ? `In boxes and holders: ${boxed}. ` : ''}${wound + boxed < long.length ? `In loose coils with a hook-and-loop strap: ${long.length - wound - boxed}. ` : ''}The drawing shows where they go.`) });
-  const say = (w: Parameters<typeof names>[0], pl: string, en: string, fpl: string, fen: string) => { const l = names(w); if (l.length) out.push({ level: 'info', code: `spool-${w}`, refs: [long.find(r => r.coil!.why === w && !r.coil!.inside)!.id], text: T(`${pl}: ${l.map(n => `„${n}”`).join(', ')}.`, `${en}: ${l.map(n => `“${n}”`).join(', ')}.`), fix: T(fpl, fen) }); };
+  const long = routes.filter(r => r.coil), lost = long.filter(r => !r.coil!.at && !r.direct), wound = long.filter(r => r.coil!.spools.length).length, loose = long.length - wound, names = (w: NonNullable<CableRoute['coil']>['why']) => long.filter(r => r.coil!.why === w).map(r => cab.get(r.id)!.name);
+  if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1).map(r => r.id), text: T(`Za długie kable: ${long.length}. Do zwinięcia zostaje razem ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`, `Cables longer than needed: ${long.length}. Total spare length to coil: ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`), fix: T(`${wound ? `Na szpulach: ${wound}. ` : ''}${loose ? `W luźnych zwojach z opaską rzepową: ${loose}. ` : ''}Miejsca są na rysunku.`, `${wound ? `On spools: ${wound}. ` : ''}${loose ? `In loose coils with a hook-and-loop strap: ${loose}. ` : ''}The drawing shows where they go.`) });
+  const say = (w: Parameters<typeof names>[0], pl: string, en: string, fpl: string, fen: string) => { const l = names(w); if (l.length) out.push({ level: 'info', code: `spool-${w}`, refs: [long.find(r => r.coil!.why === w)!.id], text: T(`${pl}: ${l.map(n => `„${n}”`).join(', ')}.`, `${en}: ${l.map(n => `“${n}”`).join(', ')}.`), fix: T(fpl, fen) }); };
   say('stiff', 'Za sztywne na szpulę', 'Too stiff for the spool', 'Szpula zgina kabel ciaśniej, niż pozwala jego promień zgięcia. Jeśli Twój kabel jest cieńszy lub bardziej giętki, popraw średnicę i promień w kroku Kable.', 'The spool bends the cable tighter than its bend radius allows. If your cable is thinner or more flexible, correct its diameter and radius in the Cables step.');
-  say('long', 'Za duży nadmiar na jedną szpulę', 'Too much spare length for one spool', 'Zostaje luźny zwój. Na szpuli zmieściłby się krótszy albo cieńszy kabel. Jeśli Twój jest cieńszy, niż zakładamy, popraw średnicę w kroku Kable.', 'It stays in a loose coil. A shorter or thinner cable would fit on a spool. If yours is thinner than we assume, correct its diameter in the Cables step.');
-  say('hot', 'Bez szpuli ze względu na prąd', 'No spool because of the current', `W zamkniętej szpuli chowamy tylko przewody zasilające sprzęt do ${SPOOL_WATTS} W, bo zwinięty przewód się grzeje. Jeśli pobór mocy jest nieznany, wpisz go w kroku Sprzęt.`, `Only leads feeding devices up to ${SPOOL_WATTS} W go into a closed spool, because a coiled lead heats up. If the power draw is unknown, enter it in the Devices step.`);
+  say('long', 'Za duży nadmiar na szpule', 'Too much spare length for spools', 'Zostaje luźny zwój, bo nie mieści się nawet na czterech szpulach. Zmieściłby się krótszy albo cieńszy kabel. Jeśli Twój jest cieńszy, niż zakładamy, popraw średnicę w kroku Kable.', 'It stays in a loose coil because it does not fit even on four spools. A shorter or thinner cable would fit. If yours is thinner than we assume, correct its diameter in the Cables step.');
+  say('hot', 'Bez szpuli ze względu na prąd', 'No spool because of the current', 'Przy pełnym obciążeniu tyle zwiniętego przewodu za bardzo ogrzałoby zamkniętą szpulę. Użyj krótszego przewodu. Jeśli pobór mocy sprzętu jest nieznany, wpisz go w kroku Sprzęt.', 'At full load this much coiled lead would warm a closed spool too much. Use a shorter lead. If the power draw of the device is unknown, enter it in the Devices step.');
   say('room', 'Brak miejsca na szpulę', 'No room for a spool', 'Obok trasy nie ma wolnych 3×3 pól. Przesuń sprzęt pod blatem albo zostaw luźny zwój.', 'There are no free 3×3 cells next to the route. Move the gear under the desk or keep the loose coil.');
-  say('low', 'Szpula jest za wysoka', 'The spool is too tall', 'Szpula ma w środku więcej, niż pozwala ustawiony najwyższy kanał. Podnieś ten limit w zasadach, jeśli pod blatem jest miejsce.', 'The spool is taller inside than your tallest-channel limit. Raise that limit in the rules if there is room under the desk.');
-  const bent = long.filter(r => r.coil!.spool && r.coil!.r < cab.get(r.id)!.minBend); if (bent.length) out.push({ level: 'info', code: 'spool-bend', refs: [bent[0].id], text: T(`Na szpuli zagięte mocniej niż w kanale: ${bent.map(r => `„${cab.get(r.id)!.name}” do ${mm(r.coil!.r)}`).join(', ')}.`, `Bent tighter on the spool than in the channels: ${bent.map(r => `“${cab.get(r.id)!.name}” to ${mm(r.coil!.r)}`).join(', ')}.`), fix: T('Nie znamy promienia Twojego kabla, więc przyjęliśmy najwyżej 4 średnice. Sprawdź go u producenta i wpisz w kroku Kable, a układ się do niego dostosuje.', 'We do not know your cable’s bend radius, so we assumed no tighter than 4 diameters. Check it with the maker and enter it in the Cables step; the layout will follow it.') });
+  say('low', 'Szpula jest za wysoka', 'The spool is too tall', 'Szpula ma w środku więcej, niż pozwala ustawiony najwyższy kanał. Nic pod blatem nie wisi też niżej od niej. Podnieś ten limit w zasadach, jeśli pod blatem jest miejsce.', 'The spool is taller inside than your tallest-channel limit, and nothing under the desk hangs lower than it. Raise that limit in the rules if there is room under the desk.');
+  const bent = long.filter(r => r.coil!.spools.length && r.coil!.r < cab.get(r.id)!.minBend); if (bent.length) out.push({ level: 'info', code: 'spool-bend', refs: [bent[0].id], text: T(`Na szpuli zagięte mocniej niż w kanale: ${bent.map(r => `„${cab.get(r.id)!.name}” do ${mm(r.coil!.r)}`).join(', ')}.`, `Bent tighter on the spool than in the channels: ${bent.map(r => `“${cab.get(r.id)!.name}” to ${mm(r.coil!.r)}`).join(', ')}.`), fix: T('Nie znamy promienia Twojego kabla, więc przyjęliśmy do 4 średnic, a dla przewodów zasilających 3 średnice od wewnątrz, jak przy ułożeniu na stałe. Sprawdź go u producenta i wpisz w kroku Kable, a układ się do niego dostosuje.', 'We do not know your cable’s bend radius, so we assumed 4 diameters, and for mains leads 3 diameters on the inside, as in a fixed installation. Check it with the maker and enter it in the Cables step; the layout will follow it.') });
   if (lost.length) out.push({ level: 'warn', code: 'coil-place', refs: [lost[0].id], text: T(`Pod blatem nie ma miejsca na zwój: ${lost.map(r => `„${cab.get(r.id)!.name}”`).join(', ')}.`, `There is no room under the desk for the coil of: ${lost.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`), fix: T('Zostaw nadmiar poza biurkiem albo użyj krótszego kabla.', 'Leave the spare length outside the desk or use a shorter cable.') });
   return out;
 }

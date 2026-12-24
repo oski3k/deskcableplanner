@@ -46,7 +46,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   const legs = new Map<string, number>(); // dodatkowe pola ramion L: "węzeł:kierunek"
   const nodes = [...net.nodeCables.keys()].sort((a, b) => a - b);
   const special = (n: number) => net.reach[n] >= arm;
-  const isL = (n: number) => special(n) && !net.needC[n] && [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)).length === 2;
+  const isL = (n: number) => special(n) && !net.wound[n] && !net.needC[n] && [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)).length === 2;
 
   /** pojedyncze pole bez sąsiadów kładziemy tak, by oba wyloty były wolne */
   const flat = (n: number) => net.isOpen(net.step(n, 0)) && net.isOpen(net.step(n, 2));
@@ -83,7 +83,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   }
   // kształty
   for (const n of nodes) {
-    if (!special(n)) continue;
+    if (!special(n) || net.wound[n]) continue;
     const ds = [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)), h = heights.get(comp.get(n)!)!, base = { at: org(n), cables: [...net.nodeCables.get(n)!].sort(), comp: comp.get(n)! };
     const mid = block(n), centre = lanes(mid);
     if (ds.length === 2) {

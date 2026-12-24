@@ -14,9 +14,9 @@ describe.each([['przykład', sampleProject()], ['małe', smallProject()], ['loso
   it('model 3D i lista części to te same sztuki', () => {
     for (const s of sols) {
       const root = buildScene(p, s, pack), count = new Map<string, number>(), inc = (k: string, n = 1) => count.set(k, (count.get(k) ?? 0) + n), size = new THREE.Box3();
-      const base = new Set<string>(), lid = new Set<string>(), covers = new Set<string>();
-      root.traverse(o => { const u = o.userData; if (u.kind === 'plates') u.plates.forEach((q: { key: string }) => inc(q.key)); if (u.kind === 'base') { inc(u.key); base.add(u.id); } if (u.kind === 'lid') lid.add(u.id); if (u.kind === 'holder') inc(u.key); if (u.kind === 'snaps') inc('snap', (o as THREE.InstancedMesh).count); if (u.kind === 'drop') u.keys.forEach(([k, n]: [string, number]) => inc(k, n)); if (u.kind === 'cover') covers.add(u.id); if (u.kind === 'screws') inc('screw', (o as THREE.InstancedMesh).count); });
-      expect(Object.fromEntries(count)).toEqual(Object.fromEntries(s.bom.map(r => [r.key, r.qty]))); expect([...lid]).toEqual([...base]); expect([...covers]).toEqual(s.holders.filter(h => h.spec.shut).map(h => h.id));
+      const base = new Set<string>(), lid = new Set<string>();
+      root.traverse(o => { const u = o.userData; if (u.kind === 'plates') u.plates.forEach((q: { key: string }) => inc(q.key)); if (u.kind === 'base') { inc(u.key); base.add(u.id); } if (u.kind === 'lid') lid.add(u.id); if (u.kind === 'holder') inc(u.key); if (u.kind === 'snaps') inc('snap', (o as THREE.InstancedMesh).count); if (u.kind === 'drop') u.keys.forEach(([k, n]: [string, number]) => inc(k, n)); if (u.kind === 'screws') inc('screw', (o as THREE.InstancedMesh).count); });
+      expect(Object.fromEntries(count)).toEqual(Object.fromEntries(s.bom.map(r => [r.key, r.qty]))); expect([...lid]).toEqual([...base]);
       // obrys każdego kanału w modelu = zajęte pola
       root.traverse(o => { if (o.userData.kind !== 'base') return; const c = [...s.channels, ...s.spools].find(q => q.id === o.userData.id)!; size.setFromObject(o); const xs = c.cells.map(q => q[0]), ys = c.cells.map(q => q[1]); expect(size.max.x - size.min.x).toBeCloseTo((Math.max(...xs) - Math.min(...xs) + 1) * 25, 1); expect(size.max.y - size.min.y).toBeCloseTo((Math.max(...ys) - Math.min(...ys) + 1) * 25, 1); });
     }

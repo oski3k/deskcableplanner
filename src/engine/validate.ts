@@ -2,11 +2,10 @@ import type { SystemPack } from '../systems/types';
 import { buildGrid, clamps, OK } from './grid';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
-import type { Cell, ChannelInst, HolderInst, Project, Rect, Solution } from './types';
+import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
 import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from './bom';
-import { runsHot } from './boxes';
 import { liveBundles } from './bundles';
-import { COIL_FROM, woundBend } from './spools';
+import { COIL_FROM, coolLength, spoolLow, woundBend } from './spools';
 import { outline, polyHit, rectPoly, rotOf, segPoly } from './shape';
 import { DX, DY, fits, segHits } from './util';
 
@@ -96,11 +95,15 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     const xs = q.cells.map(c => c[0]), ys = q.cells.map(c => c[1]), long = DX[q.dir] ? xs : ys, deep = DX[q.dir] ? ys : xs, span = (l: number[]) => Math.max(...l) - Math.min(...l) + 1;
     if (own.size !== n * S.depth || q.cells.length !== own.size || span(long) !== n || span(deep) !== S.depth || row.some((c, i) => c[0] !== q.at[0] + DX[q.dir] * i || c[1] !== q.at[1] + DY[q.dir] * i)) err.push(`${q.id}: kształt niezgodny z opisem`);
     const pr2 = S.prints(q.spec); if (!fits(pr2.base, pr.printer) || !fits(pr2.lid, pr.printer)) err.push(`${q.id} nie mieści się na drukarce`);
-    if (S.inner > pr.rules.maxHeight) err.push(`${q.id}: wyżej niż pozwala użytkownik`);
+    if (!spoolLow(pr, pack)) err.push(`${q.id}: wyżej niż pozwala użytkownik`);
     if (!q.snaps.length) err.push(`${q.id} bez mocowania`); for (const c of q.snaps) if (!own.has(k(c))) err.push(`${q.id}: snap poza szpulą`);
     for (const c of q.cells) { const o = at.get(k(c))?.id ?? drum.get(k(c)); if (o) err.push(`${q.id} nachodzi na ${o} w ${k(c)}`); if (!cells.has(k(c))) err.push(`${q.id} poza siatką w ${k(c)}`); if (holderCells.has(k(c))) err.push(`${q.id} wchodzi w urządzenie`); drum.set(k(c), q.id); }
-    const r = s.routes.find(o => o.id === q.cable); if (r?.coil?.spool !== q.id) err.push(`${q.id}: bez kabla`);
-    if (q.inline) { const f = q.dir & 1, low = DX[q.dir] + DY[q.dir] > 0 ? row : [...row].reverse(), c: ChannelInst = { id: q.id, spec: { kind: 'I', w: 1, h: S.channel, len: n }, cells: low, at: low[0], dirs: [f], snaps: q.snaps, cables: [q.cable], comp: -1, mass: 0 }; lines.push(c); low.forEach((v, i) => { at.set(k(v), c); if (i) join(low[i - 1], v); }); if (W !== 1) err.push(`${q.id}: szpula nie pasuje do szerokiego kanału`); if (!row.every(v => r?.nodes.some(o => k(o) === k(v)))) err.push(`${q.id}: kabel nie przechodzi przez szpulę`); }
+    const r = s.routes.find(o => o.id === q.cable); if (!r?.coil?.spools.some(w => w.id === q.id)) err.push(`${q.id}: bez kabla`);
+    if (q.inline) { const f = q.dir & 1, low = DX[q.dir] + DY[q.dir] > 0 ? row : [...row].reverse(), c: ChannelInst = { id: q.id, spec: { kind: 'I', w: 1, h: S.channel, len: n }, cells: low, at: low[0], dirs: [f], snaps: q.snaps, cables: [q.cable], comp: -1, mass: 0 }; lines.push(c); low.forEach((v, i) => { at.set(k(v), c); if (i) join(low[i - 1], v); }); if (W !== 1) err.push(`${q.id}: szpula nie pasuje do szerokiego kanału`); if (!row.every(v => r?.nodes.some(o => k(o) === k(v)))) err.push(`${q.id}: kabel nie przechodzi przez szpulę`);
+      // inne kable mogą tylko przejść prosto, jedną warstwą na dnie; żaden nie kończy się na szpuli
+      const mates = s.routes.filter(o => o.id !== q.cable && o.nodes.some(n => row.some(v => k(v) === k(n)))); if (mates.map(o => o.id).sort().join() !== [...q.pass].sort().join()) err.push(`${q.id}: zła lista kabli przechodzących`);
+      if (mates.some(o => !row.every(v => o.nodes.some(n => k(n) === k(v))))) err.push(`${q.id}: cudzy kabel kończy się na szpuli`); if (mates.reduce((a, o) => a + cab.get(o.id)!.diameter, 0) > pack.channel.innerWidth(1)) err.push(`${q.id}: za ciasno dla kabli przechodzących`);
+      for (const o of mates) if (!compatible(o.id, q.cable)) err.push(`${o.id} i ${q.cable} razem w ${q.id}`); }
     else { mouth.set(k(row[0]), { id: q.id, cable: q.cable, d: (q.dir + 2) & 3 }); mouth.set(k(row[n - 1]), { id: q.id, cable: q.cable, d: q.dir }); }
   }
   // styki: sąsiednie elementy łączą się tylko otwartymi końcami
@@ -113,7 +116,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       mark(DX[d] ? [c.at[0] + off, c.at[1] + u] : [c.at[0] + u, c.at[1] + off], d);
     }
   }
-  for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q), B = at.get(k(n)); if (!A || !B) { err.push(`otwarty koniec bez kanału w ${q}`); continue; } if (A !== B && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} i ${B.id} mają różne przekroje`); join([i, j], n); } } }
+  for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q), B = at.get(k(n)); if (!A || !B) { err.push(`otwarty koniec bez kanału w ${q}`); continue; } if (A !== B && A.comp >= 0 && B.comp >= 0 && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} i ${B.id} mają różne przekroje`); join([i, j], n); } } }
 
   // kable
   const load = new Map<string, string[]>(), compat = makeCompat(pr), routed = new Set(s.routes.map(r => r.id)), failed = new Set(s.failed.map(f => f.cable));
@@ -152,30 +155,28 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (c.owned !== null && c.owned < l && !said(c.id, 'too-short')) err.push(`${c.id}: za krótki bez ostrzeżenia`);
     if (c.owned !== null && c.owned < l && s.ok) err.push(`${c.id}: nie sięga, a układ uchodzi za gotowy`);
     if (r.coil && (c.owned === null || Math.abs(r.coil.spare - (c.owned - r.needed)) > 1)) err.push(`${c.id}: zwój nie zgadza się z nadmiarem`);
-    if (r.coil?.spool) {
-      const S = pack.spool!, q = s.spools.find(o => o.id === r.coil!.spool), R = S.depth * P / 2 - S.wall - c.diameter / 2, per = Math.floor(S.inner / c.diameter), cols = Math.ceil(r.coil.loops / per), room = q ? r.coil.loops * (2 * Math.PI * R + 2 * (q.spec.n - S.depth) * P) : 0;
-      if (!q || q.cable !== c.id) err.push(`${c.id}: brak szpuli ${r.coil.spool}`); if (r.coil.r > R - (cols - 1) * c.diameter + 0.01 || r.coil.r < S.core) err.push(`${c.id}: zwój nie mieści się na szpuli`);
-      if (r.coil.r < woundBend(c)) err.push(`${c.id}: szpula zgina kabel za ciasno`); if (r.coil.loops > 1 && (room * 1.3 < r.coil.spare - r.coil.left || r.coil.left > COIL_FROM)) err.push(`${c.id}: za dużo kabla na szpuli`);
+    if (r.coil?.spools.length) {
+      const S = pack.spool!; let room = 0;
+      for (const w of r.coil.spools) {
+        const q = s.spools.find(o => o.id === w.id); if (!q || q.cable !== c.id) { err.push(`${c.id}: brak szpuli ${w.id}`); continue; }
+        const under = Math.max(0, ...q.pass.map(i => cab.get(i)!.diameter)), R = S.depth * P / 2 - S.wall - c.diameter / 2, per = Math.floor((S.inner - under) / c.diameter), cols = Math.ceil(w.loops / per), one = 2 * Math.PI * R + 2 * (q.spec.n - S.depth) * P;
+        if (Math.abs(under - w.under) > 0.01 || per < 1 || w.r > R - (cols - 1) * c.diameter + 0.01 || w.r < S.core) err.push(`${c.id}: zwój nie mieści się na ${w.id}`); if (w.r < woundBend(pack, c)) err.push(`${c.id}: ${w.id} zgina kabel za ciasno`);
+        if ((w.loops - 1) * one * 0.75 > coolLength(pr, pack, c, q.spec)) err.push(`${c.id}: ${w.id} za bardzo się grzeje`); room += w.loops * one;
+      }
+      if (new Set(r.coil.spools.map(w => w.id)).size !== r.coil.spools.length) err.push(`${c.id}: dwa razy ta sama szpula`);
+      if (r.coil.loops > r.coil.spools.length && (room * 1.3 < r.coil.spare - r.coil.left || r.coil.left > COIL_FROM)) err.push(`${c.id}: za dużo kabla na szpulach`);
     } else if (r.coil && r.coil.r < c.minBend) err.push(`${c.id}: zwój ciaśniejszy niż wolno zginać kabel`);
   }
   // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
-  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, coils = s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : []));
-  const insideOf = (id: string) => s.routes.find(r => r.id === id)?.coil?.inside?.join(), seen = new Set<string>();
-  for (const r of s.routes) {
-    const o = r.coil; if (!o?.inside) continue; const hs = o.inside.map(i => s.holders.find(h => h.id === i)), c = cab.get(r.id)!, key = o.inside.join(); if (hs.length !== 2 || hs.some(h => !h || !h.cables?.includes(r.id))) { err.push(`${r.id}: zapas bez pudełka`); continue; }
-    const [p, q] = hs as HolderInst[], sp = p.spec, along = p.rect.x === q.rect.x ? Math.abs(p.rect.y - q.rect.y) + p.rect.d : Math.abs(p.rect.x - q.rect.x) + p.rect.w, half = o.r + Math.ceil(o.loops / o.rows!) * c.diameter / 2;
-    if (2 * half > Math.min(sp.iw, along - 2 * pack.holder.base) + 0.5) err.push(`${r.id}: zwój szerszy niż ${key}`); if (o.z! + o.rows! * c.diameter > sp.ih) err.push(`${r.id}: zwój wyższy niż ${key}`);
-    if (sp.shut && runsHot(pr, c)) err.push(`${r.id}: grzejący się przewód w zamkniętym ${key}`); if ((sp.cord ?? 0) < c.diameter) err.push(`${r.id} nie przejdzie przez wycięcie ${key}`);
-    if (seen.has(key)) continue; seen.add(key); const mates = p.cables!.map(i => s.routes.find(x => x.id === i)!.coil!).sort((a, b) => a.z! - b.z!), ids = p.cables!;
-    mates.forEach((m, i) => { const w = s.routes.find(x => x.coil === m)!, n = mates[i + 1]; if (n && m.z! + m.rows! * cab.get(w.id)!.diameter > n.z! + 0.01) err.push(`${key}: zwoje w tej samej warstwie`); }); for (const a of ids) for (const b of ids) if (a < b && !compatible(a, b)) err.push(`${a} i ${b} razem w ${key}`);
-  }
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, box = (l: readonly Cell[]): Rect => { const x = l.map(c => c[0]), y = l.map(c => c[1]), a = Math.min(...x), b = Math.min(...y); return { x: g.ox + a * P, y: g.oy + b * P, w: (Math.max(...x) - a + 1) * P, d: (Math.max(...y) - b + 1) * P }; };
+  const coils = [...s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : [])), ...s.spools.map(q => ({ id: q.id, b: box(q.cells) }))];
   coils.forEach(({ id, b }, i) => {
     for (const q of [...s.drops, ...s.bundles]) if (q.rect && hit(b, q.rect)) err.push(`${id}: zwój na zejściu ${q.id}`);
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: zwój poza blatem`);
     for (const c of s.channels) if (c.cells.some(q => hit(b, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P }))) err.push(`${id}: zwój na kanale ${c.id}`);
     for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && (d.rot % 90 ? polyHit(rectPoly(b), tilted(d), 0.5) : hit(b, d.outer))) err.push(`${id}: zwój na urządzeniu ${d.id}`);
     for (const o of [...pr.obstacles, ...pr.desk.cutouts, ...clamps(pr)]) if (hit(b, o)) err.push(`${id}: zwój na przeszkodzie ${o.id}`);
-    for (const o of coils.slice(i + 1)) if (hit(b, o.b) && !(insideOf(id) && insideOf(id) === insideOf(o.id))) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
+    for (const o of coils.slice(i + 1)) if (hit(b, o.b)) err.push(`${id} i ${o.id}: zwoje nachodzą na siebie`);
   });
   // miejsca wskazane przez użytkownika
   for (const d of pr.devices) {
@@ -186,7 +187,8 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   }
   const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;
   for (const [e, ids] of load) {
-    const ch = at.get(e.split('|')[0]); if (!ch) continue; const a = ids.reduce((q, i) => q + area(i), 0);
+    // prosty bok szpuli ma własne zasady, sprawdzone wyżej
+    const ch = e.split('|').map(q => at.get(q)).find(q => q && q.comp >= 0); if (!ch) continue; const a = ids.reduce((q, i) => q + area(i), 0);
     if (a > pack.channel.innerArea(W, ch.spec.h) * lim + 1e-6) err.push(`przepełniony ${ch.id}`);
     for (const i of ids) { if (cab.get(i)!.diameter > ch.spec.h) err.push(`${i} nie mieści się w ${ch.id}`); for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} i ${j} nie mogą iść razem (${pairRule(pr, i, j) ?? 'zasada'})`); }
   }

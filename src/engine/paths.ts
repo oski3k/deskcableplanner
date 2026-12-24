@@ -50,7 +50,7 @@ export function smooth(p: P3[], step = 5): P3[] {
 }
 /** Zwój nadmiaru: pętle ułożone w pęczek, od strony, z której kabel przychodzi, do strony, w którą odchodzi. */
 export function coilPoints(o: Coil, from: P3, to: P3, d: number, z: number): P3[] {
-  const [cx, cy] = o.at!, a0 = Math.atan2(from[1] - cy, from[0] - cx), a1 = Math.atan2(to[1] - cy, to[0] - cx), all = o.loops * 2 * Math.PI + ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), n = Math.ceil(all / (Math.PI / 10)), rows = o.rows ?? Math.ceil(Math.sqrt(o.loops)), out: P3[] = [];
+  const [cx, cy] = o.at!, a0 = Math.atan2(from[1] - cy, from[0] - cx), a1 = Math.atan2(to[1] - cy, to[0] - cx), all = o.loops * 2 * Math.PI + ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), n = Math.ceil(all / (Math.PI / 10)), rows = Math.ceil(Math.sqrt(o.loops)), out: P3[] = [];
   const row = (k: number) => k % rows, col = (k: number) => Math.floor(k / rows) - (Math.ceil(o.loops / rows) - 1) / 2;
   for (let i = 0; i <= n; i++) { const t = i / n * all / (2 * Math.PI), k = Math.min(o.loops - 1, Math.floor(t)), f = Math.min(1, Math.max(0, (t - k - 0.8) / 0.2)), m = Math.min(o.loops - 1, k + 1), a = a0 + i / n * all, R = o.r + (col(k) + (col(m) - col(k)) * f) * d; out.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R, z - (row(k) + (row(m) - row(k)) * f) * d]); }
   return out;
@@ -74,17 +74,18 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     const tied = [c.from, c.to].map(e => !!bundleOf(s, e.device, c.id)), plugIn = (e: Cable['from'], p: P3): P3 => { const d = pr.devices.find(o => o.id === e.device)!, at = s.devices.find(o => o.id === e.device), port = d.ports.find(o => o.id === e.port); if (!at || !port) return p; const w = portWorld(d, port, at.rect, at.rot); return w.u ? [w.x - w.u[0] * d.d * 0.46, w.y - w.u[1] * d.d * 0.46, p[2]] : p; };
     if (tied[0] && back(c.from)) q.from = [plugIn(c.from, q.from[0]), ...q.from.slice(1)]; if (tied[1] && back(c.to)) q.to = [...q.to.slice(0, -1), plugIn(c.to, q.to[q.to.length - 1])];
     if (back(c.from) && !tied[0]) q.from = q.from.slice(1); if (back(c.to) && !tied[1]) { if (q.to.length) q.to = q.to.slice(0, -1); else q.from = q.from.slice(0, -1); }
-    const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), sp = r.coil?.spool ? s.spools.find(o => o.id === r.coil!.spool) : null, mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
-    if (sp?.inline) {
-      // szpula w linii kanału: zamiast prostego odcinka kabel robi pętle i idzie dalej
-      const row = new Set(sp.cells.slice(0, sp.spec.n).map(String)), i0 = r.nodes.findIndex(n => row.has(String(n))), i1 = i0 + sp.spec.n - 1, a = mids.slice(0, i0), b = mids.slice(i1 + 1);
-      const l = spoolPath(pack, g, sp, r.coil!.loops, c, a[a.length - 1] ?? r.startFree[r.startFree.length - 2] ?? mids[i0], b[0] ?? r.endFree[1] ?? mids[i1], zc); axis = [...(a.length ? rounded([...a, l[0]], g.p / 2, 6) : []), ...l, ...(b.length ? rounded([l[l.length - 1], ...b], g.p / 2, 6) : [])];
-      if (!a.length && q.from.length) q.from[q.from.length - 1] = l[0]; if (!b.length && q.to.length) q.to[0] = l[l.length - 1];
-    } else if (sp) { const l = r.coil!.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil!.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...spoolPath(pack, g, sp, r.coil!.loops, c, l[at - 1], l[at], zc)); }
-    else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; const o = r.coil, z = -(pack.plate.thickness + (o.inside ? pack.holder.back + 1 + o.z! : 3) + c.diameter / 2);
-      // do pudełka kabel wchodzi i wychodzi przez wycięcia w jego końcach
-      const gate = (p: P3): P3[] => (o.inside ? [[...[...o.gates!].sort((a, b) => Math.hypot(a[0] - p[0], a[1] - p[1]) - Math.hypot(b[0] - p[0], b[1] - p[1]))[0], z - o.rows! * c.diameter / 2]] : []), into = gate(l[at - 1]), back = gate(l[at]);
-      l.splice(at, 0, ...into, ...coilPoints(o, into[0] ?? l[at - 1], back[0] ?? l[at], c.diameter, z), ...back); }
+    const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), reels = (r.coil?.spools ?? []).map(w => ({ w, sp: s.spools.find(o => o.id === w.id)! })), mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
+    if (reels.some(o => o.sp.inline)) {
+      // szpule na trasie: zamiast prostego odcinka kabel robi pętle i idzie dalej
+      axis = []; let at = 0, last: P3 | null = null; const seg = (l: P3[]) => { if (l.length > 1) axis.push(...rounded(l, g.p / 2, 6)); };
+      const stops = reels.map(o => { const row = new Set(o.sp.cells.slice(0, o.sp.spec.n).map(String)); return { ...o, i: r.nodes.findIndex(n => row.has(String(n))) }; }).sort((u, v) => u.i - v.i);
+      for (const { w, sp, i } of stops) {
+        const run = mids.slice(at, i), end = i + sp.spec.n, l = spoolPath(pack, g, sp, w, c, run[run.length - 1] ?? last ?? r.startFree[r.startFree.length - 2] ?? mids[i], mids[end] ?? r.endFree[1] ?? mids[end - 1], zc);
+        seg([...(last ? [last] : []), ...run, l[0]]); axis.push(...l); if (!at && !run.length && q.from.length) q.from[q.from.length - 1] = l[0]; at = end; last = l[l.length - 1];
+      }
+      if (at < mids.length) seg([last!, ...mids.slice(at)]); else if (q.to.length) q.to[0] = last!;
+    } else if (reels.length) { const l = r.coil!.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil!.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...spoolPath(pack, g, reels[0].sp, reels[0].w, c, l[at - 1], l[at], zc)); }
+    else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
     const a = ri * 1.55 + 0.4;
     const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
     const pts = [...hang(tied[0] ? q.from : q.from.map(spread)), ...axis, ...hang(tied[1] ? q.to : q.to.map(spread))];

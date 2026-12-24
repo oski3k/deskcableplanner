@@ -62,7 +62,7 @@ export type Preference = 'tidy' | 'shortest' | 'bends' | 'filament' | 'easy';
 export interface Rules {
   mode: 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
   pairs: { a: string; b: string; rule: 'together' | 'apart' }[];
-  preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean; /** zapas kabli w pudełkach, zejścia do podłogi i ściany w osłonie */ hide: boolean;
+  preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean; /** zapas kabli na szpulach, zejścia do podłogi i ściany w osłonie */ hide: boolean;
 }
 export interface Printer { id: string; name: string; x: number; y: number; z: number; margin: number; diagonal: boolean }
 /** w: szerokość kanału, dla której powstała blokada; cells: pola osi (początki bloków W×W) po kolei */
@@ -87,19 +87,20 @@ export interface ChannelInst {
   /** I: [kierunek osi]; pozostałe: kierunki ramion, w kolejności X, Y dla L i C */
   dirs: number[]; snaps: Cell[]; cables: string[]; comp: number; mass: number;
 }
-export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number; /** pudełko na zapas tych kabli, wtedy device jest puste */ cables?: string[] }
+export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
 /** Wspólne zejście kabli do podłogi lub ściany. rect: miejsce pod blatem, foot: wysokość dolnego końca, d: średnica pęku w osłonie. */
 export interface DropInst { id: string; kind: 'chain' | 'sleeve'; cables: string[]; rect: Rect; cells: Cell[]; foot: number; links: number; length: number; d: number }
 /** Plecionka na kablach jednego urządzenia. path: wspólna droga od miejsca, w którym się schodzą, do rozejścia pod blatem; way i hole: którędy pęk mija blat; reach: jak daleko od końca drogi zaczynają się kanały; rect i cells: miejsce pod blatem na pęk z podłogi. */
 export interface BundleInst { id: string; device: string; cables: string[]; way: 'grommet' | 'rear' | 'floor'; hole: string | null; path: P3[]; reach: number; rect: Rect | null; cells: Cell[]; d: number; length: number }
+/** Zwój na szpuli: najciaśniejszy promień, pętle i wysokość kabli, które przechodzą pod nim prosto. */
+export interface Wound { id: string; r: number; loops: number; under: number }
 /** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
 export interface Coil {
-  end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpula, na którą trafia nadmiar */ spool: string | null; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number;
+  end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpule, na które trafia nadmiar, w kolejności od początku kabla */ spools: Wound[]; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number;
   /** dlaczego bez szpuli: za sztywny, za długi nadmiar, za duży prąd, za mało wysokości, brak miejsca */ why: 'stiff' | 'long' | 'hot' | 'low' | 'room' | null;
-  /** pudełko: jego części, otwory na kabel, warstwy i głębokość zwoju */ inside?: string[]; gates?: [number, number][]; rows?: number; z?: number;
 }
 /** at: pole początkowe prostego boku, dir: jego kierunek; bęben leży po lewej stronie tego kierunku. inline: szpula zastępuje kawałek kanału. */
-export interface SpoolInst { id: string; cable: string; spec: SpoolSpec; at: Cell; dir: number; /** najpierw prosty bok, potem bęben */ cells: Cell[]; snaps: Cell[]; inline: boolean; mass: number }
+export interface SpoolInst { id: string; /** jedyny kabel, który się tu zawija */ cable: string; /** kable, które tylko przechodzą prostym bokiem */ pass: string[]; spec: SpoolSpec; at: Cell; dir: number; /** najpierw prosty bok, potem bęben */ cells: Cell[]; snaps: Cell[]; /** ile kabla widać na dojściu do szpuli stojącej obok trasy */ loose: number; inline: boolean; mass: number }
 export interface CableRoute {
   id: string; direct: boolean; /** dlaczego bez kanału: sąsiednie urządzenia, oba końce poza biurkiem, wybór użytkownika, za krótki, brak zejścia */ why: 'near' | 'off' | 'chosen' | 'short' | 'nopass' | null; coil: Coil | null; /** pola osi kanału */ nodes: Cell[]; startFree: P3[]; endFree: P3[]; exitA: Cell | null; exitB: Cell | null;
   length: number; channelLength: number; bends: number; needed: number;

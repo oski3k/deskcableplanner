@@ -50,8 +50,6 @@ const borderText = (b: PlateSpec['borders'], pl: boolean) => {
   return on.length ? on.join(' + ') : pl ? 'brak' : 'none';
 };
 
-/** Szerszy brzeg otwartego kosza, żeby zwój nie wypadł. Parametr z publicznego kodu, wartość nasza. */
-const RIM = 18, rim = (s: HolderSpec) => (s.cord ? RIM : 7);
 const chainInfo = (name: PartInfo['name'], size: string): PartInfo => ({
   name, size, author: sources['mw-chain'].author, licence: sources['mw-chain'].licence, source: 'mw-chain', certainty: 'documented',
   where: { pl: 'MakerWorld: „Cable Drag Chain for Adjustable Height Desk” (model 430223)', en: 'MakerWorld: “Cable Drag Chain for Adjustable Height Desk” (model 430223)' }, settings: [],
@@ -146,17 +144,16 @@ export const multiboard: SystemPack = {
     wall: 2, base: 3, back: D.holderBack.v, slack: 0.6, holeInset: 13.494, maxSingleDepth: 120, minGrip: 30,
     size: s => ({ x: s.iw + 4, y: s.ih + 2 + D.holderBack.v, z: s.id + 3 }),
     mass: s => {
-      const plate = (s.iw + 4) * (s.id + 3) * D.holderBack.v, sides = 2 * 2 * s.ih * s.id, floor = 3 * s.iw * s.ih, front = s.shut ? 2 * s.iw * s.id : 2 * (s.iw * rim(s) + 2 * (s.cord ? RIM : 3) * s.id);
+      const plate = (s.iw + 4) * (s.id + 3) * D.holderBack.v, sides = 2 * 2 * s.ih * s.id, floor = 3 * s.iw * s.ih, front = 2 * (s.iw * 7 + 6 * s.id);
       return (plate + sides + floor + front) * DENSITY * D.solidity.v;
     },
     info: (s: HolderSpec, pair: boolean): PartInfo => ({
-      ...uw, name: s.cord ? { pl: 'Underware Item Holder, połówka na zapas kabli', en: 'Underware Item Holder, half for spare cable' } : pair ? { pl: 'Underware Item Holder, połówka', en: 'Underware Item Holder, half' } : { pl: 'Underware Item Holder', en: 'Underware Item Holder' },
+      ...uw, name: pair ? { pl: 'Underware Item Holder, połówka', en: 'Underware Item Holder, half' } : { pl: 'Underware Item Holder', en: 'Underware Item Holder' },
       size: `${n1(s.iw)}×${n1(s.id)}×${n1(s.ih)} mm`,
       where: { pl: 'Underware 2.0: część „Item Holder”', en: 'Underware 2.0: “Item Holder” part' },
       settings: [
         ['Mounting_Style', 'Threaded Snap'], ['Mounting_Surface', 'Multiboard'], ['Internal_Width', n1(s.iw)], ['Internal_Depth', n1(s.id)], ['Internal_Height', n1(s.ih)],
-        ['frontCutout', String(!s.shut)], ...(s.cord && !s.shut ? [['frontLowerCapture', String(RIM)], ['frontLateralCapture', String(RIM)]] as [string, string][] : []), ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
-        ...(s.cord ? [['cordCutout', 'true'], ['cordCutoutDiameter', String(s.cord)]] as [string, string][] : []),
+        ['frontCutout', 'true'], ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
       ],
       print: { pl: 'Pionowo, dnem na stole, otwarciem do góry. PETG, 3–4 obrysy. Przy wyższych sztukach włącz brim.', en: 'Upright, closed end on the bed. PETG, 3–4 walls. Use a brim on tall parts.' },
     }),
@@ -180,6 +177,8 @@ export const multiboard: SystemPack = {
   },
   spool: {
     sizes: [{ n: 3 }, { n: 6 }], depth: D.spoolDepth.v, channel: 12, height: D.spoolHeight.v, inner: D.spoolHeight.v - D.floor.v - D.ceiling.v, wall: D.spoolWall.v, core: D.spoolCore.v, fill: D.spoolFill.v,
+    leadBend: v => (D.leadBend.v + 0.5) * v, ohm: v => 2 * (v < 6.5 ? D.leadOhmThin.v : D.leadOhm.v),
+    heat: s => { const x = s.n * P, y = D.spoolDepth.v * P; return D.spoolWarm.v * D.spoolCooling.v * (x * y + 2 * (x + y) * D.spoolHeight.v) / 1e6; },
     // otwory policzone ze zdjęć autora; łączniki najwyżej co 3 pola, jak w kanałach
     holes: s => s.n === 3 ? [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [1, 2]] : [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [1, 2], [2, 2], [3, 2], [4, 2]],
     snaps: s => s.n === 3 ? [[0, 0], [2, 0], [1, 2]] : [[0, 0], [3, 0], [5, 0], [1, 2], [4, 2]],

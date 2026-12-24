@@ -28,7 +28,7 @@ export interface ChannelSpec {
   cuts?: number[];
 }
 
-export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean; /** szerokość wycięcia na kabel w dnie i u dołu przodu */ cord?: number; /** przód zamknięty: pudełko, a nie uchwyt */ shut?: boolean }
+export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean }
 
 /** Szpula na nadmiar kabla: n to długość prostego boku w polach. */
 export interface SpoolSpec { n: number }
@@ -90,6 +90,7 @@ export interface SystemPack {
     sizes: SpoolSpec[]; /** głębokość w polach, razem z kanałem */ depth: number; /** wysokość wewnętrzna kanału, do którego pasuje */ channel: number;
     height: number; inner: number; wall: number; core: number; /** jaka część miejsca daje się realnie nawinąć */ fill: number;
     /** pola łączników i wszystkie otwory: [wzdłuż kanału, w stronę bębna] */ snaps(s: SpoolSpec): [number, number][]; holes(s: SpoolSpec): [number, number][];
+    /** najmniejszy łuk osi nieruchomego przewodu zasilającego o tej średnicy */ leadBend(d: number): number; /** opór obu żył przewodu [Ω/m] */ ohm(d: number): number; /** ile ciepła [W] może zostać w zamkniętej szpuli */ heat(s: SpoolSpec): number;
     prints(s: SpoolSpec): { base: Size3; lid: Size3 }; mass(s: SpoolSpec): number; info(s: SpoolSpec): PartInfo;
   };
   plannerNotes: Text[];

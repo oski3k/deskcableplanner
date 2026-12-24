@@ -1,5 +1,5 @@
 import type { SystemPack } from '../systems/types';
-import { runsHot } from './boxes';
+import { warm } from './spools';
 import { liveBundles, tieKey, type Left } from './bundles';
 import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
@@ -54,8 +54,8 @@ export function projectSafety(pr: Project): Issue[] {
 export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack, drops: DropInst[] = []): Issue[] {
   const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c]));
   out.push(...lengthIssues(pr, routes));
-  const hot = routes.filter(r => r.coil?.inside && runsHot(pr, cab.get(r.id)!));
-  if (hot.length) out.push({ level: 'info', code: 'hot-coil', refs: hot.map(r => r.id), text: T(`Zapas kabla ${hot.map(r => `„${cab.get(r.id)!.name}”`).join(', ')} leży w koszu otwartym od dołu, bo pod dużym obciążeniem zwój się grzeje.`, `The spare length of ${hot.map(r => `“${cab.get(r.id)!.name}”`).join(', ')} sits in a holder open at the bottom, because a coil warms up under a heavy load.`), fix: T('Najlepiej użyć krótszego przewodu, wtedy kosz znika.', 'A shorter lead is best; then the holder is not needed.') });
+  const hot = routes.filter(r => r.coil?.spools.length && warm(pr, pack, cab.get(r.id)!));
+  if (hot.length) out.push({ level: 'warn', code: 'hot-coil', refs: hot.map(r => r.id), text: T(`Na szpulach leży zwinięty przewód, który pod dużym obciążeniem się grzeje: ${hot.map(r => `„${cab.get(r.id)!.name}”`).join(', ')}.`, `A lead that warms up under a heavy load is wound on spools: ${hot.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`), fix: T('Ilość na szpuli jest ograniczona naszym szacunkiem ciepła, nie pomiarem. Najlepiej kup krótszy przewód. Jeśli zostajesz przy tym, nie podłączaj do listwy grzejnika ani czajnika, wydrukuj szpule z PETG i po godzinie pracy sprawdź, czy nie są ciepłe.', 'The amount per spool is limited by our heat estimate, not by a measurement. A shorter lead is best. If you keep this one, do not plug a heater or kettle into the strip, print the spools in PETG and check after an hour of use that they are not warm.') });
   if (drops.some(q => q.kind === 'chain')) out.push({ level: 'info', code: 'chain-check', text: T('Wymiary ogniw łańcucha pochodzą z opisu modelu, nie z pomiaru.', 'The chain link dimensions come from the model description, not from a measurement.'), fix: T('Wydrukuj najpierw 2 ogniwa i górną podstawę. Sprawdź, czy wtyczki przechodzą.', 'Print 2 links and the top base first. Check that the plugs pass through.') });
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);

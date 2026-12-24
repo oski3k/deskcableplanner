@@ -154,16 +154,9 @@ export function spoolGeometry(s: SpoolSpec, pack: SystemPack): { base: G; lid: G
   return { base: merge([q.base, core]), lid: q.lid };
 }
 /** Uchwyt: plecy, ścianki i zagięte narożniki, które trzymają urządzenie. */
-export function holderGeometry(r: Rect, closed: Side, s: HolderSpec, pair: boolean, pack: SystemPack, part: 'body' | 'cover' = 'body'): G {
+export function holderGeometry(r: Rect, closed: Side, s: HolderSpec, pair: boolean, pack: SystemPack): G {
   const H = pack.holder, x = closed === 'left' || closed === 'right', t = Math.max(2.4, H.wall), h = s.ih + H.back + H.wall, L = x ? r.w : r.d, W = x ? r.d : r.w, k = pair ? Math.min(L, 40) : Math.min(30, L * 0.8), lip = 8.5, c = Math.min(15, W / 3), ge: G[] = [];
   const b = (u0: number, v0: number, u1: number, v1: number, z0: number, z1: number) => { const X = x ? (closed === 'left' ? [r.x + u0, r.x + u1] : [r.x + r.w - u1, r.x + r.w - u0]) : [r.x + v0, r.x + v1], Y = x ? [r.y + v0, r.y + v1] : (closed === 'front' ? [r.y + u0, r.y + u1] : [r.y + r.d - u1, r.y + r.d - u0]); ge.push(box(X[0], Y[0], -z1, X[1] - X[0], Y[1] - Y[0], -z0, 0.8, 0.35)); };
-  if (s.cord) { // połówka pudełka: wycięcie na kabel w dnie, przód pełny albo z szerokim brzegiem
-    const a = (W - s.cord) / 2, z = W - a, mid = H.back + s.ih / 2, notch = t + 9, rim = 18;
-    if (part === 'cover') { b(notch, 0, L, W, h - H.wall, h); b(0, 0, notch + 0.5, a, h - H.wall, h); b(0, z, notch + 0.5, W, h - H.wall, h); return merge(ge); }
-    b(0, 0, L, W, 0, H.back); b(0, 0, L, t, 0, h); b(0, W - t, L, W, 0, h); b(0, 0, t, a, 0, h); b(0, z, t, W, 0, h); b(0, a - 0.5, t, z + 0.5, 0, mid);
-    if (!s.shut) { b(0, 0, L, rim, h - H.wall, h); b(0, W - rim, L, W, h - H.wall, h); b(0, 0, rim, a, h - H.wall, h); b(0, z, rim, W, h - H.wall, h); }
-    return merge(ge);
-  }
   b(0, 0, L, W, 0, H.back);
   [s.openLeft, s.openRight].forEach((open, i) => { const v0 = i ? W - t : 0; if (open) { b(0, v0, c, v0 + t, 0, h); if (!pair) b(L - c, v0, L, v0 + t, 0, h); } else b(0, v0, L, v0 + t, 0, h); });
   for (const e of pair ? [0] : [0, 1]) { const u = (a: number, q: number): V2 => (e ? [L - q, L - a] : [a, q]), [a0, a1] = u(0, t), [k0, k1] = u(0, k), [l0, l1] = u(0, lip + t);
