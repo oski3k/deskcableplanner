@@ -13,6 +13,7 @@ Stan na 2026-12-24.
   i dodatkowych gniazdach, których użytkownik sam nie wybrał, aplikacja mówi w komunikacie. Druga listwa i gniazdko są pod „Coś innego”.
 - Kable (`src/ui/Cables.tsx`): lista urządzeń, a przy każdym jego kable z trzema polami: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”.
   Wybrane urządzenie zostawia na rysunku i w 3D tylko swoje kable, a wybrany kabel tylko siebie. Bez wyboru widać wszystkie.
+  W 3D ten krok patrzy z góry przez przezroczysty blat. Przed policzeniem układu kable biegną poglądowo (`draftShapes`), a sprzęt pod blatem stoi w miejscu wstępnym; po policzeniu widać prawdziwe trasy bez płytek i kanałów.
   Zmiana samego celu zostawia wymiary wpisane przez użytkownika. Przejście z prądu na sygnał i odwrotnie pyta o nowy cel.
 - Rzadziej potrzebne ustawienia są zwinięte: wspólne prowadnice i plecionki, zasady układania, obszary do omijania, siatka, kształt blatu, porty, waga i moc.
 - Na telefonie działa wszystko, także edycja i Cofnij.

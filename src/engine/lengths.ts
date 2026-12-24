@@ -15,7 +15,7 @@ export const shortage = (c: Cable, length: number, slack: number) => (c.owned ==
 
 const behind = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 /** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze. */
-export function freePath(pr: Project, pl: Placement, c: Cable): P3[] | null {
+export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable): P3[] | null {
   const ends = [c.from, c.to].map(e => { const d = pr.devices.find(q => q.id === e.device), o = d?.ports.find(q => q.id === e.port), at = d && pl.placed.get(d.id); return d && o && at ? { d, w: portWorld(d, o, at.rect, at.rot) } : null; });
   const [a, b] = ends; if (!a || !b || a.d.zone === 'under' || b.d.zone === 'under') return null;
   const t = pr.desk.thickness, D = pr.desk.depth, fz = floorZ(pr), z = (e: typeof a) => (e.d.zone === 'top' ? t : fz + (e.d.zone === 'wall' ? e.d.z : 0)) + e.w.z;

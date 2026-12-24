@@ -23,7 +23,7 @@ function localPort(dv: Device, p: Port): [number, number] {
   }
 }
 /** Miejsce urządzenia teraz: z projektu albo, gdy wybiera je aplikacja, z ostatniego układu. */
-export const placedNow = (d: Device, sol: Solution | null): PlacedDevice | null => {
+export const placedNow = (d: Device, sol: Pick<Solution, 'devices'> | null): PlacedDevice | null => {
   if (d.zone === 'under' && !d.pinned) return sol?.devices.find(q => q.id === d.id) ?? null;
   const q = footprint(d), rect = { x: d.x, y: d.y, ...q }; return { id: d.id, rect, rot: rotOf(d), outer: rect, holder: null };
 };

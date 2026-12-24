@@ -1,6 +1,7 @@
 import type { SystemPack } from '../systems/types';
-import { portWorld } from './devices';
-import { channelZ } from './ends';
+import { portWorld, topLead, type Placement } from './devices';
+import { channelZ, floorZ } from './ends';
+import { freePath } from './lengths';
 import type { Grid } from './grid';
 import { bundleOf } from './bundles';
 import type { BundleInst, Cable, CableRoute, Coil, P3, Project, Solution } from './types';
@@ -97,6 +98,30 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     });
     const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
     if (keep.length > 1) out.set(r.id, smooth(keep));
+  });
+  return out;
+}
+/**
+ * Poglądowy przebieg kabli, zanim powstanie układ: od portu do portu, przez najbliższą przelotkę albo za tylną krawędzią, pod blatem obok siebie.
+ * Służy tylko do pokazania połączeń w 3D. Długości i części liczy dopiero `solve()`.
+ */
+export function draftShapes(pr: Project, placed: Placement['placed'], g: Grid): Map<string, P3[]> {
+  const out = new Map<string, P3[]>(), D = pr.desk, t = D.thickness, zu = -16, holes = D.cutouts.filter(o => o.kind === 'grommet');
+  pr.cables.forEach((c, n) => {
+    const free = c.way === 'free' ? freePath(pr, { placed }, c) : null; if (free) { out.set(c.id, rounded(free, 25)); return; }
+    /** Od portu do miejsca pod blatem, z którego kabel idzie dalej. */
+    const down = (e: Cable['from']): P3[] | null => {
+      const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = d && placed.get(d.id); if (!d || !port || !at) return null;
+      const w = portWorld(d, port, at.rect, at.rot), back = (x: number): P3[] => [[x, D.depth + 8, zu], [x, D.depth - 25, zu]];
+      if (d.zone === 'under') { const u = w.u ?? [0, 0]; return [[w.x, w.y, w.z], [w.x + u[0] * 30, w.y + u[1] * 30, w.z], [w.x + u[0] * 45, w.y + u[1] * 45, zu]]; }
+      if (d.zone !== 'top') { const x = Math.min(D.width, Math.max(0, w.x)), z = floorZ(pr) + (d.zone === 'wall' ? d.z : 0) + w.z; return w.y >= D.depth ? [[w.x, w.y, z], [x, D.depth + 8, z], ...back(x)] : [[w.x, w.y, z], [x, Math.max(0, w.y), zu]]; }
+      const l = topLead(pr, d, w), [x, y] = l[l.length - 1], rear = Math.max(0, D.depth - y), hole = holes.map(o => ({ x: o.x + o.w / 2, y: o.y + o.d / 2 })).map(o => ({ ...o, far: Math.hypot(o.x - x, o.y - y) })).filter(o => o.far < rear + 200).sort((a, b) => a.far - b.far)[0];
+      return hole ? [...l, [hole.x, hole.y, t + 5], [hole.x, hole.y, zu]] : [...l, [x, D.depth + 8, t + 5], ...back(x)];
+    };
+    const a = down(c.from), b = down(c.to); if (!a || !b) return;
+    const p = a[a.length - 1], q = b[b.length - 1], y = Math.max(20, D.depth - 60 - (n % 24) * 7);
+    const mid: P3[] = c.via.length ? c.via.map(([i, j]): P3 => [g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p, zu]) : Math.hypot(p[0] - q[0], p[1] - q[1]) < 60 ? [] : [[p[0], y, zu], [q[0], y, zu]];
+    out.set(c.id, rounded([...a, ...mid, ...b.reverse()], 25));
   });
   return out;
 }

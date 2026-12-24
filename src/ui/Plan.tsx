@@ -4,9 +4,10 @@ import { guessPorts } from '../data/connect';
 import { wiredGear } from '../data/guide';
 import { CABLES, KIND_COLORS } from '../data/presets';
 import { clashParts, facing, magnet, seatOf, turned } from '../engine/arrange';
-import { placedNow } from '../engine/devices';
+import { placedNow, placeDevices } from '../engine/devices';
 import { buildGrid, cellAt, gridKey, OK } from '../engine/grid';
 import { instructions } from '../engine/instructions';
+import { draftShapes } from '../engine/paths';
 import { norm, quarter, type Pt } from '../engine/shape';
 import type { Cable, Cell, ChannelInst, Device, Project, Rect, Solution } from '../engine/types';
 import { newId, useSolution, useStale, useStore, type View } from '../state/store';
@@ -52,7 +53,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   if (!three && flat !== view) setFlat(view);
   const q = useMemo(() => projection(pr, bottom, turn), [pr.desk.width, pr.desk.depth, bottom, turn]), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]);
   const placing = step === 'devices' && !bottom && !three && !turn, seat = seatOf(pr), room = placing ? Math.max(0, 70 - seat.y) : 0, [guides, setGuides] = useState<[Pt, Pt][]>([]);
-  const live = !!sol && !stale && step !== 'desk' && !(step === 'cables' && (tool === 'link' || view === 'top')), build = step === 'assembly' && live, [world, setWorld] = useState<World | null>(null), [failed, setFailed] = useState(false), [sz, setSz] = useState<[number, number] | null>(null), [cam, setCam] = useState<Cam | null>(null), [drag, setDrag] = useState<Drag>(null), [from, setFrom] = useState<[string, string] | null>(null), [moving, setMoving] = useState(false);
+  const live = !!sol && !stale && step !== 'desk' && !(step === 'cables' && (tool === 'link' || view === 'top')), build = step === 'assembly' && live, /* krok Kable w 3D: widok z góry przez przezroczysty blat */ airy = step === 'cables' && three, [world, setWorld] = useState<World | null>(null), [failed, setFailed] = useState(false), [sz, setSz] = useState<[number, number] | null>(null), [cam, setCam] = useState<Cam | null>(null), [drag, setDrag] = useState<Drag>(null), [from, setFrom] = useState<[string, string] | null>(null), [moving, setMoving] = useState(false);
   const touches = useRef(new Map<number, [number, number]>()), pinch = useRef<{ d: number; c: Cam } | null>(null), gliding = useRef(() => {});
 
   // Kroki montażu: na blacie jest tylko to, co już zamontowano.
@@ -83,7 +84,11 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   /* ---- model ---- */
   useEffect(() => { let on = true, made: World | null = null; import('../three/world').then(m => { if (!on) return; made = new m.World(canvas.current!); setWorld(made); }).catch(() => { if (on) setFailed(true); }); return () => { on = false; made?.dispose(); }; }, []);
   useLayoutEffect(() => { if (world && sz) world.size(sz[0], sz[1], Math.min(2, devicePixelRatio || 1)); }, [world, sz]);
-  const opt = useMemo((): SceneOptions => { if (step === 'desk') return { gear: false, ...(mesh ? { board: okCells(g) } : {}) }; if (!live) return { board: okCells(g), at: sol }; if (!build) return WHOLE; const past = steps.slice(0, n + 1); return { ids: new Set(past.flatMap(s => s.ids)), cables: new Set(past.flatMap(s => s.cables)) }; }, [step, mesh, live, build, g, steps, n]);
+  // Bez układu sprzęt pod blatem staje w miejscu, które silnik wybrałby najpierw, a kable biegną poglądowo.
+  const rough = airy && !live, where = useMemo(() => (rough ? JSON.stringify([pr.devices.map(d => ({ ...d, name: '', ports: d.ports.map(o => ({ ...o, name: '' })) })), pr.cables.map(c => ({ ...c, name: '', color: '', via: [] })), pr.obstacles.map(o => ({ ...o, name: '' }))]) : ''), [rough, pr.devices, pr.cables, pr.obstacles]), spots = useMemo(() => (rough ? placeDevices(pr, g, pack, 0).placed : null), [rough, where, g, pack]);
+  const draft = useMemo((): SceneOptions | null => (spots ? { at: { devices: [...spots.values()] }, draft: draftShapes(pr, spots, g), glass: true } : null), [spots, g, pr.cables]);
+  const airOpt = useMemo((): SceneOptions | null => (airy && live && sol ? { glass: true, ids: new Set([...sol.devices, ...sol.holders, ...sol.spools, ...sol.drops, ...sol.bundles].map(o => o.id)) } : null), [airy, live, sol]);
+  const opt = useMemo((): SceneOptions => { if (draft ?? airOpt) return (draft ?? airOpt)!; if (step === 'desk') return { gear: false, ...(mesh ? { board: okCells(g) } : {}) }; if (!live) return { board: okCells(g), at: sol }; if (!build) return WHOLE; const past = steps.slice(0, n + 1); return { ids: new Set(past.flatMap(s => s.ids)), cables: new Set(past.flatMap(s => s.cables)) }; }, [draft, airOpt, step, mesh, live, build, g, steps, n]);
   const shape = useMemo(() => JSON.stringify([pr.desk, pr.obstacles.map(o => ({ ...o, name: '' })), pr.devices.map(d => ({ ...d, name: '', ports: d.ports.map(o => ({ ...o, name: '' })) })), pr.cables.map(o => [o.id, o.from, o.to, live ? o.color + o.diameter : ''])]), [pr.desk, pr.obstacles, pr.devices, pr.cables, live]), before = useRef<{ sol: Solution | null; n: number; opt: SceneOptions | null }>({ sol: null, n: -1, opt: null }), busy = drag?.k === 'move' || drag?.k === 'spin';
   useLayoutEffect(() => {
     if (!world || busy) return; const b = before.current, fresh = live && b.sol !== sol, next = build && cur && n === b.n + 1; before.current = { sol: live ? sol : b.sol, n: build ? n : -1, opt };
@@ -92,7 +97,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   const lidStep = steps.findIndex(s => s.phase === 'lids'), lidsOn = build ? lidStep >= 0 && n >= lidStep : lids && live;
   useEffect(() => { world?.lids(lidsOn); }, [world, lidsOn, opt]);
   const parts = useMemo(() => (build ? new Set(cur && !cur.cables.length ? cur.ids : []) : sel?.t === 'parts' ? new Set(sel.key && !sel.ids.length ? sol?.bom.find(b => b.key === sel.key)?.ids ?? [] : sel.ids) : NONE), [build, cur, sel, sol]);
-  const cable = build ? cur?.cables[0] ?? null : live && sel?.t === 'cable' && (step === 'layout' || step === 'cables') ? sel.id : null;
+  const cable = build ? cur?.cables[0] ?? null : (live || airy) && sel?.t === 'cable' && (step === 'layout' || step === 'cables') ? sel.id : null;
   const picked = useMemo((): Pick => (cable ? { cable, strength: three ? 0.36 : 0.44 } : build || step !== 'layout' ? {} : sel?.t === 'parts' ? { ids: parts, key: sel.key ?? null, strength: 0.4 } : {}), [cable, build, step, sel, parts, three]);
   useEffect(() => { world?.select(picked); }, [world, picked, shape, opt, live ? sol : null]);
 
@@ -104,10 +109,10 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   useEffect(() => { world?.only(only); }, [world, only]);
 
   /* ---- kamera ---- */
-  const last = useRef({ view: '', size: '' }), near = step === 'cables' && live, above = step === 'devices' && pr.devices.find(d => sel?.t === 'device' && d.id === sel.id)?.zone !== 'under';
+  const last = useRef({ view: '', size: '' }), near = step === 'cables' && live, above = airy || step === 'devices' && pr.devices.find(d => sel?.t === 'device' && d.id === sel.id)?.zone !== 'under';
   useLayoutEffect(() => {
-    if (!world || !sz) return; const key = three ? `3d${above ? `^${pr.desk.width}x${pr.desk.depth}` : near ? `:${cable ?? ''}` : ''}` : view, first = last.current.view === '', change = last.current.view !== key, grown = last.current.size !== String(sz); last.current = { view: key, size: String(sz) };
-    if (three) { if (!change && !grown) return; setMoving(true); const s = pr.devices.find(d => d.strip && d.zone === 'under') ?? pr.devices.find(d => d.zone === 'under'); world.freeView(near ? world.boxOf(cable ? { cable } : { device: s?.id ?? null }) : null, () => setMoving(false), above); return; }
+    if (!world || !sz) return; const key = three ? `3d${above ? `${airy ? '=' : '^'}${pr.desk.width}x${pr.desk.depth}` : near ? `:${cable ?? ''}` : ''}` : view, first = last.current.view === '', change = last.current.view !== key, grown = last.current.size !== String(sz); last.current = { view: key, size: String(sz) };
+    if (three) { if (!change && !grown) return; setMoving(true); const s = pr.devices.find(d => d.strip && d.zone === 'under') ?? pr.devices.find(d => d.zone === 'under'); world.freeView(near ? world.boxOf(cable ? { cable } : { device: s?.id ?? null }) : null, () => setMoving(false), above, airy); return; }
     if (change && !first) { setMoving(true); world.flatView(q, frame, true, () => setMoving(false)); } else world.flatView(q, frame, moving, () => setMoving(false));
   }, [world, sz, vb, view, q, near, above, cable, shape]);
 
@@ -199,7 +204,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   };
   const shift = (r: Run, by: number): Cell[] => r.cells.map(([i, j]) => (r.d === 0 ? [i, j + by] : [i + by, j]));
   // W 3D klik wybiera kabel lub część, a przeciągnięcie obraca model.
-  const press = useRef<[number, number]>([0, 0]), tap = (e: PE) => { if (!three || build || !world || Math.hypot(e.clientX - press.current[0], e.clientY - press.current[1]) > 4) return; const r = canvas.current!.getBoundingClientRect(), u = world.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); if (step === 'devices') { set({ sel: u?.device ? { t: 'device', id: String(u.device) } : null }); return; } set({ sel: u?.cable ? { t: 'cable', id: String(u.cable) } : u?.id && u.kind !== 'plates' && u.kind !== 'nodes' && step === 'layout' ? { t: 'parts', ids: [String(u.id)] } : null }); };
+  const press = useRef<[number, number]>([0, 0]), tap = (e: PE) => { if (!three || build || !world || Math.hypot(e.clientX - press.current[0], e.clientY - press.current[1]) > 4) return; const r = canvas.current!.getBoundingClientRect(), hit = (dx: number, dy: number) => world.pick((e.clientX + dx - r.left) / r.width, (e.clientY + dy - r.top) / r.height), /* kabel jest cienki, więc liczy się też klik tuż obok */ u = (airy ? [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4], [8, 0], [-8, 0], [0, 8], [0, -8]].map(([a, b]) => hit(a, b)).find(o => o?.cable) : null) ?? hit(0, 0); if (step === 'devices' || (airy && u?.device)) { set({ sel: u?.device ? { t: 'device', id: String(u.device) } : null }); return; } set({ sel: u?.cable ? { t: 'cable', id: String(u.cable) } : u?.id && u.kind !== 'plates' && u.kind !== 'nodes' && step === 'layout' ? { t: 'parts', ids: [String(u.id)] } : null }); };
 
   const cellBox = ([i, j]: Cell, s = 1) => q.r({ x: g.ox + i * g.p, y: g.oy + j * g.p, w: g.p * s, d: g.p * s }), ghost = drag?.k === 'run' && drag.by ? shift(drag.run, drag.by).map(v => cellBox(v, sol?.width ?? 1)) : [];
   const lifted = drag?.k === 'place' && (drag.by[0] || drag.by[1]) ? { ...drag.r, x: drag.r.x + drag.by[0], y: drag.r.y + drag.by[1] } : null;
@@ -220,8 +225,8 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       </svg>
       {hint && <p className="hint" role="status">{hint}</p>}
     </div>
-    {bar && <div className="viewbar"><div role="group" aria-label={t('Widok', 'View')}>{views.map(([v, l]) => <button key={v} aria-pressed={view === v} disabled={v === '3d' && failed} onClick={() => set({ view: v })}>{l}</button>)}</div>{live && !build && step !== 'devices' && <Switch label={t('Pokrywy', 'Lids')} value={lids} set={v => set({ lids: v })} />}
-      <div className="zoom"><button aria-label={t('Oddal', 'Zoom out')} onClick={() => zoom(1.4)}><Icon n="minus" /></button><button aria-label={t('Przybliż', 'Zoom in')} onClick={() => zoom(0.7)}><Icon n="plus" /></button><button aria-label={t('Pokaż całość', 'Fit')} onClick={() => { if (three && world) world.freeView(near ? world.boxOf(cable ? { cable } : { device: pr.devices.find(d => d.zone === 'under')?.id ?? null }) : null, undefined, above); else glide(null); }}><Icon n="fit" /></button></div></div>}
+    {bar && <div className="viewbar"><div role="group" aria-label={t('Widok', 'View')}>{views.map(([v, l]) => <button key={v} aria-pressed={view === v} disabled={v === '3d' && failed} onClick={() => set({ view: v })}>{l}</button>)}</div>{live && !build && !airy && step !== 'devices' && <Switch label={t('Pokrywy', 'Lids')} value={lids} set={v => set({ lids: v })} />}
+      <div className="zoom"><button aria-label={t('Oddal', 'Zoom out')} onClick={() => zoom(1.4)}><Icon n="minus" /></button><button aria-label={t('Przybliż', 'Zoom in')} onClick={() => zoom(0.7)}><Icon n="plus" /></button><button aria-label={t('Pokaż całość', 'Fit')} onClick={() => { if (three && world) world.freeView(near ? world.boxOf(cable ? { cable } : { device: pr.devices.find(d => d.zone === 'under')?.id ?? null }) : null, undefined, above, airy); else glide(null); }}><Icon n="fit" /></button></div></div>}
     {running && <i className="busyline" />}
   </div>;
 }

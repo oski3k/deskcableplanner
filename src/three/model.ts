@@ -22,6 +22,7 @@ class Poly extends THREE.Curve<THREE.Vector3> {
   override getPoint(t: number, v = new THREE.Vector3()) { const L = this.l, s = t * this.total; let a = 0, b = L.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (L[m] <= s) a = m; else b = m; } const k = (s - L[a]) / (L[b] - L[a] || 1), p = this.p[a], q = this.p[b]; return v.set(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k); }
   override getPointAt(t: number, v?: THREE.Vector3) { return this.getPoint(t, v); }
 }
+const glassy = (m: THREE.MeshStandardMaterial) => { m.transparent = true; m.opacity = 0.38; m.depthWrite = false; return m; };
 const steel = () => plain(0xd4d6d9, 0.36, 0.55), dark = () => plain(0x050505, 0.8);
 
 /** Sprzęt i nogi biurka policzone raz. Kopia dostaje własne materiały, bo każda część blaknie osobno. */
@@ -35,7 +36,7 @@ const along = (id: string, line: Poly, p: P3[], make: () => THREE.BufferGeometry
 const tube = (id: string, line: Poly, p: P3[], n: number, r: number) => along(`tube:${id}:${n}:${r}`, line, p, () => new THREE.TubeGeometry(line, n, r, 12));
 
 /** Co pokazać. Bez opcji: cały układ. `ids` i `cables` ograniczają części (kroki montażu), `board` rysuje samą siatkę, `gear: false` pomija sprzęt. */
-export interface SceneOptions { ids?: Set<string>; cables?: Set<string>; board?: Cell[]; gear?: boolean; /** układ, z którego bierzemy miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Solution | null }
+export interface SceneOptions { ids?: Set<string>; cables?: Set<string>; board?: Cell[]; gear?: boolean; /** układ, z którego bierzemy miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Pick<Solution, 'devices'> | null; /** poglądowe przebiegi kabli, gdy układu jeszcze nie ma */ draft?: Map<string, P3[]>; /** przezroczysty blat, żeby z góry było widać kable pod nim */ glass?: boolean }
 
 export const deskOutline = (pr: Project): V2[] => { const D = pr.desk, n = notchRect(pr); return !n ? [[0, 0], [D.width, 0], [D.width, D.depth], [0, D.depth]] : D.notch.side === 'left' ? [[n.w, 0], [D.width, 0], [D.width, D.depth], [0, D.depth], [0, n.d], [n.w, n.d]] : [[0, 0], [n.x, 0], [n.x, n.d], [D.width, n.d], [D.width, D.depth], [0, D.depth]]; };
 
@@ -52,7 +53,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   const many = (geo: THREE.BufferGeometry, m: THREE.MeshStandardMaterial, l: THREE.Matrix4[], data: Record<string, unknown>, lite?: THREE.BufferGeometry) => { if (!l.length && data.kind !== 'plates') return; const aV = new THREE.InstancedBufferAttribute(new Float32Array(l.length), 1); geo.setAttribute('aV', aV); lite?.setAttribute('aV', aV); const q = new THREE.InstancedMesh(geo, perItem(m), l.length); l.forEach((x, i) => q.setMatrixAt(i, x)); q.frustumCulled = false; add(q, lite ? { ...data, lite } : data); };
 
   // Blat rysujemy na końcu: drewno jest najdroższe, a większość i tak zasłaniają części.
-  add(new THREE.Mesh(deskGeometry(deskOutline(pr), D.cutouts, D.thickness), wood()), { kind: 'desk' }).renderOrder = 1;
+  add(new THREE.Mesh(deskGeometry(deskOutline(pr), D.cutouts, D.thickness), o.glass ? glassy(wood()) : wood()), { kind: 'desk', glass: !!o.glass }).renderOrder = 1;
   for (const c of D.cutouts) {
     const cx = c.x + c.w / 2, cy = c.y + c.d / 2, R = c.w / 2;
     if (c.round && c.kind === 'grommet') add(new THREE.Mesh(loft(64, [[R - 3.4, -1.4], [R + 4, -1.4], [R + 4.6, 0], [R - 0.2, 0], [R - 0.2, D.thickness], [R + 4.6, D.thickness], [R + 4, D.thickness + 1.6], [R - 3.4, D.thickness + 1.6]], 0, true).scale(1, c.d / c.w, 1).translate(cx, cy, 0), plain(0x24262a, 0.55)), { kind: 'desk' });
@@ -80,7 +81,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   if (s) {
     const sc = plates.flatMap(p => p.screws.map(c => ({ c, id: p.id }))), at = sc.map(({ c }) => new THREE.Matrix4().makeTranslation(g.ox + c[0] * P, g.oy + c[1] * P, -th)), q = pair(['screw'], ['head', 'slot'], () => screwGeometry(pack.screw.length)), end = th + pack.channel.standoff + 1.4;
     many(q.head, steel(), at, { kind: 'screws', ids: sc.map(x => x.id) }); many(q.slot, dark(), at, { kind: 'slots', ids: sc.map(x => x.id) });
-    const sn = [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
+    const sn = o.glass ? [] : /* bez płytek łączniki wisiałyby w powietrzu */ [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
     many(get(['snap'], () => snapGeometry(pack, end)), fdm(WHITE), sn.map(({ n }) => new THREE.Matrix4().makeTranslation(g.ox + (n[0] + 0.5) * P, g.oy + (n[1] + 0.5) * P, 0)), { kind: 'snaps', ids: sn.map(x => x.id) }, get(['snap-'], () => snapLite(pack, end)));
     for (const c of s.channels) {
       if (!on(c.id)) continue; const own = c.cells.map(n => [n[0] - c.at[0], n[1] - c.at[1]] as V2), q = pair(['channel', c.spec, c.dirs, own], ['base', 'lid'], () => channelGeometry(c.spec, c.dirs, pack, own)), key = channelKey(c.spec);
@@ -110,6 +111,12 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spools.length) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
+  if (!s && o.draft) for (const [id, p] of o.draft) {
+    const c = pr.cables.find(q => q.id === id), line = new Poly(p); if (!c || !line.total) continue;
+    add(new THREE.Mesh(tube(id, line, p, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.8)), cord(c.color)), { kind: 'cable', cable: id });
+  }
+  // Przez szybę kabel ma pełny kolor: rysuje się po blacie, ale sprzęt przed nim nadal go zasłania.
+  if (o.glass) for (const q of root.children) if (q.userData.kind === 'cable') { q.renderOrder = 2; ((q as THREE.Mesh).material as THREE.Material).transparent = true; }
   root.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
   return root;
 }

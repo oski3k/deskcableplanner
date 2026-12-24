@@ -46,8 +46,8 @@ export class World {
     const s = smooth(-0.12, 0.35, z.z), free = this.flat ? 0 : Math.min(1, Math.log(p.fov / FLAT) / Math.log(LENS / FLAT)), st = this.stage, turned = s !== this.side;
     if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
     // sprzęt na blacie znika tylko na płaskim rysunku od spodu; w 3D widać go z każdej strony
-    const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), low = free > 0.5 ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
-    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.zone === 'wall') o.visible = free < 0.5; });
+    const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), high = cam.up.z > 0, /* z góry widać całą drogę kabla aż do gniazdka */ low = free > 0.5 && !high ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
+    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.zone === 'wall') o.visible = high || free < 0.5; });
     st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null;
     st.draw(turned || cut);
   }
@@ -72,10 +72,10 @@ export class World {
     }
     return { q, t, h: 2 * d * k, fov };
   }
-  /** Widok 3D. Bez `near` całe biurko położone blatem w dół, z `near` zbliżenie na wybrane miejsce. */
-  freeView(near: THREE.Box3 | null, done?: () => void, above = false) {
-    this.flat = false; this.orbit(above ? 1 : -1); const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
-    const p = above ? this.fit(V(0.2, -0.82, 0.54), new THREE.Box3(V(0, 0, 0), V(D.w, D.d, D.t + this.tall)), LENS, 0.94) : near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
+  /** Widok 3D. `steep` patrzy bardziej z góry, żeby monitory nie zasłaniały kabli. Bez `near` całe biurko położone blatem w dół, z `near` zbliżenie na wybrane miejsce. */
+  freeView(near: THREE.Box3 | null, done?: () => void, above = false, steep = false) {
+    this.flat = false; this.orbit(above ? 1 : -1); /* widok z góry nie schodzi pod blat, więc nie da się go przekręcić do góry nogami */ this.ctl.maxPolarAngle = above ? Math.PI * 0.49 : Math.PI; const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
+    const p = above ? this.fit(steep ? V(0.08, -0.56, 0.82) : V(0.2, -0.82, 0.54), new THREE.Box3(V(0, 0, 0), V(D.w, D.d, D.t + this.tall)), LENS, 0.94) : near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
     this.fly(p, 1000, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); done?.(); });
   }
   dolly(k: number) { const p = this.pose; this.fly({ ...p, h: Math.min(6000, Math.max(120, p.h * k)) }, 260, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); }); }
@@ -126,7 +126,7 @@ export class World {
   }
   /** Co jest pod kursorem w 3D. */
   pick(x: number, y: number): Record<string, unknown> | null {
-    if (!this.root) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.stage.cam); const hit = ray.intersectObject(this.root, true).find(h => { for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
+    if (!this.root) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.stage.cam); const hit = ray.intersectObject(this.root, true).find(h => { if (h.object.userData.glass) return false; for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
     let o: THREE.Object3D | null = hit.object; while (o && !o.userData.kind) o = o.parent; const u = o?.userData; return u ? { ...u, id: u.ids && hit.instanceId !== undefined ? u.ids[hit.instanceId] : u.id } : null;
   }
   dispose() { [...this.stops.keys()].forEach(k => this.halt(k)); this.ctl.dispose(); if (this.root) disposeTree(this.root); this.stage.dispose(); }
