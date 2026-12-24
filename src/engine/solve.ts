@@ -57,6 +57,11 @@ const BACK = 0.45;
 /** Dojście do szpuli stojącej obok trasy to dwa kable na widoku, a do tego psuje cały układ, więc liczy się mocniej. */
 const ASIDE = 3;
 
+/** Od tylu milimetrów luźnego odcinka pod blatem mówimy o nim w uwagach. */
+const HANG_SAY = 300;
+/** Ile milimetrów kabla wisi pod blatem między wylotem kanału a wtyczką, krawędzią albo zejściem. */
+const hangs = (q: { path: readonly (readonly number[])[] }) => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+
 const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
 /** nets: osobne sieci kanałów, cuts: wycięcia boczne; short: kable, które nie sięgną; tight: sięgną na styk; over: ile milimetrów brakuje razem */
 type Rough = Metrics & { failed: number; loose: number; nets: number; cuts: number; short: number; tight: number; over: number; /** milimetry zapasu i zejść, których nie udało się schować */ bare: number; /** milimetry kabla na widoku między kanałami a sprzętem */ open: number; /** kable, które miały być w plecionce, a idą osobno */ untied: number; /** milimetry kanałów */ chan: number; /** milimetry kanałów z przodu blatu */ front: number; /** o ile milimetrów kable nadkładają drogi ponad najkrótszą */ around: number; /** miejsca, w których kable wychodzą z kanałów */ gates: number; /** milimetry kabli idących po blacie zamiast pod nim */ top: number };
@@ -157,13 +162,15 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   /** Najkrótsza możliwa droga kabla, gdyby nic nie stało na przeszkodzie. */
   const ideal = new Map([...cables.values()].map(c => { let k = Infinity; for (const a of c.starts) for (const b of c.ends) k = Math.min(k, polyLen(a.path) + polyLen(b.path) + (Math.abs(a.n % lat.mx - b.n % lat.mx) + Math.abs(((a.n / lat.mx) | 0) - ((b.n / lat.mx) | 0))) * W * g.p); return [c.id, k]; }));
   const detour = (id: string) => { const r = routes.get(id); return r ? Math.max(0, lenOf(r) - ideal.get(id)!) : 0; };
-  const real = (l: RCable['starts'], top: number) => l.map(q => ({ ...q, cost: polyLen(q.path) + (q.top ?? 0) * top }));
+  const real = (l: RCable['starts'], top: number, bare: number) => l.map(q => ({ ...q, cost: polyLen(q.path) + (q.top ?? 0) * top + hangs(q) * bare }));
+  /** Ile kosztuje droga kabla, który nie ma pełnego zapasu: najpierw ma sięgać, potem nie zwisać długim odcinkiem, a dalej liczy się luz przy wtyczkach i najkrótsza droga. */
+  const price = (id: string, r: Route) => { const k = lack(id, r), miss = Math.max(0, lenOf(r) + 2 * pr.rules.slack - (own.get(id)!.owned ?? Infinity)); return k === 2 ? 1e6 + miss * 100 : (k ? 1500 + miss * 5 : 0) + [r.a, r.b].reduce((a, q) => a + Math.max(0, hangs(q) - HANG_SAY), 0) * OPEN + (r.a.top ?? 0) + (r.b.top ?? 0) + lenOf(r); };
   const has = (r: Route, seq: number[]) => { const s = r.nodes.join(','), f = seq.join(','), b = [...seq].reverse().join(','); return `,${s},`.includes(`,${f},`) || `,${s},`.includes(`,${b},`); };
   const find = (id: string): Route | null => {
     const c = cables.get(id)!, r = seek(id, c, w); if (!r || !lack(id, r)) return r && reel(id, c, r);
-    // najpierw krótsza droga pod blatem, a po blacie tylko wtedy, gdy kabel inaczej nie sięga
-    const least = (top: number) => seek(id, { ...c, starts: real(c.starts, top), ends: real(c.ends, top) }, TIGHT), s = least(1), q = s && lenOf(s) < lenOf(r) - 1 ? s : r; if (lack(id, q) < 2) return q;
-    const o = least(0); return o && lenOf(o) < lenOf(q) - 1 ? o : q;
+    // droga w kanale i najkrótsza pod blatem, a po blacie tylko wtedy, gdy kabel inaczej nie sięga
+    const least = (top: number, bare: number) => seek(id, { ...c, starts: real(c.starts, top, bare), ends: real(c.ends, top, bare) }, TIGHT);
+    let q = r; for (const [top, bare] of [[1, 3], [1, 0], [0, 0]]) { if (!top && lack(id, q) < 2) break; const o = least(top, bare); if (o && price(id, o) < price(id, q) - 1) q = o; } return q;
   };
   /** Ta sama trasa, ale przez szpule na nadmiar kabla, jeśli jest na nie miejsce. */
   let reeling = false; const extra = (id: string) => { const r = routes.get(id), o = own.get(id)!.owned; return r && o !== null ? o - lenOf(r) : 0; };
@@ -364,6 +371,8 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   for (const c of ch.list) if (c.spec.cuts?.length) issues.push({ level: 'info', code: 'cut', refs: [c.id], text: T(`W ${c.id} kabel wchodzi przez boczne wycięcie, bo T się tam nie mieści.`, `In ${c.id} a cable enters through a side cutout because a T does not fit there.`), fix: T('Odsuń urządzenie od tego kanału o 2–3 pola i ułóż ponownie.', 'Move the device 2–3 cells away from that channel and route again.') });
   const above = [...d.routes].filter(([, r]) => (r.a.top ?? 0) + (r.b.top ?? 0) > TOP_SAY).map(([id]) => pr.cables.find(c => c.id === id)!);
   if (above.length) issues.push({ level: 'info', code: 'on-desk', refs: above.map(c => c.id), text: T(`Częściowo po blacie idą: ${above.map(c => `„${c.name}”`).join(', ')}. Pod blatem nie ma dla nich dogodnej drogi.`, `Partly on top of the desk: ${above.map(c => `“${c.name}”`).join(', ')}. There is no convenient way for them underneath.`), fix: T('Odsuń listwę i inny sprzęt pod blatem o 5–10 cm od tylnej krawędzi albo dodaj przelotkę przy urządzeniu.', 'Move the strip and other gear under the desk 5–10 cm away from the back edge, or add a grommet near the device.') });
+  const slung = [...d.routes].filter(([, r]) => Math.max(hangs(r.a), hangs(r.b)) > HANG_SAY).map(([id]) => pr.cables.find(c => c.id === id)!);
+  if (slung.length) issues.push({ level: 'info', code: 'hanging', refs: slung.map(c => c.id), text: T(`Dłuższym kawałkiem wiszą luzem pod blatem: ${slung.map(c => `„${c.name}”`).join(', ')}.`, `A longer stretch hangs loose under the desk: ${slung.map(c => `“${c.name}”`).join(', ')}.`), fix: T('Te kable są za krótkie na drogę w kanale albo nie ma tam dla nich miejsca. Użyj dłuższych lub przysuń sprzęt.', 'These cables are too short to follow a channel, or there is no room for them there. Use longer ones or move the devices closer.') });
   const aside = routes.filter(r => sideExit(pr, r)).map(r => pr.cables.find(c => c.id === r.id)!);
   if (aside.length) issues.push({ level: 'info', code: 'side-exit', refs: aside.map(c => c.id), text: T(`Boczną krawędzią blatu wychodzą: ${aside.map(c => `„${c.name}”`).join(', ')}.`, `Leaving over the side edge of the desk: ${aside.map(c => `“${c.name}”`).join(', ')}.`), fix: T('Jeśli biurko stoi tym bokiem przy ścianie, zostaw szczelinę, przez którą przejdzie wtyczka.', 'If that side of the desk is against a wall, leave a gap the plug can pass through.') });
   // bez osłony zostają kable, których długość na nią nie pozwala
@@ -412,7 +421,7 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
     if (out.length >= (strict ? 3 : 2)) break;
     const l = [...neat].filter(d => d.W === W).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough));
     for (const d of l) {
-      const c = cellsOf(d); if (shown.some(t => same(c, t.c) > 0.75) || (out.length && size(d) > compact) || (strict && beaten(d))) continue;
+      const c = cellsOf(d); if (shown.some(t => same(c, t.c) > 0.75) || (out.length && (size(d) > compact || /* chowa wyraźnie mniej zapasu niż najlepszy układ */ d.rough.bare > shown[0].d.rough.bare + COIL_FROM)) || (strict && beaten(d))) continue;
       shown.push({ d, c }); const id = `v${out.length + 1}`; out.push({ ...finish(pr, g, pack, d, p, id, plateCache), twin: finish(other, g, pack, d, p, id, plateCache) }); break;
     }
   }

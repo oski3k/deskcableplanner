@@ -34,6 +34,9 @@ Stan na 2026-12-24.
 - Sprzęt z przodu przy boku blatu (do 400 mm od boku i bliżej niż do tyłu) dostaje kabel przez boczną krawędź (`SIDE` w `ends.ts`). Układ i instrukcja o tym mówią (`side-exit`), bo nie wiemy, czy z boku nie ma ściany.
   Kanał za nogą, od strony boku, nie liczy się jako miejsce na kolana.
 - Kable, które wyszły na blat albo nadkładają drogi, są układane od nowa przed pozostałymi, do pięciu razy (`UNTANGLE` w `solve.ts`). Wariant z kablem na blacie albo z kanałem przy kolanach odpada, gdy znamy układ bez nich, więc bywa, że zostaje jeden wariant.
+- Kabel na styk nie wisi pod blatem długim odcinkiem tylko po to, żeby zyskać trochę luzu: kawałek ponad 300 mm (`HANG_SAY` w `solve.ts`) liczy się przy wyborze jego drogi jak brak zapasu.
+  Gdy mimo to zostaje, układ wymienia taki kabel w uwagach (`hanging`). Kolejny wariant, który chowa wyraźnie mniej zapasu niż najlepszy układ, nie jest pokazywany.
+- `scripts/widocznosc.ts` mierzy, ile każdego kabla widać na blacie i luzem pod nim oraz czy coś wystaje poza biurko.
 - We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
