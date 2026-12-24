@@ -20,8 +20,9 @@ export default function PrintSheet({ sol, step }: { sol: Solution; step: (k: num
     let on = true;
     void (async () => {
       const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {} }, ...steps.flatMap((s, i) => (s.ids.length || s.cables.length ? [{ id: s.id, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []))], got = new Map<string, string>();
-      for (const r of sol.bom) await m.thumb(r, pack);
-      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, f, jobs[i].id === 'all' ? 1800 : 1300, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); if (on) step((i + 1) / jobs.length); }
+      const all = sol.bom.length + jobs.length; let n = 0; const tick = () => { if (on) step(++n / all); };
+      for (const r of sol.bom) { if (!on) return; await m.thumb(r, pack); tick(); }
+      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, f, jobs[i].id === 'all' ? 1800 : 1300, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); tick(); }
       if (!on) return; setImg(got); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
     })();
     return () => { on = false; };

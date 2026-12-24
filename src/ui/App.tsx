@@ -34,7 +34,7 @@ function About({ close }: { close: () => void }) {
 
 function Menu({ print, about }: { print: () => void; about: () => void }) {
   const { t, lang, unit } = useT(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
-  useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f); }, []);
+  useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) { e.stopImmediatePropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }; addEventListener('pointerdown', f); addEventListener('keydown', esc, true); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', esc, true); }; }, []);
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
   const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: { pl: 'Skopiowano link z całym projektem.', en: 'Copied a link holding the whole project.' } }); } catch { prompt(t('Skopiuj link', 'Copy the link'), url); } };
   const csv = (s: Solution) => { const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`; save(`${slug(pr.name)}-${t('czesci', 'parts')}.csv`, '\ufeff' + [[t('Część', 'Part'), t('Rozmiar', 'Size'), t('Ilość', 'Quantity'), t('Masa szac. [g]', 'Est. mass [g]'), t('Numery', 'Numbers'), t('Ustawienia', 'Settings'), t('Gdzie', 'Where'), t('Autor', 'Author'), t('Licencja', 'Licence')], ...s.bom.map(r => [t(r.info.name), r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids.join(' '), r.info.settings.map(x => x.join('=')).join('; '), t(r.info.where), r.info.author, r.info.licence])].map(r => r.map(q).join(lang === 'pl' ? ';' : ',')).join('\r\n'), 'text/csv'); };
@@ -128,7 +128,7 @@ export default function App() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const inp = (e.target as HTMLElement).matches?.('input,select,textarea'), z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
-      if (z && !(inp && (e.target as HTMLInputElement).type === 'text')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (z && !(inp && ['text', 'search'].includes((e.target as HTMLInputElement).type) && /* pole liczbowe cofa całą zmianę, a nie pojedyncze cyfry */ (e.target as HTMLInputElement).inputMode !== 'decimal')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (inp) return; const { sel, step } = useStore.getState();
       if (e.key === 'Escape') set({ sel: null, tool: 'select' });
       // w kroku Kable zaznaczone urządzenie to tylko otwarta karta, więc klawisz go nie usuwa
@@ -136,6 +136,8 @@ export default function App() {
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
+  // przycisk, który zniknął razem z krokiem, zabiera fokus; oddajemy go tytułowi, żeby Tab i czytnik ekranu szły dalej od nowej treści
+  useEffect(() => { if (document.activeElement && document.activeElement !== document.body) return; const h = [...document.querySelectorAll<HTMLElement>('.app h1')].find(q => q.offsetParent); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [s.step, s.intro, s.running]);
   const old = stale || !s.result, next = useNext(), print = () => { if (sol && !stale) setPrinting(0); }, menu = <Menu print={print} about={() => setAbout(true)} />;
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`} lang={lang}>
