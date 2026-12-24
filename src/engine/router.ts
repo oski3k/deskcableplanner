@@ -43,7 +43,7 @@ export class Net {
   /** wyloty: ile kanałów i który (ostatni) potrzebuje, by to pole zostało puste */
   readonly mouths: Uint8Array; readonly mouthOf: Int32Array;
   nodeCables = new Map<number, string[]>(); edgeCables = new Map<number, string[]>(); edgeArea = new Map<number, number>();
-  /** ile kabli wisi luzem nad węzłem */ readonly flown: Uint8Array;
+  /** ile kabli wisi luzem nad węzłem */ readonly flown: Uint8Array; /** czy przez węzeł idzie jakiś kabel; to samo co nodeCables.has, ale szybciej */ private readonly busy: Uint8Array;
   /** prosty bok szpuli: 1 zwykłe pole, 2 pole trzymające odstęp od sąsiednich kształtów */ readonly wound: Uint8Array; /** szpula stojąca na polu i kabel, który zawija */ readonly winder = new Map<number, { id: string; room: number }>();
   /** sąsiedzi każdego węzła, -1 poza siatką */ private readonly next: Int32Array;
   /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
@@ -54,7 +54,7 @@ export class Net {
     readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
     const n = mx * my;
     this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n);
-    this.flown = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
+    this.flown = new Uint8Array(n); this.busy = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
     this.next = new Int32Array(n * 4); for (let q = 0; q < n; q++) for (let d = 0; d < 4; d++) { const i = q % mx + DX[d], j = ((q / mx) | 0) + DY[d]; this.next[q * 4 + d] = i < 0 || j < 0 || i >= mx || j >= my ? -1 : j * mx + i; }
     this.rmax = Math.max(pack.channel.arm, ...pack.channel.curves);
   }
@@ -86,7 +86,7 @@ export class Net {
 
   /** Buduje sieć z gotowych tras. Zwraca false, gdy z tras nie da się złożyć elementów. */
   build(list: Iterable<[string, Route]>): boolean {
-    for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.extra[n] = 0; this.wound[n] = 0; }
+    for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.extra[n] = 0; this.wound[n] = 0; this.busy[n] = 0; }
     this.mouths.fill(0); this.flown.fill(0); this.winder.clear(); this.single.clear();
     this.used = []; this.nodeCables.clear(); this.edgeCables.clear(); this.edgeArea.clear();
     const touch = (n: number) => { this.used.push(n); };
@@ -96,7 +96,7 @@ export class Net {
       const c = this.cables.get(id)!, N = r.nodes; if (N.length === 1) this.single.set(N[0], r); for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
       for (let k = 0; k < N.length; k++) {
         const n = N[k]; touch(n);
-        const l = this.nodeCables.get(n); if (l) l.push(id); else this.nodeCables.set(n, [id]);
+        const l = this.nodeCables.get(n); if (l) l.push(id); else { this.nodeCables.set(n, [id]); this.busy[n] = 1; }
         if (k === 0 || k === N.length - 1) this.exits[n] = 1;
         if (k + 1 < N.length) {
           const d = this.dirOf(n, N[k + 1]), e = this.edge(n, d);
@@ -206,29 +206,34 @@ export class Net {
     const sideOpen = (n: number, m: number) => m === 5 ? this.isOpen(this.step(n, 1)) || this.isOpen(this.step(n, 3)) : this.isOpen(this.step(n, 0)) || this.isOpen(this.step(n, 2));
     const overs = (e: Cand) => { let k = this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; };
     let best = limit, found = false, bestS = -1, bestZero = -1;
-    // A*: najtańszy możliwy koszt do końca, policzony transformatą odległości; przy szpulach zakłada nowe kanały, bo dokładne szukanie trwa tam kilka razy dłużej
     const low = pitch * (w.len * (c.bonus ? 0.7 : 1) + (want.length ? w.fresh : 0)), h = new Float64Array(N).fill(Infinity), { mx, my } = this;
     for (const e of c.ends) if (e.cost < h[e.n]) h[e.n] = e.cost;
-    const spread = (h: Float64Array) => {
-      for (let n = 0; n < N; n++) { if (n % mx) h[n] = Math.min(h[n], h[n - 1] + low); if (n >= mx) h[n] = Math.min(h[n], h[n - mx] + low); }
-      for (let n = N - 1; n >= 0; n--) { if (n % mx < mx - 1) h[n] = Math.min(h[n], h[n + 1] + low); if (n < mx * (my - 1)) h[n] = Math.min(h[n], h[n + mx] + low); }
-    };
-    spread(h);
 
     /** Koszt kroku z n w stronę o, liczony raz na szukanie; NaN: jeszcze nie policzony, Infinity: tędy się nie da. */
     const steps4 = new Float64Array(N * 4).fill(NaN), stepCost = (n: number, o: number): number => {
       const m = this.step(n, o); if (!usable(m) || (this.mouths[m] && !(this.mouths[m] === 1 && this.mouthOf[m] === n))) return Infinity;
-      const e = this.edge(n, o), l = this.edgeCables.get(e); let k = pitch * w.len;
+      const l = mask[n] & (1 << o) ? this.edgeCables.get(this.edge(n, o)) : undefined; let k = pitch * w.len;
       if (l) {
-        if (!okAll(l) || (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return Infinity;
+        if (!okAll(l) || (this.edgeArea.get(this.edge(n, o)) ?? 0) + c.area > this.cap) return Infinity;
         if (l.some(q => this.bonus(c.id, q))) k -= pitch * w.len * 0.3;
         return mix && l.some(q => this.foreign(c.id, q)) ? k + mix : k;
       }
       if (c.area > this.cap) return Infinity;
       k += pitch * w.fresh + this.toll[m];
-      if (!mask[m]) { for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.nodeCables.has(q)) k += w.near; } if (this.flown[m]) k += w.over; }
+      if (!mask[m]) { for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.busy[q]) k += w.near; } if (this.flown[m]) k += w.over; }
       return k;
     };
+    // najtańsza droga do wtyczki z prawdziwych kosztów kroków, liczona wstecz: dzięki niej szukanie nie zagląda w puste części blatu. Bok szpuli nie płaci za sąsiedztwo, więc przy szpulach też go nie liczymy
+    for (let n = 0; n < N; n++) if (h[n] < Infinity) { if (open[n]) push(h[n], n); else h[n] = Infinity; }
+    while (size) {
+      const top = heapK[0]; if (top >= best) break; const m = pop(); if (top > h[m]) continue;
+      for (let o = 0; o < 4; o++) {
+        const n = this.step(m, opp(o)); if (n < 0 || !open[n]) continue; const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o);
+        if (want.length && d < Infinity) d = Math.min(d, pitch * (w.len + (mask[n] & (1 << o) ? 0 : w.fresh)) + this.toll[m]);
+        if (top + d < h[n]) { h[n] = top + d; push(h[n], n); }
+      }
+    }
+    size = 0;
     /** Krok z n w stronę o; f to wolne pola od ostatniego kształtu. */
     const go = (from: number, base: number, n: number, o: number, f: number, layer: number) => {
       const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o); if (d === Infinity) return;
