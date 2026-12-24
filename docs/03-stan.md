@@ -60,13 +60,17 @@ Stan na 2026-12-24.
   miejscu: przez przelotkę, za tylną krawędzią albo prosto z podłogi pod blat. Rozchodzą się dopiero przy kanałach. Aplikacja proponuje to w kroku Kable
   dla każdego sprzętu, z którego wychodzą co najmniej dwa kable, i nic nie spina sama. Pojedynczy kabel można wyjąć. To samo jest w Układzie
   pod „Spięte kable”. Oplot jest na liście części, w modelu 3D, na rysunku, w instrukcji i na wydruku.
-- Kabel, który jest za krótki albo nie mieści się w przelotce, zostaje poza plecionką i układ o tym mówi.
+- Kabel, który jest za krótki albo nie mieści się w przelotce, zostaje poza plecionką i układ o tym mówi. Kabel, który sięga na styk, zostaje spięty.
+- W przykładzie są trzy plecionki: lewy monitor, środkowy monitor i stacja dokująca. USB-C ze stacji do laptopa leży na blacie, więc do plecionki nie należy.
 - Miejsce listwy, zasilacza i huba: dowolne, w jednym z 9 rejonów albo na stałe. Rejon jest dotrzymany w każdym wariancie, a gdy sprzęt
   się w nim nie mieści, staje najbliżej i pojawia się ostrzeżenie. W kroku Układ można go też przeciągnąć.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
 - Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
 - Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
-- Wybór przed układaniem: kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
+- Układ inteligentny (`rules.mode: 'smart'`, domyślny w nowych projektach, zapisane projekty trzymają swój wybór): `src/engine/groups.ts` przypisuje każdy kabel do lewej, środkowej albo prawej strony biurka
+  według sprzętu, któremu kabel służy. Kable jednej strony dzielą kanały, a wspólny kanał z inną stroną jest dużo droższy, ale nie zakazany, bo w wąskim przejściu bywa jedyną drogą. Na 40 losowych biurkach kable z różnych stron
+  dzielą 18 pól kanałów zamiast 96, a liczba ułożonych kabli jest taka sama. W przykładzie wąsko jest przy komputerze, hubie i zasilaczach, więc część odcinków zostaje tam wspólna.
+- Wybór przed układaniem: inteligentnie, kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
   może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
 - Typowe kable (`src/data/autowire.ts`) dodawane razem z urządzeniem albo przyciskiem „Dodaj typowe kable” w kroku Kable: prąd, monitory, stacja z laptopem,
   dźwięk, urządzenia USB, sieć i tablet z ładowarki. Klawiatury i myszy pomija, bo często są bezprzewodowe. Kable od stacji bez laptopa przepina na komputer.

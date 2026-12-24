@@ -48,6 +48,9 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
   const cell = (i: number, j: number) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && g.s[j * g.nx + i] === OK && !used[j * g.nx + i] && !pl.plug[j * g.nx + i];
   const block = (a: number, b: number) => { for (let k = 0; k < W * W; k++) if (!cell(a * W + k % W, b * W + ((k / W) | 0))) return false; return true; };
   const taken = new Map<string, number>(), rear: { x: number; d: number }[] = [];
+  // najlepsze miejsce przy zacisku lub krawędzi dostaje pęk, w którym kabel ma najmniej zapasu na okrężną drogę
+  const roam = (b: (typeof live)[number]) => Math.min(...b.cables.map(c => { const p = [c.from, c.to].map(e => pl.placed.get(e.device)?.rect); return c.owned === null || !p[0] || !p[1] ? Infinity : c.owned - Math.abs(p[0].x + p[0].w / 2 - p[1].x - p[1].w / 2) - Math.abs(p[0].y + p[0].d / 2 - p[1].y - p[1].d / 2); }));
+  const rank = new Map(live.map(b => [b.device, roam(b)])); live.sort((a, b) => { const p = rank.get(a.device)!, q = rank.get(b.device)!; return p === q ? 0 : p - q; });
   for (const { device, cables } of live) {
     const dv = pr.devices.find(d => d.id === device)!, at = pl.placed.get(device); if (!at) continue;
     const top = dv.zone === 'top', port = (d: Device, c: Cable) => { const e = c.from.device === d.id ? c.from : c.to, o = d.ports.find(p => p.id === e.port), q = pl.placed.get(d.id); return o && q ? { o, w: portWorld(d, o, q.rect, q.rot) } : null; };
@@ -102,8 +105,8 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
       }
       return apart;
     };
-    /** Ile kabla brakuje na wspólną drogę. */
-    const lack = (m: Member, w: Way) => { if (m.c.owned === null) return 0; const e = w.path[w.path.length - 1]; return polyLen([m.p0, ...w.path]) + Math.abs(e[0] - m.goal[0]) + Math.abs(e[1] - m.goal[1]) + m.rest + 2 * pr.rules.slack - m.c.owned; };
+    /** Ile kabla brakuje na wspólną drogę. Wystarczy, że kabel sięgnie z połową zapasu przy wtyczkach. */
+    const lack = (m: Member, w: Way) => { if (m.c.owned === null) return 0; const e = w.path[w.path.length - 1]; return polyLen([m.p0, ...w.path]) + Math.abs(e[0] - m.goal[0]) + Math.abs(e[1] - m.goal[1]) + m.rest + pr.rules.slack - m.c.owned; };
     const drop = (m: Member, why: Left) => { left.set(tieKey(device, m.c.id), why); l = l.filter(o => o !== m); };
     let best: Way | null = null;
     while (l.length > 1) {

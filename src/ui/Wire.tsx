@@ -1,20 +1,24 @@
 import { tie, tieOffers } from '../data/connect';
-import type { Cable, Project } from '../engine/types';
+import type { Cable, Project, Rules } from '../engine/types';
 import { useStore } from '../state/store';
 import { Check, More, Seg, Switch } from './fields';
 import { plural, useT } from './i18n';
 
+type Way = 'smart' | 'shared' | 'own';
+const wayOf = (m: Rules['mode']): Way => (m === 'smart' ? 'smart' : m === 'separate' ? 'own' : 'shared');
 /** Zmiana zasady dla biurka kasuje wyjątki, żeby wybór znaczył dokładnie to, co widać. */
-const setMode = (p: Project, own: boolean): Project => ({ ...p, rules: { ...p.rules, mode: own ? 'separate' : 'auto' }, cables: p.cables.map(({ solo: _, ...c }) => c) });
-/** Jedna decyzja przed układaniem: wspólne prowadnice czy osobna dla każdego kabla. */
+const setMode = (p: Project, way: Way): Project => ({ ...p, rules: { ...p.rules, mode: way === 'smart' ? 'smart' : way === 'own' ? 'separate' : 'auto' }, cables: p.cables.map(({ solo: _, ...c }) => c) });
+/** Jedna decyzja przed układaniem: podział na strony biurka, wspólne prowadnice bez podziału czy osobna dla każdego kabla. */
 export function ChannelChoice({ short = false }: { short?: boolean }) {
-  const { t } = useT(), pr = useStore(s => s.project), { edit, solve } = useStore.getState(), own = pr.rules.mode === 'separate', odd = pr.cables.filter(c => c.solo !== undefined && c.solo !== own).length;
-  const pick = (v: boolean) => { if (v === own && !odd) return; edit(p => setMode(p, v)); if (short) solve(); };
+  const { t } = useT(), pr = useStore(s => s.project), { edit, solve } = useStore.getState(), way = wayOf(pr.rules.mode), odd = pr.cables.filter(c => c.solo !== undefined && c.solo !== (way === 'own')).length;
+  const pick = (v: Way) => { if (v === way && !odd) return; edit(p => setMode(p, v)); if (short) solve(); };
   const but = odd > 0 && <p className="note">{t(`Kable z własnym ustawieniem: ${odd}. Kliknij jeszcze raz wybraną opcję, żeby je wyrównać.`, `Cables with their own setting: ${odd}. Click the chosen option again to reset them.`)}</p>;
-  if (short) return <><Seg label={t('Prowadnice', 'Channels')} value={own ? 'own' : 'shared'} set={v => pick(v === 'own')} options={[['shared', t('Wspólne', 'Shared')], ['own', t('Osobna dla kabla', 'One per cable')]]} />{but}</>;
+  if (short) return <><Seg label={t('Prowadnice', 'Channels')} value={way} set={pick} options={[['smart', t('Inteligentnie', 'Smart')], ['shared', t('Wspólne', 'Shared')], ['own', t('Osobne', 'Separate')]]} />{but}</>;
+  const option = (v: Way, name: string, info: string) => <button type="button" aria-pressed={way === v} onClick={() => pick(v)}><b>{name}</b><span>{info}</span></button>;
   return <section><h2 className="ask" id="channels">{t('Jak poprowadzić kable?', 'How should cables run?')}</h2><div className="choices" role="group" aria-labelledby="channels">
-    <button type="button" aria-pressed={!own} onClick={() => pick(false)}><b>{t('Kilka kabli w jednej prowadnicy', 'Several cables in one channel')}</b><span>{pr.rules.separatePower ? t('Mniej druku. Zasilanie i tak idzie osobno od danych i obrazu.', 'Less to print. Mains still runs apart from data and video.') : t('Mniej druku. Kable rozchodzą się przez kształtki T i X.', 'Less to print. Cables split off through T and X pieces.')}</span></button>
-    <button type="button" aria-pressed={own} onClick={() => pick(true)}><b>{t('Każdy kabel ma własną prowadnicę', 'Every cable has its own channel')}</b><span>{t('Więcej druku i miejsca. Prowadnice mogą się tylko krzyżować.', 'More printing and space. Channels may only cross each other.')}</span></button></div>{but}</section>;
+    {option('smart', t('Inteligentnie, stronami biurka', 'Smart, by side of the desk'), t('Kable z lewej, ze środka i z prawej idą osobnymi grupami. Łączą się tylko tam, gdzie brakuje miejsca.', 'Cables on the left, in the middle and on the right run as separate groups. They join only where space is tight.'))}
+    {option('shared', t('Kilka kabli w jednej prowadnicy', 'Several cables in one channel'), pr.rules.separatePower ? t('Mniej druku. Zasilanie i tak idzie osobno od danych i obrazu.', 'Less to print. Mains still runs apart from data and video.') : t('Mniej druku. Kable rozchodzą się przez kształtki T i X.', 'Less to print. Cables split off through T and X pieces.'))}
+    {option('own', t('Każdy kabel ma własną prowadnicę', 'Every cable has its own channel'), t('Więcej druku i miejsca. Prowadnice mogą się tylko krzyżować.', 'More printing and space. Channels may only cross each other.'))}</div>{but}</section>;
 }
 /** Propozycja spięcia kabli: dla każdego sprzętu na blacie lub podłodze, od którego idą co najmniej dwa. W Układzie od razu liczy od nowa. */
 export function BundleBox({ short = false }: { short?: boolean }) {
