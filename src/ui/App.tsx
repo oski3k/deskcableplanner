@@ -137,7 +137,7 @@ export default function App() {
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
   // przycisk, który zniknął razem z krokiem, zabiera fokus; oddajemy go tytułowi, żeby Tab i czytnik ekranu szły dalej od nowej treści
-  useEffect(() => { if (document.activeElement && document.activeElement !== document.body) return; const h = [...document.querySelectorAll<HTMLElement>('.app h1')].find(q => q.offsetParent); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [s.step, s.intro, s.running]);
+  useEffect(() => { const a = document.activeElement; if (a && a !== document.body && a.getClientRects().length) return; const h = [...document.querySelectorAll<HTMLElement>('.app h1')].find(q => q.offsetParent); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [s.step, s.intro, s.running]);
   const old = stale || !s.result, next = useNext(), print = () => { if (sol && !stale) setPrinting(0); }, menu = <Menu print={print} about={() => setAbout(true)} />;
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`} lang={lang}>
