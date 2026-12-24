@@ -11,7 +11,7 @@ export function randomDesks(from: number, count: number) {
     for (let i = from; i < from + count; i++) {
       const p = randomProject(i), r = solve(p, undefined, 2);
       expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0);
-      for (const s of r.solutions) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
+      for (const s of r.solutions.flatMap(v => [v, v.twin!])) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
       cables += p.cables.length; routed += r.solutions[0].routes.length;
       for (const f of r.solutions[0].failed) { expect(f.issue.text.pl.length).toBeGreaterThan(20); expect(f.issue.text.en.length).toBeGreaterThan(20); }
     }
@@ -24,7 +24,7 @@ export function strictDesks(from: number, count: number) {
   it(`ścisłe biurka ${from}–${from + count - 1}: długości i miejsca dotrzymane albo zgłoszone`, () => {
     for (let i = from; i < from + count; i++) {
       const p = strictProject(i), r = solve(p, undefined, 2); expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0);
-      for (const s of r.solutions) { expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]); expect(s.failed.map(f => f.issue.code), `biurko ${i}`).not.toContain('no-start'); }
+      for (const s of r.solutions.flatMap(v => [v, v.twin!])) { expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]); expect(s.failed.map(f => f.issue.code), `biurko ${i}`).not.toContain('no-start'); }
     }
   }, 240000);
 }
@@ -34,7 +34,7 @@ export function mixedDesks(from: number, count: number) {
   it(`mieszane biurka ${from}–${from + count - 1}: sprzęt pod kątem, długości i miejsca naraz`, () => {
     for (let i = from; i < from + count; i++) {
       const p = mixedProject(i), r = solve(p, undefined, 2); expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0);
-      for (const s of r.solutions) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
+      for (const s of r.solutions.flatMap(v => [v, v.twin!])) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
     }
   }, 240000);
 }
@@ -45,7 +45,7 @@ export function tiedDesks(from: number, count: number) {
     let tied = 0;
     for (let i = from; i < from + count; i++) {
       const p = tiedProject(i), r = solve(p, undefined, 2); expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0); tied += r.solutions[0].bundles.length;
-      for (const s of r.solutions) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
+      for (const s of r.solutions.flatMap(v => [v, v.twin!])) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
     }
     expect(tied).toBeGreaterThan(0);
   }, 240000);

@@ -120,6 +120,11 @@ export function clearLine(pr: Project, near: { d: Device; at: PlacedDevice }[]) 
   const walls: Rect[] = [...pr.obstacles, ...clamps(pr), ...near.filter(q => !(q.at.rot % 90)).map(q => q.at.rect)], skew = near.filter(q => q.at.rot % 90).map(q => outline(q.d, q.at.rect, q.at.rot));
   return (x1: number, y1: number, x2: number, y2: number) => !walls.some(r => segHits(x1, y1, x2, y2, r)) && !skew.some(p => segPoly(x1, y1, x2, y2, p));
 }
+/** Sprawdza, czy kabel leżący na blacie wszedłby pod sprzęt, który na nim stoi. Pomija podane urządzenia. */
+export function topBlocked(pr: Project, placed: Map<string, PlacedDevice>, skip: string[]) {
+  const l = pr.devices.flatMap(d => { const at = placed.get(d.id); return at && d.zone === 'top' && !d.arm && d.lift < 12 && !skip.includes(d.id) ? [outline(d, at.rect, at.rot, 5)] : []; });
+  return (x1: number, y1: number, x2: number, y2: number) => l.some(p => segPoly(x1, y1, x2, y2, p));
+}
 /** Czy odcinek przecina obrys samego urządzenia. */
 export const crosses = (d: Device, at: PlacedDevice, x1: number, y1: number, x2: number, y2: number) => (at.rot % 90 ? segPoly(x1, y1, x2, y2, outline(d, at.rect, at.rot)) : segHits(x1, y1, x2, y2, at.rect));
 /** Czy z portu pod blatem da się wejść do kanału o środku w (x, y). Zwraca koniec wtyczki albo null. half: pół szerokości kanału. */

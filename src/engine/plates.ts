@@ -121,3 +121,21 @@ export function minimalCells(g: Grid, need: Set<number>, ok: (k: number) => bool
   }
   return out;
 }
+
+/** Dokłada pola wokół płytek, które mają za mało otworów na wkręty: najmniejszy prostokąt z tą płytką w środku, w którym otworów wystarczy. */
+export function firmCells(g: Grid, cells: Set<number>, weak: PlateInst[], ok: (k: number) => boolean, screws: number): Set<number> {
+  const out = new Set(cells), { nx, ny } = g;
+  for (const p of weak) {
+    let best: number[] | null = null;
+    for (let w = Math.max(2, p.spec.nx); w <= Math.max(3, p.spec.nx + 1); w++) for (let h = Math.max(2, p.spec.ny); h <= Math.max(3, p.spec.ny + 1); h++) {
+      if ((w - 1) * (h - 1) < screws) continue;
+      for (let j = p.j + p.spec.ny - h; j <= p.j; j++) for (let i = p.i + p.spec.nx - w; i <= p.i; i++) {
+        if (i < 0 || j < 0 || i + w > nx || j + h > ny) continue;
+        const q = Array.from({ length: w * h }, (_, n) => (j + ((n / w) | 0)) * nx + i + (n % w)); if (!q.every(ok)) continue;
+        const add = q.filter(k => !cells.has(k)); if (add.length && (!best || add.length < best.length)) best = add;
+      }
+    }
+    best?.forEach(k => out.add(k));
+  }
+  return out;
+}

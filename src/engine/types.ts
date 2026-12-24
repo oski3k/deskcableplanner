@@ -112,6 +112,7 @@ export interface BomRow {
 }
 export interface Solution {
   id: string; title: Text; preference: Preference; width: number; ok: boolean;
+  /** czy płytki są tylko tam, gdzie coś trzymają */ lean: boolean; /** ten sam układ z drugą siatką: pełną albo oszczędną */ twin: Solution | null;
   devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[]; bundles: BundleInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
 }

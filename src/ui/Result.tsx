@@ -4,7 +4,7 @@ import { instructions, type Step } from '../engine/instructions';
 import { shopLength, shortage } from '../engine/lengths';
 import { printBeds } from '../engine/printbeds';
 import type { BomRow, Issue, Solution } from '../engine/types';
-import { useSolution, useStale, useStore, type View } from '../state/store';
+import { useSolution, useStale, useStore, withGrid, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
 import { More } from './fields';
@@ -35,8 +35,16 @@ function Waiting({ title }: { title: string }) {
 }
 
 function Variants() {
-  const { t } = useT(), { result, variant } = useStore(), set = useStore(s => s.set), list = result!.solutions;
-  return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{kg(s.metrics.filament)}</b></button>)}</div>;
+  const { t } = useT(), { result, variant, project: pr } = useStore(), lean = pr.rules.minimalGrid, set = useStore(s => s.set), list = result!.solutions;
+  return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{kg(withGrid(s, lean).metrics.filament)}</b></button>)}</div>;
+}
+/** Zostawia płytki tylko pod kanałami, uchwytami i szpulami. Trasy się nie zmieniają, więc wynik widać od razu, a pełną siatkę da się przywrócić. */
+function Simplify({ sol }: { sol: Solution }) {
+  const { t, lang } = useT(), { edit, set } = useStore.getState(), both = useStore(s => s.result?.solutions[s.variant]), full = both?.lean ? both.twin : both, lean = both?.lean ? both : both?.twin, less = full && lean ? full.metrics.filament - lean.metrics.filament : 0;
+  if (!full || !lean || (!sol.lean && less < 1)) return null;
+  const put = (v: boolean) => { edit(p => ({ ...p, rules: { ...p.rules, minimalGrid: v } })); set({ sel: null, stepId: null, ...(useStore.getState().view === 'top' ? { view: 'bottom' as const } : {}) }); };
+  if (sol.lean) return <p className="note">{t('Siatka jest tylko tam, gdzie coś trzyma.', 'The grid is only where it holds something.')} <button className="link" onClick={() => put(false)}>{t('Przywróć całą siatkę', 'Restore the full grid')}</button></p>;
+  return <div className="simplify"><button className="second" onClick={() => put(true)}>{t('Uprość siatkę', 'Simplify the grid')}</button><p className="note">{lang === 'pl' ? `Usuwa płytki, które nic nie trzymają. Około ${kg(less)} filamentu mniej.` : `Removes plates that hold nothing. About ${kg(less)} less filament.`}</p></div>;
 }
 /** Kabla idącego po blacie nie widać od spodu, a kabla w kanale z góry. */
 const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length ? { view: 'bottom' } : {}; };
@@ -66,9 +74,10 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), infos = issues.filter(i => i.level === 'info'), under = pr.devices.some(d => d.zone === 'under' && placedNow(d, sol)), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t('Najlepszy znaleziony układ', 'Best layout found')}</h1><p>{lang === 'pl' ? plural(m.parts, 'część', 'części', 'części') : `${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Szczegóły', 'Details')}</button></div><Issues list={issues.filter(i => i.level === 'error')} />{shown}<Reveal open={more}><p className="note">{said}</p><CableList sol={sol} /><Variants /><ChannelChoice short /><BundleBox short /><UnderList sol={sol} /><Issues list={issues.filter(i => i.level !== 'error')} /></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t('Najlepszy znaleziony układ', 'Best layout found')}</h1><p>{lang === 'pl' ? plural(m.parts, 'część', 'części', 'części') : `${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Szczegóły', 'Details')}</button></div><Issues list={issues.filter(i => i.level === 'error')} /><Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><CableList sol={sol} /><Variants /><ChannelChoice short /><BundleBox short /><UnderList sol={sol} /><Issues list={issues.filter(i => i.level !== 'error')} /></Reveal></div>;
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said} {lang === 'pl' ? `Do druku: ${plural(m.parts, 'część', 'części', 'części')}, około ${kg(m.filament)} filamentu.` : `To print: ${m.parts} parts, about ${kg(m.filament)} of filament.`}</Head>
+    <Simplify sol={sol} />
     <Issues list={issues.filter(i => i.level === 'error')} />
     {shown}<CableList sol={sol} /><Issues list={issues.filter(i => i.level === 'warn')} />
     {pr.locks.length > 0 && <p className="note">{t(`Zablokowane fragmenty: ${pr.locks.length}.`, `Locked sections: ${pr.locks.length}.`)} <button className="link" onClick={() => { clearLocks(); solve(); }}>{t('Odblokuj i ułóż od nowa', 'Unlock and route again')}</button></p>}

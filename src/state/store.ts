@@ -30,8 +30,8 @@ const read = (k: string) => { try { return localStorage.getItem(`${K}:${k}`); } 
 const write = (k: string, v: string) => { try { localStorage.setItem(`${K}:${k}`, v); } catch { /* prywatny tryb: działamy bez zapisu */ } };
 const saved = (() => { const s = read('project'); if (!s) return null; try { return readProject(JSON.parse(s)); } catch { return null; } })();
 
-/** Odcisk danych, które wpływają na układ. Odhaczanie, zmiana nazwy projektu, miejsce siedzenia i blokada sprzętu nie unieważniają wyniku. */
-export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
+/** Odcisk danych, które wpływają na układ. Odhaczanie, zmiana nazwy projektu, miejsce siedzenia, blokada sprzętu i pełna lub oszczędna siatka (wynik ma obie) nie unieważniają wyniku. */
+export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, rules: { ...p.rules, minimalGrid: false }, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
 /** Projekt nigdy nie zmienia się w miejscu, więc odcisk liczymy raz na wersję, a nie przy każdym rysowaniu. */
 const signs = new WeakMap<Project, string>();
 let worker: Worker | null = null;
@@ -97,7 +97,9 @@ const flush = () => { if (saving) { clearTimeout(saving); saving = 0; write('pro
 useStore.subscribe(s => { if (s.step !== lastStep) { lastStep = s.step; write('step', s.step); } if (s.project !== last) { last = s.project; clearTimeout(saving); saving = setTimeout(flush, 250); } });
 if (typeof document !== 'undefined') { addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); }
 
-export const useSolution = () => useStore(s => s.result?.solutions[s.variant] ?? null);
+/** Układ z siatką wybraną w projekcie. Gdy tej drugiej nie ma, zostaje policzona. */
+export const withGrid = (s: Solution, lean: boolean): Solution => (s.lean === lean ? s : s.twin ?? s);
+export const useSolution = () => useStore(s => { const v = s.result?.solutions[s.variant]; return v ? withGrid(v, s.project.rules.minimalGrid) : null; });
 export const useStale = () => { const p = useStore(s => s.project), f = useStore(s => s.solvedFor); return f !== null && signature(p) !== f; };
 
 export async function start() {

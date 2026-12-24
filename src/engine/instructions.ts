@@ -1,7 +1,7 @@
 import type { SystemPack, Text } from '../systems/types';
 import { buildGrid } from './grid';
 import { floorZ } from './heights';
-import type { Coil, Project, Rect, Solution, SpoolInst } from './types';
+import type { Coil, PlateInst, Project, Rect, Solution, SpoolInst } from './types';
 import { mm, T } from './util';
 
 export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'bases' | 'cables' | 'lids' | 'hide' | 'check'; title: Text; lines: Text[]; ids: string[]; cables: string[] }
@@ -29,6 +29,8 @@ const coilLine = (pr: Project, k: Coil, power: boolean, near: string): Text => {
 
 /** Polska odmiana liczebnika: 1 snap, 3 snapy, 12 snapów. */
 const form = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
+/** Czy płytki mają wspólny kawałek krawędzi. */
+const touch = (a: PlateInst, b: PlateInst) => { const x = Math.min(a.i + a.spec.nx, b.i + b.spec.nx) - Math.max(a.i, b.i), y = Math.min(a.j + a.spec.ny, b.j + b.spec.ny) - Math.max(a.j, b.j); return (x > 0 && y === 0) || (y > 0 && x === 0); };
 export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
   const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
   const corner = (r: Rect) => where(pr, r.x + r.w / 2, r.y + r.d / 2);
@@ -46,6 +48,9 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     const lines: Text[] = [];
     if (first) lines.push(T(`Zacznij od ${p.id}. Jej lewy tylny róg wypada ${mm(x0)} od lewej i ${mm(pr.desk.depth - y1)} od tylnej krawędzi biurka. Narysuj ołówkiem linię bazową.`, `Start with ${p.id}. Its left rear corner sits ${mm(x0)} from the left and ${mm(pr.desk.depth - y1)} from the rear desk edge. Draw a pencil reference line.`));
     lines.push(T(`Przyłóż ${list(part.map(q => q.id))} w miejscach z rysunku. Zaczepy wchodzą w sąsiednią płytkę.`, `Hold ${list(part.map(q => q.id))} in the positions shown. The teeth lock into the next plate.`));
+    // płytka, która nie styka się z żadną przykręconą, nie ma się o co oprzeć, więc trzeba ją odmierzyć
+    const alone = part.filter((q, i) => k + i > 0 && !s.plates.slice(0, k + i).some(o => touch(o, q)));
+    if (alone.length) { const at = (q: PlateInst) => [mm(g.ox + q.i * g.p), mm(pr.desk.depth - g.oy - (q.j + q.spec.ny) * g.p)]; lines.push(T(`Te płytki stoją osobno, więc odmierz ich lewy tylny róg od lewej i od tylnej krawędzi biurka: ${alone.map(q => `${q.id} ${at(q).join(' i ')}`).join('; ')}.`, `These plates stand apart, so measure their left rear corner from the left and from the rear desk edge: ${alone.map(q => `${q.id} ${at(q).join(' and ')}`).join('; ')}.`)); }
     lines.push(T(`Nawierć płytko i wkręć ${form(n, 'wkręt', 'wkręty', 'wkrętów')} w zaznaczone małe otwory. Nie dokręcaj na siłę.`, `Drill shallow pilot holes and drive ${n} ${n === 1 ? 'screw' : 'screws'} into the marked small holes. Do not overtighten.`));
     out.push({ id: `plates-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: part.length > 1 ? T(`Przykręć płytki ${part[0].id}–${part[part.length - 1].id}`, `Screw on plates ${part[0].id}–${part[part.length - 1].id}`) : T(`Przykręć płytkę ${part[0].id}`, `Screw on plate ${part[0].id}`), lines }); first = false;
   }

@@ -1,5 +1,5 @@
 import type { SystemPack } from '../systems/types';
-import { portWorld, topLead, type Placement } from './devices';
+import { portWorld, topBlocked, topLead, type Placement } from './devices';
 import { floorZ } from './heights';
 import { clamps, OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
 import { COIL_FROM, placeSpool, spoolRect, spoolSets, spoolSpot, type Gap, type Spot } from './spools';
@@ -21,7 +21,9 @@ export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable): 
   const t = pr.desk.thickness, D = pr.desk.depth, fz = floorZ(pr), z = (e: typeof a) => (e.d.zone === 'top' ? t : fz + (e.d.zone === 'wall' ? e.d.z : 0)) + e.w.z;
   const lead = (e: typeof a): P3[] => (e.d.zone === 'top' ? topLead(pr, e.d, e.w) : [[e.w.x, e.w.y, z(e)]]), la = lead(a), lb = lead(b), A = la[0], B = lb[0], topA = a.d.zone === 'top', topB = b.d.zone === 'top';
   if (!topA && !topB) return [A, [A[0], A[1], fz + 5], [B[0], B[1], fz + 5], B];
-  if (topA && topB) { const p = la[la.length - 1], q = lb[lb.length - 1], y = Math.min(D - 5, Math.max(p[1], q[1]) + 15); return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
+  if (topA && topB) { const p = la[la.length - 1], q = lb[lb.length - 1], near = Math.min(D - 5, Math.max(p[1], q[1]) + 15);
+    // gdy po drodze coś stoi, kabel idzie za tym sprzętem, przy tylnej krawędzi
+    const y = topBlocked(pr, pl.placed, [a.d.id, b.d.id])(p[0], near, q[0], near) ? D - 5 : near; return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
   if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
   const [l, v] = topA ? [la, B] : [lb, A], u = l[l.length - 1], yb = D + Math.min(pr.desk.wallGap / 2, 10), path: P3[] = [...l, [u[0], yb, t + 5], [u[0], yb, v[2]], v];
   return topA ? path : path.reverse();

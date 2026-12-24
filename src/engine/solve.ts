@@ -8,7 +8,7 @@ import { planDrops } from './drops';
 import { deviceName, directPath, endCands, lattice, type Direct, type Lattice } from './ends';
 import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { busyCells, freePath, openLength, planCoils, planSpools, shortage } from './lengths';
-import { makePlates, minimalCells } from './plates';
+import { makePlates, firmCells, minimalCells } from './plates';
 import { COIL_FROM, laidSpool, spoolSets, unwound, windCoil } from './spools';
 import { bendInC, bendInL, Net, occupied, type Cand, type RCable, type Route, type Weights } from './router';
 import { bundleIssues, projectSafety, resultSafety } from './safety';
@@ -305,6 +305,15 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   // skrawki, których nie da się przykręcić i które niczego nie trzymają, tylko by przeszkadzały
   const held = new Set<number>(); [...d.channels, ...holders].forEach(c => c.snaps.forEach(([i, j]) => held.add(j * g.nx + i))); [...d.channels, ...early].forEach(c => c.cells.forEach(([i, j]) => held.add(j * g.nx + i)));
   let plates = cut(), skipped = 0;
+  // oszczędna siatka: samotna płytka 2 × 2 ma jeden otwór na wkręt, więc za małe płytki rosną, dopóki to pomaga
+  if (pr.rules.minimalGrid) {
+    const weak = () => plates.filter(p => p.screws.length < pack.plate.minScrews); let best = { cells, plates, n: weak().length };
+    for (let t = 0; t < 8 && best.n; t++) {
+      const more = firmCells(g, cells, weak(), okCell, pack.plate.minScrews); if (more.size === cells.size) break;
+      cells = more; plates = cut(); const n = weak().length; if (n < best.n) best = { cells, plates, n };
+    }
+    cells = new Set(best.cells); plates = best.plates;
+  }
   for (let t = 0; t < 4; t++) {
     const bad = plates.filter(p => { if (p.screws.length >= pack.plate.minScrews) return false; for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) if (held.has((p.j + b) * g.nx + p.i + a)) return false; return true; });
     if (!bad.length || bad.length === plates.length) break;
@@ -320,7 +329,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   // bez osłony zostają kable, których długość na nią nie pozwala
   const lone = !pr.rules.hide ? [] : routes.filter(r => { const c = pr.cables.find(q => q.id === r.id)!, off = [c.from, c.to].filter(e => { const z = pr.devices.find(q => q.id === e.device)?.zone; return z === 'floor' || z === 'wall'; }).length; return off === 1 && c.owned !== null && c.way !== 'free' && !drops.some(q => q.cables.includes(c.id)) && !bundles.some(q => q.way === 'floor' && q.cables.includes(c.id)) && [...r.startFree, ...r.endFree].some(p => p[2] < -300); }).map(r => pr.cables.find(c => c.id === r.id)!);
   if (lone.length) issues.push({ level: 'info', code: 'drop-short', refs: lone.map(c => c.id), text: T(`Bez osłony do podłogi: ${lone.map(c => `„${c.name}”`).join(', ')}. Na wspólną osłonę te kable są za krótkie albo nie ma na nią miejsca.`, `No sleeve down to the floor for: ${lone.map(c => `“${c.name}”`).join(', ')}. These cables are too short for a shared sleeve, or there is no room for one.`), fix: T('Z dłuższym kablem da się je schować.', 'With a longer cable they can be hidden.') });
-  if (skipped) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
+  if (skipped && !pr.rules.minimalGrid) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
   if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
   if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: T('Na tej drukarce nie mieści się nawet najmniejsza płytka.', 'Not even the smallest plate fits this printer.') });
   for (const q of pr.rules.pairs) if (q.rule === 'together') {
@@ -332,7 +341,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt wydruków z kablami wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest point of the cable parts is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
   const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + spools.length + drops.reduce((s, q) => s + (q.links ? q.links + 2 : 0), 0), filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
   const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty', 'too-short'].includes(i.code));
-  return { id, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
+  return { id, lean: pr.rules.minimalGrid, twin: null, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
 }
 
 export function solve(pr: Project, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
@@ -353,17 +362,20 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
   const same = (a: Set<string>, b: Set<string>) => { let k = 0; a.forEach(x => { if (b.has(x)) k++; }); return a.size + b.size === 0 ? 1 : k / (a.size + b.size - k); };
   // najpierw komplet kabli, potem jak najmniej takich, które nie sięgają
   const worst = (d: Draft) => d.rough.failed * 1000 + d.rough.short, fewest = Math.min(...pool.map(worst)), out: Solution[] = [], shown: { d: Draft; c: Set<string> }[] = [];
+  // trasy nie zależą od siatki, więc ten sam układ od razu dostaje też drugą: pełną albo oszczędną
+  const other: Project = { ...pr, rules: { ...pr.rules, minimalGrid: !pr.rules.minimalGrid } };
   const beaten = (d: Draft) => shown.some(o => (['cableLength', 'bends', 'parts', 'filament', 'nets', 'cuts'] as const).every(k => o.d.rough[k] <= d.rough[k] + 1e-6));
   for (const strict of [true, false]) for (const { p, W } of plan) {
     if (out.length >= (strict ? 3 : 2)) break;
     const l = pool.filter(d => d.W === W && worst(d) === fewest).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough));
     for (const d of l) {
       const c = cellsOf(d); if (shown.some(t => same(c, t.c) > 0.75) || (strict && beaten(d))) continue;
-      shown.push({ d, c }); out.push(finish(pr, g, pack, d, p, `v${out.length + 1}`, plateCache)); break;
+      shown.push({ d, c }); const id = `v${out.length + 1}`; out.push({ ...finish(pr, g, pack, d, p, id, plateCache), twin: finish(other, g, pack, d, p, id, plateCache) }); break;
     }
   }
   // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
   for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics, netsOf(o.channels)) < goalOf(v.preference, v.metrics, netsOf(v.channels)) - 0.5)) v.title = T('Wyważony układ', 'Balanced layout');
+  for (const v of out) v.twin!.title = v.title;
   onProgress(1);
   return { solutions: out, issues: base };
 }

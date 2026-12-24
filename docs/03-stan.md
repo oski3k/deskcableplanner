@@ -6,7 +6,7 @@ Stan na 2026-12-24.
 
 - Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
-- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu i dwa DisplayPorty (3 m i 2 m).
+- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód, poza kanałami, przy tylnej krawędzi. Oba stoją pionowo. Układ liczy się z ustawieniem „Najkrótsze kable”.
   Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
@@ -21,6 +21,7 @@ Stan na 2026-12-24.
 ## Działa i jest sprawdzane testami
 
 - Siatka z resztą na brzegach, kształt L, przelotki, przeszkody z marginesem, ręczne usuwanie pól.
+- „Uprość siatkę” w kroku Układ zostawia płytki tylko pod kanałami, uchwytami i szpulami, bez liczenia tras od nowa: `solve()` daje każdemu układowi obie siatki (`twin`), a widać tę z `rules.minimalGrid`. Zbyt małe płytki rosną (`firmCells`), żeby miały dwa otwory na wkręty, a instrukcja podaje miejsce płytek stojących osobno.
 - Rozmieszczanie listwy, zasilaczy i huba oraz prowadzenie kabli na 320 losowych biurkach. Osobny program kontrolny
   szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
 - Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych

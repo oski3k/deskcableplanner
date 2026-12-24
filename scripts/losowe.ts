@@ -9,7 +9,7 @@ const [a, b, n] = process.argv.slice(2).filter(q => /^\d+$/.test(q)).map(Number)
 const codes: Record<string, number> = {}, errs: string[] = []; let want = 0, got = 0, sol = 0, cab = 0, bad = 0, max = 0; const t = Date.now();
 for (let i = a; i < b; i++) {
   const p = (process.argv.includes('spiete') ? tiedProject : process.argv.includes('mieszane') ? mixedProject : process.argv.includes('scisle') ? strictProject : randomProject)(i), t0 = Date.now(), r = solve(p, undefined, n || 2); max = Math.max(max, Date.now() - t0);
-  for (const s of r.solutions) { sol++; const e = validate(p, s, multiboard); if (e.length) { bad++; errs.push(`#${i} ${s.id} W${s.width}: ${e.slice(0, 3).join('; ')}`); } }
+  for (const s of r.solutions.flatMap(v => [v, v.twin!])) { sol++; const e = validate(p, s, multiboard); if (e.length) { bad++; errs.push(`#${i} ${s.id} W${s.width}: ${e.slice(0, 3).join('; ')}`); } }
   const s = r.solutions[0]; cab += p.cables.length; want += liveBundles(p).reduce((q, b) => q + b.cables.length, 0); got += s?.bundles.reduce((q, b) => q + b.cables.length, 0) ?? 0; for (const f of s?.failed ?? []) codes[f.issue.code] = (codes[f.issue.code] ?? 0) + 1; for (const q of s?.issues ?? []) if (q.level === 'error') codes['!' + q.code] = (codes['!' + q.code] ?? 0) + 1;
 }
 console.log(`${a}-${b}: ${sol} układów, ${bad} złych, kabli ${cab}, ${Date.now() - t} ms, najdłużej ${max} ms${want ? `, spięte ${got} z ${want}` : ''}`, JSON.stringify(codes)); console.log(errs.slice(0, 14).join('\n'));

@@ -3,7 +3,7 @@ import { namesIn } from '../src/data/names';
 import { isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { footprint, portWorld, topLead } from '../src/engine/devices';
-import { norm, placedSolids, segPoly } from '../src/engine/shape';
+import { norm, outline, placedSolids, segPoly } from '../src/engine/shape';
 import { solve } from '../src/engine/solve';
 import { validate } from '../src/engine/validate';
 import { readProject } from '../src/state/io';
@@ -31,9 +31,16 @@ describe('przykład na start', () => {
       l.slice(1).forEach((b, i) => { const a = l[i]; for (const s of S) if (Math.max(a[2], b[2]) - t > s.z0 + 1 && Math.min(a[2], b[2]) - t < s.z1) expect(segPoly(a[0], a[1], b[0], b[1], s.p, 1), `${d.id}.${o.id}`).toBe(false); });
     }
   });
+  it('głośniki są takie same i stoją pionowo, prawy jest główny, a przewód do lewego omija sprzęt na blacie', () => {
+    const size = (id: string) => { const d = p.devices.find(q => q.id === id)!; return [d.w, d.d, d.h]; }; expect(size('spk1')).toEqual(size('spk2')); expect(size('spk1')[2]).toBeGreaterThan(size('spk1')[0]);
+    const at = (id: string) => p.cables.filter(c => [c.from.device, c.to.device].includes(id)).map(c => [c.from.device, c.to.device].find(d => d !== id)).sort();
+    expect(at('spk2')).toEqual(['pc', 'spk1', 'strip']); expect(at('spk1')).toEqual(['spk2']);
+    const l = solve(p).solutions[0].routes.find(r => r.id === 'k11')!.startFree, low = p.devices.filter(d => d.zone === 'top' && !d.arm && d.lift < 12 && !d.id.startsWith('spk'));
+    for (const d of low) l.slice(1).forEach((b, i) => expect(segPoly(l[i][0], l[i][1], b[0], b[1], outline(d, { x: d.x, y: d.y, ...footprint(d) }, d.rot)), d.id).toBe(false));
+  });
   it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('rozpoznaje zapamiętany stary przykład, a cudzych projektów nie rusza', () => {
-    const o = benchProject(); expect([o, namesIn('en', o)].map(isOldSample)).toEqual([true, true]);
+    const o = benchProject(); expect([o, namesIn('en', o), { ...p, cables: p.cables.map(c => (c.id === 'k11' ? { ...c, way: 'auto' as const } : c)) }].map(isOldSample)).toEqual([true, true, true]);
     expect([p, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
   it('wszystkie kable mają drogę i układ przechodzi kontrolę', () => {
