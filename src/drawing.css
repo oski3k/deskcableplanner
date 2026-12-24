@@ -38,7 +38,7 @@
 .hint { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); padding: 8px 14px; border-radius: var(--r); background: var(--ink); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; animation: fade var(--t2); }
 .viewbar { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; padding-left: 42px; } .viewbar > div:first-child { display: flex; gap: 22px; } .viewbar [role=group] button { min-height: 44px; color: var(--soft); transition: color var(--t1); } .viewbar [role=group] button:hover, .viewbar [aria-pressed=true] { color: var(--ink) !important; } .viewbar [aria-pressed=true] { font-weight: 600; }
 .zoom { display: flex; } .zoom button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); transition: color var(--t1); } .zoom button:hover { color: var(--ink); }
-.full .viewer { padding: 0 40px 16px; } .full .viewbar { padding-left: 0; } .bleed .viewer { flex-direction: column-reverse; padding: 0 0 0 24px; } .bleed .viewbar { padding-left: 18px; } .bleed .viewbar { padding-right: 40px; } .bleed .free canvas { filter: none; }
+.full .viewer { padding: 0 40px 16px; } .full .viewbar { padding-left: 0; }
 .phone .viewer { padding: 0; } .phone .viewbar { padding: 0 20px; gap: 10px; } .phone .viewbar > div:first-child { gap: 16px; } .phone .zoom { display: none; } .phone .hint { white-space: normal; width: 90%; text-align: center; }
 .busyline { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
 .braid { fill: none; stroke: #3a3c40; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }

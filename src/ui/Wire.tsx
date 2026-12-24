@@ -1,31 +1,8 @@
-import { useMemo, useState } from 'react';
-import { autowire, type Wired } from '../data/autowire';
 import { tie, tieOffers } from '../data/connect';
 import type { Cable, Project } from '../engine/types';
 import { useStore } from '../state/store';
-import { Check, More, Pick, Seg, Switch } from './fields';
+import { Check, More, Seg, Switch } from './fields';
 import { plural, useT } from './i18n';
-
-const FT = 304.8;
-/** Krótka lista: tylko nazwa kabla i jego długość. */
-function Lengths({ ids }: { ids: string[] }) {
-  const { t, unit, lang, metres } = useT(), pr = useStore(s => s.project), edit = useStore(s => s.edit), rows = pr.cables.filter(c => ids.includes(c.id)); if (!rows.length) return null;
-  const list = unit === 'in' ? [3, 5, 6, 10, 15].map(v => v * FT) : [500, 1000, 1500, 2000, 3000, 5000], show = (v: number) => (unit === 'in' ? `${Math.round(v / FT)} ft` : `${String(v / 1000).replace('.', lang === 'pl' ? ',' : '.')} m`);
-  return <div className="lengths"><span className="lab">{t('Jak długie kable masz?', 'How long are your cables?')}</span>
-    {rows.map(c => { const near = list.find(v => c.owned !== null && Math.abs(v - c.owned) < 2); return <Pick key={c.id} label={c.name} value={c.owned === null ? '' : String(near ?? c.owned)} set={v => edit(p => ({ ...p, cables: p.cables.map(x => (x.id === c.id ? { ...x, owned: v ? Number(v) : null } : x)) }))} options={[['', t('Nie znam, policz', 'Not known, work it out')], ...(c.owned !== null && near === undefined ? [[String(c.owned), metres(c.owned)] as [string, string]] : []), ...list.map((v): [string, string] => [String(v), show(v)])]} />; })}
-    <p className="note">{t('Inną długość wpiszesz w kroku Kable.', 'Enter any other length in the Cables step.')}</p></div>;
-}
-/** Przycisk podpinania kabli: dla jednego urządzenia albo dla całego biurka. Najpierw pokazuje, co zrobi. */
-export function WireBox({ only }: { only?: string }) {
-  const { t, lang } = useT(), pr = useStore(s => s.project), edit = useStore(s => s.edit), [done, setDone] = useState<Wired | null>(null);
-  const plan = useMemo(() => autowire(pr, lang, only), [pr, lang, only]), names = (w: Wired) => w.project.cables.filter(c => w.added.includes(c.id)), mine = done?.added.filter(id => pr.cables.some(c => c.id === id)) ?? [];
-  const go = () => { edit(() => plan.project); setDone(plan); };
-  if (!plan.added.length && !mine.length) return plan.notes.length ? <div className="wire">{plan.notes.map((n, i) => <p className="note" key={i}>{t(n)}</p>)}</div> : null;
-  return <div className="wire">
-    {plan.added.length > 0 && <><button type="button" className="second" onClick={go}>{t('Podepnij kable automatycznie', 'Connect cables automatically')}</button><ul aria-label={t('Kable do dodania', 'Cables to add')}>{names(plan).map(c => <li key={c.id}>{c.name}</li>)}</ul>{plan.moved > 0 && <p className="note">{t('Zastąpi kable od stacji dokującej, do której nic nie jest podłączone.', 'This replaces the cables from a dock that has nothing connected to it.')}</p>}</>}
-    {mine.length > 0 && done && <><div className="said" role="status"><p>{t('Kable podpięte.', 'Cables connected.')}</p>{done.notes.map((n, i) => <p key={i}>{t(n)}</p>)}</div><Lengths ids={mine} /></>}
-  </div>;
-}
 
 /** Zmiana zasady dla biurka kasuje wyjątki, żeby wybór znaczył dokładnie to, co widać. */
 const setMode = (p: Project, own: boolean): Project => ({ ...p, rules: { ...p.rules, mode: own ? 'separate' : 'auto' }, cables: p.cables.map(({ solo: _, ...c }) => c) });

@@ -7,6 +7,7 @@ import type { BomRow, Issue, Solution } from '../engine/types';
 import { useSolution, useStale, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
+import { More } from './fields';
 import { plural, useT } from './i18n';
 import { Icon } from './icons';
 import { Reveal } from './motion';
@@ -16,8 +17,6 @@ import { BundleBox, ChannelChoice } from './Wire';
 
 type Tx = (a: string, b: string) => string;
 export const SECTIONS = (t: Tx): [BomRow['group'][], string][] => [[['straight', 'joints'], t('Kanały', 'Channels')], [['spools'], t('Szpule na nadmiar kabla', 'Spools for spare cable')], [['holders', 'mounts', 'buy'], t('Uchwyty i mocowanie', 'Holders and fixings')], [['plates'], t('Płytki', 'Plates')]];
-/** Zakręty i rozgałęzienia użyte w układzie, np. „4× L, 1× T”. */
-const joints = (s: Solution) => (['L', 'C', 'T', 'X'] as const).map(k => [k, s.channels.filter(c => c.spec.kind === k).length] as const).filter(q => q[1]).map(([k, n]) => `${n}× ${k}`).join(', ') || '0';
 export const kg = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2).replace('.', useStore.getState().lang === 'pl' ? ',' : '.')} kg` : `${Math.round(g)} g`);
 /** Ta część rozmiaru, której nie ma jeszcze w nazwie. */
 export const rest = (r: BomRow, name: string) => r.info.size.split(' ').filter(q => q !== 'MU' && !name.replace(/ /g, '').includes(q)).join(' ').replace(/\./g, useStore.getState().lang === 'pl' ? ',' : '.');
@@ -30,14 +29,14 @@ const uniq = (l: Issue[]) => l.filter((a, i) => l.findIndex(b => b.code === a.co
 
 /** Stan przed układem: trwa liczenie, brak wyniku albo wynik sprzed zmian. Zwraca null, gdy układ jest gotowy. */
 function Waiting({ title }: { title: string }) {
-  const { t } = useT(), { running, progress, result, project: pr } = useStore(), stale = useStale(), { solve, cancel } = useStore.getState();
+  const { t } = useT(), { running, progress, result, project: pr } = useStore(), { cancel } = useStore.getState();
   if (running) return <><Head title={t('Układam kable', 'Routing cables')}>{t(`Szukam najlepszych tras. Kable: ${pr.cables.length}.`, `Looking for the best routes. Cables: ${pr.cables.length}.`)}</Head><div className="calc"><output>{Math.round(progress * 100)}%</output><div className="bar" role="progressbar" aria-label={t('Postęp układania', 'Routing progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><i style={{ transform: `scaleX(${progress})` }} /></div><button className="second" onClick={cancel}>{t('Przerwij', 'Stop')}</button></div></>;
-  return <><Head title={title}>{!result ? t('Nie ma jeszcze układu dla tego biurka.', 'There is no layout for this desk yet.') : t('Projekt się zmienił, więc poprzedni układ i lista części są nieaktualne.', 'The project has changed, so the previous layout and part list are out of date.')}</Head><button className="second" onClick={solve}>{result && stale ? t('Ułóż ponownie', 'Route again') : t('Ułóż kable', 'Route cables')}</button></>;
+  return <Head title={title}>{!pr.cables.length ? t('Nie ma jeszcze żadnego kabla do ułożenia. Dodaj go w kroku Kable.', 'There are no cables to route yet. Add one in the Cables step.') : !result ? t('Wszystko gotowe do ułożenia kabli.', 'Everything is ready to route the cables.') : t('Projekt się zmienił, więc poprzedni układ i lista części są nieaktualne.', 'The project has changed, so the previous layout and part list are out of date.')}</Head>;
 }
 
 function Variants() {
-  const { t, long } = useT(), { result, variant } = useStore(), set = useStore(s => s.set), list = result!.solutions;
-  return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{long(s.metrics.cableLength)}</b></button>)}</div>;
+  const { t } = useT(), { result, variant } = useStore(), set = useStore(s => s.set), list = result!.solutions;
+  return <div className="variants" role="radiogroup" aria-label={t('Warianty', 'Variants')}>{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{t(s.title)}</span><b>{kg(s.metrics.filament)}</b></button>)}</div>;
 }
 /** Kabla idącego po blacie nie widać od spodu, a kabla w kanale z góry. */
 const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length ? { view: 'bottom' } : {}; };
@@ -59,22 +58,23 @@ export function UnderList({ sol }: { sol: Solution }) {
 }
 
 export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
-  const { t, long, lang } = useT(), { running, result, project: pr, sel } = useStore(), sol = useSolution(), stale = useStale(), { set, clearLocks, solve } = useStore.getState(), [more, setMore] = useState(false);
+  const { t, lang } = useT(), { running, result, project: pr, sel } = useStore(), sol = useSolution(), stale = useStale(), { set, clearLocks, solve } = useStore.getState(), [more, setMore] = useState(false), [place, setPlace] = useState(false);
+  // sprzęt pod blatem wskazany na rysunku otwiera swoją listę
+  useEffect(() => { if (sel?.t === 'device') setPlace(true); }, [sel]);
   if (running || !result || stale) return <Waiting title={t('Układ', 'Layout')} />;
   if (!sol) return <><Head title={t('Nie znalazłem układu', 'No layout found')} /><Issues list={result.issues} /></>;
-  const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
+  const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), infos = issues.filter(i => i.level === 'info'), under = pr.devices.some(d => d.zone === 'under' && placedNow(d, sol)), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><ChannelChoice short /><BundleBox short /><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t('Najlepszy znaleziony układ', 'Best layout found')}</h1><p>{lang === 'pl' ? plural(m.parts, 'część', 'części', 'części') : `${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Szczegóły', 'Details')}</button></div><Issues list={issues.filter(i => i.level === 'error')} />{shown}<Reveal open={more}><p className="note">{said}</p><CableList sol={sol} /><Variants /><ChannelChoice short /><BundleBox short /><UnderList sol={sol} /><Issues list={issues.filter(i => i.level !== 'error')} /></Reveal></div>;
   return <>
-    <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said}</Head>
-    <ChannelChoice short />
-    <BundleBox short />
-    <Variants />
-    <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Kształtki', 'Joints')} v={joints(sol)} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
-    {shown}<CableList sol={sol} /><UnderList sol={sol} />
+    <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said} {lang === 'pl' ? `Do druku: ${plural(m.parts, 'część', 'części', 'części')}, około ${kg(m.filament)} filamentu.` : `To print: ${m.parts} parts, about ${kg(m.filament)} of filament.`}</Head>
+    <Issues list={issues.filter(i => i.level === 'error')} />
+    {shown}<CableList sol={sol} /><Issues list={issues.filter(i => i.level === 'warn')} />
     {pr.locks.length > 0 && <p className="note">{t(`Zablokowane fragmenty: ${pr.locks.length}.`, `Locked sections: ${pr.locks.length}.`)} <button className="link" onClick={() => { clearLocks(); solve(); }}>{t('Odblokuj i ułóż od nowa', 'Unlock and route again')}</button></p>}
-    <Issues list={issues} />
+    <div className="mores"><More title={t('Zmień układ', 'Change the layout')}><section><span className="lab">{t('Warianty i ilość filamentu', 'Variants and filament')}</span><Variants /></section><ChannelChoice short /><BundleBox short /></More>
+      {under && <More title={t('Miejsce listwy i zasilaczy', 'Where the strip and bricks go')} on={place} toggle={setPlace}><UnderList sol={sol} /></More>}
+      {infos.length > 0 && <More title={t('Uwagi', 'Notes') + ` (${infos.length})`}><Issues list={infos} /></More>}</div>
   </>;
 }
 
@@ -90,7 +90,7 @@ export function PartsPage() {
   if (running || !sol || stale) return <div className="page wait"><Waiting title={t('Części', 'Parts')} /></div>;
   const qty = (f: (r: BomRow) => boolean) => sol.bom.filter(f).reduce((a, r) => a + r.qty, 0), prints = qty(r => r.group !== 'buy' && r.group !== 'mounts'), snaps = qty(r => r.group === 'mounts'), screws = qty(r => !!r.thumb.screw), own = sol.bom.filter(r => r.group !== 'buy'), total = own.reduce((a, r) => a + r.qty, 0), done = own.reduce((a, r) => a + Math.min(r.qty, pr.progress[r.key]?.printed ?? 0), 0);
   return <div className="page">
-    <Head title={lang === 'pl' ? `${plural(prints, 'wydruk', 'wydruki', 'wydruków')}, ${plural(snaps, 'łącznik', 'łączniki', 'łączników')}, ${plural(screws, 'wkręt', 'wkręty', 'wkrętów')}` : `${prints} prints, ${snaps} connectors, ${screws} screws`}>{t(`Około ${kg(sol.metrics.filament)} filamentu. Masa podana razem za wszystkie sztuki. Wyszukaj część po dokładnej nazwie. Obrazki to nasze modele poglądowe.`, `About ${kg(sol.metrics.filament)} of filament. Mass is for all pieces together. Search for a part by its exact name. Pictures are our own simplified models.`)}{done > 0 && ` ${t(`Wydrukowane: ${done} z ${total}.`, `Printed: ${done} of ${total}.`)}`}</Head>
+    <Head title={lang === 'pl' ? `${plural(prints, 'wydruk', 'wydruki', 'wydruków')}, ${plural(snaps, 'łącznik', 'łączniki', 'łączników')}, ${plural(screws, 'wkręt', 'wkręty', 'wkrętów')}` : `${prints} prints, ${snaps} connectors, ${screws} screws`}>{t(`Około ${kg(sol.metrics.filament)} filamentu. Kliknij część, żeby zobaczyć ustawienia i gdzie ją znaleźć.`, `About ${kg(sol.metrics.filament)} of filament. Click a part for its settings and where to find it.`)}{done > 0 && ` ${t(`Wydrukowane: ${done} z ${total}.`, `Printed: ${done} of ${total}.`)}`}</Head>
     {SECTIONS(t).map(([gs, name]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); if (!l.length) return null; return <section key={name}><h2>{name}{!gs.includes('mounts') && <span>{l.reduce((a, r) => a + r.qty, 0)} {gs.includes('spools') ? t('szt.', 'pcs') : t('szt., jedna skala', 'pcs, same scale')}</span>}</h2><ul className="tiles">{l.flatMap(r => { const i = r.info, nm = t(i.name), p = pr.progress[r.key] ?? { printed: 0, mounted: 0 }, on = cur === r.key, buy = r.group === 'buy', sub = [rest(r, nm), buy ? t('do kupienia', 'to buy') : kg(r.mass * r.qty)].filter(Boolean).join(', ');
       return [<li key={r.key} className={`tile${on ? ' on' : ''}`}><button aria-expanded={on} onClick={() => set({ sel: on ? null : { t: 'parts', ids: r.ids, key: r.key } })}><Thumb row={r} pack={pack} /><b className="qty">{p.printed >= r.qty && <Icon n="ok" size={16} />}{r.qty}×</b><span className="nm">{nm}</span><span className="sub">{sub}</span></button></li>,
         on && <li key={`${r.key}+`} className="detail"><div className="d-l"><h3>{nm}</h3>{r.ids.length > 0 && <p className="mono">{[...new Set(r.ids)].join(', ')}</p>}<Count label={buy ? t('Kupione', 'Bought') : t('Wydrukowane', 'Printed')} n={p.printed} of={r.qty} set={n => mark(r.key, 'printed', n)} /><Count label={t('Zamontowane', 'Mounted')} n={p.mounted} of={r.qty} set={n => mark(r.key, 'mounted', n)} /><button className="quiet strong" onClick={() => set({ step: 'layout', view: 'bottom' })}>{t('Pokaż na rysunku', 'Show on the drawing')}</button></div>
