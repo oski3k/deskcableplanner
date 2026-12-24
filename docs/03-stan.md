@@ -2,6 +2,17 @@
 
 Stan na 2026-12-24.
 
+## Prowadzenie krok po kroku
+
+- Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
+- Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
+- Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
+  i dodatkowych gniazdach, których użytkownik sam nie wybrał, aplikacja mówi w komunikacie. Druga listwa i gniazdko są pod „Coś innego”.
+- Kable (`src/ui/Cables.tsx`): lista urządzeń, a przy każdym jego kable z trzema polami: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”.
+  Zmiana samego celu zostawia wymiary wpisane przez użytkownika. Przejście z prądu na sygnał i odwrotnie pyta o nowy cel.
+- Rzadziej potrzebne ustawienia są zwinięte: wspólne prowadnice i plecionki, zasady układania, obszary do omijania, siatka, kształt blatu, porty, waga i moc.
+- Na telefonie działa wszystko, także edycja i Cofnij.
+
 ## Działa i jest sprawdzane testami
 
 - Siatka z resztą na brzegach, kształt L, przelotki, przeszkody z marginesem, ręczne usuwanie pól.
@@ -35,10 +46,10 @@ Stan na 2026-12-24.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
 - Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
 - Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
-- Wybór przed układaniem: kilka kabli w jednej prowadnicy albo każdy we własnej. Stoi na górze kroku Kable i w Układzie, a pojedynczy kabel
+- Wybór przed układaniem: kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
   może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
-- „Podepnij kable automatycznie” (`src/data/autowire.ts`) dla nowego urządzenia albo całego biurka: prąd, monitory, stacja z laptopem,
-  dźwięk, urządzenia USB, sieć i tablet z ładowarki. Klawiatury i myszy pomija, bo często są bezprzewodowe. Najpierw pokazuje listę kabli, potem pyta o długości. Kable od stacji bez laptopa przepina na komputer.
+- Typowe kable (`src/data/autowire.ts`) dodawane razem z urządzeniem albo przyciskiem „Dodaj typowe kable” w kroku Kable: prąd, monitory, stacja z laptopem,
+  dźwięk, urządzenia USB, sieć i tablet z ładowarki. Klawiatury i myszy pomija, bo często są bezprzewodowe. Kable od stacji bez laptopa przepina na komputer.
 - Zasilanie z dala od danych, pary kabli.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
@@ -64,7 +75,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 - Jedyny motyw jest jasny, niezależnie od ustawień systemu. Wydruk i PDF są białe.
 - Rysunek z góry, od spodu i widok 3D to ten sam model: drewniany blat, wydruki z widocznymi warstwami, gwinty, profile kanałów, sprzęt. Na wierzchu leżą wymiary, linijka i podpisy.
-- Ekrany: Biurko, Sprzęt, Kable, Układ, Części, Montaż. Na telefonie na dole są Układ, Kable, Części i Montaż, a blat stoi pionowo.
+- Na telefonie wszystkie kroki są na dolnym pasku. W krokach z formularzem rysunek jest u góry, a w Układzie i Montażu blat stoi pionowo.
 - Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu dostaje miękkie cienie.
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.
@@ -126,5 +137,4 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
 - Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
 - Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.
-- Telefon służy do oglądania układu, listy części i montażu. Biurko, sprzęt i kable edytuje się na komputerze lub tablecie.
 - Zmiana języka nie tłumaczy nazw w już otwartym projekcie.

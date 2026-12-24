@@ -1,7 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { addDevice, connect, freeOutlets, guessCable, isMains, withOutlets, withoutStrip, withStrip } from '../data/connect';
-import { portsIn } from '../data/names';
-import { CABLES, DEVICES } from '../data/presets';
+import { useState } from 'react';
+import { freeOutlets, isMains, withOutlets, withoutStrip, withStrip } from '../data/connect';
 import { facing, turned } from '../engine/arrange';
 import { inArea, placedNow } from '../engine/devices';
 import { quarter } from '../engine/shape';
@@ -53,7 +51,7 @@ export function PlaceBox({ d }: { d: Device }) {
   </>;
 }
 
-const Notes = ({ list }: { list: Text[] }) => { const { t } = useT(); return list.length ? <div className="said" role="status">{list.map((n, i) => <p key={i}>{t(n)}</p>)}</div> : null; };
+export const Notes = ({ list }: { list: Text[] }) => { const { t } = useT(); return list.length ? <div className="said" role="status">{list.map((n, i) => <p key={i}>{t(n)}</p>)}</div> : null; };
 /** Listwa pod blatem albo wszystko prosto do ściany. */
 export function PowerBox() {
   const { t, lang } = useT(), pr = useStore(s => s.project), edit = useStore(s => s.edit), set = useStore(s => s.set), [said, setSaid] = useState<Text[]>([]), strip = pr.devices.some(d => d.strip);
@@ -66,33 +64,9 @@ export function Outlets({ d }: { d: Device }) {
 }
 
 const FT = 304.8;
-/** Długość kabla, który ktoś ma: typowe długości jednym kliknięciem, inna w polu obok. null: jeszcze nieznana. */
+/** Długość kabla, który ktoś ma: typowa z listy albo wpisana dokładnie. null: nieznana, policzy ją aplikacja. */
 export function LengthPick({ value, set }: { value: number | null; set: (v: number | null, typed?: boolean) => void }) {
-  const { t, unit, lang } = useT(), list = unit === 'in' ? [3, 5, 6, 10, 15].map(v => v * FT) : [500, 1000, 1500, 2000, 3000, 5000], same = (a: number) => value !== null && Math.abs(a - value) < 2, [own, setOwn] = useState(false), other = value !== null && (own || !list.some(same)), show = (v: number) => (unit === 'in' ? `${Math.round(v / FT)} ft` : `${String(v / 1000).replace('.', lang === 'pl' ? ',' : '.')} m`);
-  return <div className="field"><span className="lab">{t('Długość kabla, który masz', 'Length of the cable you have')}</span><div className="kinds" role="group" aria-label={t('Długość kabla', 'Cable length')}>
-    <button type="button" aria-pressed={value === null} onClick={() => { setOwn(false); set(null); }}>{t('Nie znam', 'Not known')}</button>{list.map(v => <button type="button" key={v} aria-pressed={!other && same(v)} onClick={() => { setOwn(false); set(v); }}>{show(v)}</button>)}<button type="button" aria-pressed={other} onClick={() => { setOwn(true); if (value === null) set(list[2]); }}>{t('Inna', 'Other')}</button></div>
-    {other && <Num label={t('Dokładnie', 'Exactly')} unit="m" value={value!} min={50} max={30000} set={v => set(v, true)} />}
-    {value === null && <p className="note">{t('Aplikacja policzy, jak długi kabel kupić.', 'The app will work out how long a cable to buy.')}</p>}</div>;
-}
-
-/** Formularz: od czego, do czego, jaki kabel i jak długi. Porty dobiera aplikacja, można je potem zmienić. */
-export function CableForm({ link }: { link: ReactNode }) {
-  const { t, lang } = useT(), pr = useStore(s => s.project), edit = useStore(s => s.edit), set = useStore(s => s.set);
-  const first = pr.devices.find(d => ['pc-floor', 'pc-under', 'laptop'].includes(d.template)) ?? pr.devices[0], [from, setFrom] = useState(first?.id ?? ''), [to, setTo] = useState(''), [kind, setKind] = useState(''), [owned, setOwned] = useState<number | null>(null), [said, setSaid] = useState<Text[]>([]), [bad, setBad] = useState<Text | null>(null);
-  const stub = (v: string): Device | undefined => (v.startsWith('+') ? { ...portsIn(lang, DEVICES.find(d => d.id === v.slice(1))!.make()), id: v, name: '', x: 0, y: 0 } : pr.devices.find(d => d.id === v));
-  const a = stub(from), b = stub(to), cable = kind || (a && b ? guessCable(a, b) : ''), here = t('Na tym biurku', 'On this desk'), more = t('Dodaj nowe', 'Add new');
-  const opts: [string, string, string?][] = [['', t('Wybierz', 'Choose')], ...pr.devices.map((d): [string, string, string] => [d.id, d.name, here]), ...DEVICES.map((d): [string, string, string] => [`+${d.id}`, t(d.name), more])];
-  const add = () => {
-    let p = pr, A = from, B = to; const make = (v: string) => { if (!v.startsWith('+')) return v; const r = addDevice(p, lang, v.slice(1)); p = r.project; return r.id; };
-    if (from && to) { A = make(from); B = make(to); }
-    const r = connect(p, lang, { from: A, to: B, cable: cable || 'usba', owned }); if (!r.ok) { setBad(r.text); setSaid([]); return; }
-    const c = r.project.cables.find(x => x.id === r.id)!; edit(() => r.project); set({ sel: null, tool: 'select' }); setBad(null); setFrom(A); setTo(''); setKind(''); setOwned(null);
-    setSaid([{ pl: `Dodano: ${c.name}.`, en: `Added: ${c.name}.` }, ...r.notes, ...(from.startsWith('+') || to.startsWith('+') ? [{ pl: 'Miejsce nowego sprzętu wybrała aplikacja. Popraw je w kroku Sprzęt.', en: 'The app picked a place for the new device. Correct it in the Devices step.' }] : [])]);
-  };
-  return <form className="cable-form" onSubmit={e => { e.preventDefault(); add(); }}>
-    <Pick label={t('Od', 'From')} value={from} set={v => { setFrom(v); setKind(''); setBad(null); }} options={opts} /><Pick label={t('Do', 'To')} value={to} set={v => { setTo(v); setKind(''); setBad(null); }} options={opts} />
-    <Pick label={t('Jaki kabel', 'Cable type')} value={cable} set={setKind} options={[...(cable ? [] : [['', t('Najpierw wybierz oba końce', 'Choose both ends first')] as [string, string]]), ...CABLES.map((x): [string, string] => [x.id, x.name[lang]])]} />
-    <LengthPick value={owned} set={v => setOwned(v)} />
-    {bad && <p className="wrong" role="alert">{t(bad)}</p>}<div className="form-end"><button className="second" type="submit" disabled={!from || !to}>{t('Dodaj ten kabel', 'Add this cable')}</button>{link}</div><Notes list={said} />
-  </form>;
+  const { t, unit, lang } = useT(), list = unit === 'in' ? [3, 5, 6, 10, 15].map(v => v * FT) : [500, 1000, 1500, 2000, 3000, 5000], near = list.find(v => value !== null && Math.abs(v - value) < 2), [own, setOwn] = useState(false), other = value !== null && (own || near === undefined), show = (v: number) => (unit === 'in' ? `${Math.round(v / FT)} ft` : `${String(v / 1000).replace('.', lang === 'pl' ? ',' : '.')} m`);
+  return <><Pick label={t('Długość', 'Length')} value={value === null ? '' : other ? 'x' : String(near)} set={v => { setOwn(v === 'x'); if (v === 'x') { if (value === null) set(list[2]); } else set(v ? Number(v) : null); }} options={[['', t('Nie wiem', 'Not sure')], ...list.map((v): [string, string] => [String(v), show(v)]), ['x', t('Inna', 'Other')]]} />
+    {other && <Num label={t('Dokładna długość', 'Exact length')} unit="m" value={value!} min={50} max={30000} set={v => set(v, true)} />}</>;
 }

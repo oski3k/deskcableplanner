@@ -1,8 +1,7 @@
 import { create } from 'zustand';
 import { BRAND } from '../config/brand';
 import { followNames } from '../data/connect';
-import { namesIn } from '../data/names';
-import { sampleProject } from '../data/sample';
+import { freshProject, ownGear } from '../data/guide';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
@@ -37,9 +36,12 @@ let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
 const lang0: Lang = (read('lang') as Lang) || (navigator.language.startsWith('pl') ? 'pl' : 'en');
+const STEPS: readonly StepId[] = ['devices', 'cables', 'desk', 'layout', 'parts', 'assembly'];
+/** Wracamy tam, gdzie ktoś skończył. Bez kabli nie ma czego układać, więc zaczynamy od sprzętu. */
+const step0: StepId = !saved ? 'devices' : (s => (s && (saved.cables.length || s === 'devices') ? s : ownGear(saved).length && saved.cables.length ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
 export const useStore = create<State>((set, get) => ({
-  project: saved ?? namesIn(lang0, sampleProject()), past: [], future: [], tag: '', tagAt: 0,
-  step: 'layout', view: 'bottom', sel: null, tool: 'select', stepId: null, mesh: false,
+  project: saved ?? freshProject(lang0), past: [], future: [], tag: '', tagAt: 0,
+  step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false,
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
@@ -48,8 +50,8 @@ export const useStore = create<State>((set, get) => ({
     const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
     set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
   },
-  undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: { ...p, progress: s.project.progress }, past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null }); },
-  redo() { const s = get(), p = s.future[0]; if (p) set({ project: { ...p, progress: s.project.progress }, past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null }); },
+  undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: { ...p, progress: s.project.progress }, past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
+  redo() { const s = get(), p = s.future[0]; if (p) set({ project: { ...p, progress: s.project.progress }, past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },
   load(p) { const s = get(); s.cancel(); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); },
   set(q) { set(q); if (q.lang) { write('lang', q.lang); document.documentElement.lang = q.lang; } if (q.unit) write('unit', q.unit); },
   solve() {
@@ -86,11 +88,11 @@ export const useStore = create<State>((set, get) => ({
 /** Blokada trasy ma sens tylko razem z urządzeniami w tych samych miejscach. */
 const pinned = (p: Project, s: Solution) => p.devices.map(d => { const q = d.zone === 'under' && !d.pinned ? s.devices.find(x => x.id === d.id) : null; return q ? { ...d, pinned: true, x: q.rect.x, y: q.rect.y, rot: q.rot } : d; });
 
-let last: Project | null = null;
+let last: Project | null = null, lastStep: StepId | null = null;
 let saving: ReturnType<typeof setTimeout> | 0 = 0;
 const flush = () => { if (saving) { clearTimeout(saving); saving = 0; write('project', JSON.stringify(last)); } };
 /** Zapis czeka na chwilę spokoju, żeby nie wstrzymywać przeciągania. Zamknięcie lub schowanie karty zapisuje od razu. */
-useStore.subscribe(s => { if (s.project !== last) { last = s.project; clearTimeout(saving); saving = setTimeout(flush, 250); } });
+useStore.subscribe(s => { if (s.step !== lastStep) { lastStep = s.step; write('step', s.step); } if (s.project !== last) { last = s.project; clearTimeout(saving); saving = setTimeout(flush, 250); } });
 if (typeof document !== 'undefined') { addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); }
 
 export const useSolution = () => useStore(s => s.result?.solutions[s.variant] ?? null);
@@ -100,9 +102,10 @@ export async function start() {
   const s = useStore.getState(); document.documentElement.lang = s.lang;
   const m = location.hash.match(/^#p=(.+)$/);
   if (m) {
-    try { const p = await decodeProject(m[1]); s.load(p); s.set({ msg: { pl: 'Otwarto projekt z linku. Poprzedni wróci po naciśnięciu Cofnij.', en: 'Opened the project from the link. Undo brings back your previous one.' } }); }
+    try { const p = await decodeProject(m[1]); s.load(p); s.set({ step: p.cables.length ? 'layout' : 'devices', view: p.cables.length ? 'bottom' : 'top' }); s.set({ msg: { pl: 'Otwarto projekt z linku. Poprzedni wróci po naciśnięciu Cofnij.', en: 'Opened the project from the link. Undo brings back your previous one.' } }); }
     catch { s.set({ msg: { pl: 'Link jest uszkodzony lub niepełny. Pokazuję Twój ostatni projekt.', en: 'The link is damaged or incomplete. Showing your last project.' } }); }
     history.replaceState(null, '', location.pathname + location.search);
   }
-  useStore.getState().solve();
+  // w krokach z formularzem nic nie liczymy, dopóki ktoś nie poprosi o układ
+  if (['layout', 'parts', 'assembly'].includes(useStore.getState().step)) useStore.getState().solve();
 }
