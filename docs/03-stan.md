@@ -1,6 +1,6 @@
 # Stan projektu
 
-Stan na 2026-12-23.
+Stan na 2026-12-24.
 
 ## Działa i jest sprawdzane testami
 
@@ -63,6 +63,17 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.
 - Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund, a w podglądzie wbudowanym w aplikację Claude ponad minutę.
+
+## Płynność
+
+- Renderer (`src/three/stage.ts`) mierzy, ile karta liczy klatkę, i w ruchu dobiera jeden z pięciu poziomów jakości. Po zatrzymaniu obraz
+  zawsze dochodzi do pełnej rozdzielczości. Na sprawnej karcie poziom się nie zmienia, a obraz po zatrzymaniu jest praktycznie taki jak przedtem.
+- Gdy przeglądarka rysuje bez karty graficznej („Microsoft Basic Render Driver”, SwiftShader), renderer rozpoznaje to po nazwie: startuje
+  z niższego poziomu, przesuwa gotowy obraz zamiast liczyć nowy, bierze słoje blatu z obrazka i liczy dokładny obraz pasami, z 24 próbek zamiast 96.
+  W ruchu obraz jest wtedy wyraźnie bardziej miękki, a model odświeża się około 10–30 razy na sekundę.
+- Geometria części, shadery i obrysy kabli są zapamiętywane, a zwinięte karty nie są budowane. Projekt zapisuje się 250 ms po ostatniej zmianie
+  oraz od razu przy zamknięciu lub schowaniu karty.
+- Zostały pojedyncze dłuższe klatki (około 50–210 ms) przy zmianie kroku, pokrywach i przeciąganiu sprzętu na wolnym komputerze.
 
 ## Założenia
 
