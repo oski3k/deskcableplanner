@@ -86,6 +86,9 @@ export function followNames(old: Project, p: Project): Project {
   return hit ? { ...p, cables } : p;
 }
 
+/** Gniazdka i sprzęt na ścianie trzymają się ściany, także gdy zmieni się głębokość blatu albo odstęp za nim. */
+export const onWall = (p: Project): Project => { const y = p.desk.depth + p.desk.wallGap; return p.devices.some(d => d.zone === 'wall' && d.y !== y) ? { ...p, devices: p.devices.map(d => (d.zone === 'wall' ? { ...d, y } : d)) } : p; };
+
 /** Po usunięciu kabla lub sprzętu sprząta to, co na nie wskazywało: blokady tras, zasady par, plecionki i obszary tylko dla tego kabla. Nowy kabel może dostać zwolniony numer i nie może ich odziedziczyć. */
 export function dropRefs(old: Project, p: Project): Project {
   const lost = <T extends { id: string }>(a: T[], b: T[]) => { if (a === b) return new Set<string>(); const now = new Set(b.map(o => o.id)); return new Set(a.filter(o => !now.has(o.id)).map(o => o.id)); };

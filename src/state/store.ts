@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { BRAND } from '../config/brand';
-import { dropRefs, followNames } from '../data/connect';
+import { dropRefs, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear } from '../data/guide';
 import { namesIn } from '../data/names';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
@@ -50,7 +50,7 @@ export const useStore = create<State>((set, get) => ({
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), n = dropRefs(s.project, followNames(s.project, f(s.project))); if (n === s.project) return;
+    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), n = q.desk === s.project.desk ? q : onWall(q); if (n === s.project) return;
     // przeciąganie i pisanie w jednym polu to jeden krok cofania
     const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
     keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
