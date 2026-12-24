@@ -60,7 +60,7 @@ export interface Bundle { device: string; cables: string[] }
 /** tidy: połączona sieć z odgałęzieniami zamiast osobnych kawałków i wycięć */
 export type Preference = 'tidy' | 'shortest' | 'bends' | 'filament' | 'easy';
 export interface Rules {
-  mode: 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
+  /** smart: wspólne prowadnice osobno dla lewej, środkowej i prawej strony biurka; auto: wspólne bez podziału */ mode: 'smart' | 'auto' | 'together' | 'separate'; maxFill: number; spare: number; separatePower: boolean;
   pairs: { a: string; b: string; rule: 'together' | 'apart' }[];
   preference: Preference; slack: number; maxHeight: number; minimalGrid: boolean; /** zapas kabli na szpulach, zejścia do podłogi i ściany w osłonie */ hide: boolean;
 }

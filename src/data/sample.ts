@@ -18,7 +18,7 @@ export function emptyProject(): Project {
     version: 1, name: 'Nowe biurko', system: DEFAULT_SYSTEM,
     desk: { width: 1400, depth: 700, thickness: 25, shape: 'rect', notch: { side: 'left', w: 700, d: 300 }, cutouts: [], wallGap: 50, sitStand: false, heightMin: 740, heightMax: 740, alignX: 'center', alignY: 'center', seat: null },
     removed: [], obstacles: [], devices: [], cables: [], bundles: [], avoid: [],
-    rules: { mode: 'auto', maxFill: 0.6, spare: 0.2, separatePower: true, pairs: [], preference: 'tidy', slack: 100, maxHeight: 30, minimalGrid: false, hide: true },
+    rules: { mode: 'smart', maxFill: 0.6, spare: 0.2, separatePower: true, pairs: [], preference: 'tidy', slack: 100, maxHeight: 30, minimalGrid: false, hide: true },
     printer: printer('bambu-256'), locks: [], progress: {},
   };
 }
@@ -76,16 +76,18 @@ export function sampleProject(): Project {
     cable('usba', 'k15', 'USB huba', 'pc.usb3', 'hub.up'), cable('usba', 'k16', 'Zasilanie lampki', 'hub.p1', 'bar.usb'), cable('usba', 'k17', 'Mikrofon', 'pc.usb1', 'mic.usb'),
     cable('lan', 'k18', 'Internet', 'wifi.lan', 'pc.lan'),
   ];
+  // kable każdego monitora i te, które od stacji idą pod blat, są spięte. USB-C ze stacji do laptopa leży na blacie, więc do plecionki nie należy
+  p.bundles = [{ device: 'mon1', cables: ['k4', 'k7'] }, { device: 'mon2', cables: ['k6', 'k8'] }, { device: 'dock', cables: ['k12', 'k14'] }];
   return p;
 }
 /** Numer wersji przykładu. Podnieś po każdej zmianie, a poprzedni wygląd dopisz do `isOldSample`. */
-export const SAMPLE = '11';
+export const SAMPLE = '12';
 /** Sprzęt, po którym poznajemy przykład, także z dołożoną myszą lub innym drobiazgiem. */
 const GEAR = ['strip', 'wall', 'wifi', 'mon1', 'mon2', 'bar', 'psu1', 'psu2', 'pc', 'spk1', 'spk2', 'dock', 'lap', 'hub', 'mic'];
-/** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650 z listwą w innym miejscu niż teraz. */
+/** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650 z listwą w innym miejscu niż teraz lub sprzed układu inteligentnego, bez spiętych kabli. */
 export const isOldSample = (p: Project) => {
   const ids = p.devices.map(d => d.id), size = `${p.desk.width}x${p.desk.depth}`; if (!['Przykładowe biurko', 'Example desk'].includes(p.name)) return false;
-  return (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (size === '1770x650' && GEAR.every(id => ids.includes(id)) && p.devices.some(d => d.id === 'strip' && (d.x !== STRIP.x || d.y !== STRIP.y)));
+  return (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (size === '1770x650' && GEAR.every(id => ids.includes(id)) && (p.devices.some(d => d.id === 'strip' && (d.x !== STRIP.x || d.y !== STRIP.y)) || (p.rules.mode === 'auto' && !p.bundles.length)));
 };
 /** Najmniejszy pełny przebieg: jedna listwa i trzy kable. */
 export function smallProject(): Project {

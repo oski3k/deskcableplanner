@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
-import { inOut, out, tween } from '../ui/motion';
+import { chase, inOut, out, tween } from '../ui/motion';
 import type { Proj } from '../ui/projection';
 import { CUT } from './materials';
 import { buildScene, disposeTree, type SceneOptions } from './model';
@@ -26,7 +26,9 @@ export class World {
   private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private tall = 0; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private cableOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
   /** wywoływane po każdej zmianie kadru w 3D */
   onOrbit: () => void = () => {};
+  /** odległość, do której dojeżdża powiększanie kółkiem */ private goal = 0;
   constructor(private canvas: HTMLCanvasElement) {
+    canvas.addEventListener('wheel', this.wheel, { passive: false }); // przed OrbitControls, które skakałoby co ząbek kółka
     this.stage = new Stage(canvas); this.stage.cam.up.set(0, 0, 0); this.orbit(-1);
   }
   /** Obracanie myszą zapamiętuje oś „w górę” przy tworzeniu, więc zmiana strony blatu wymaga nowego sterowania. */
@@ -34,6 +36,12 @@ export class World {
     const { cam } = this.stage; if (cam.up.z === up) return; this.ctl?.dispose(); cam.up.set(0, 0, up); const c = this.ctl = new OrbitControls(cam, this.canvas); c.enabled = false; c.minDistance = 120; c.maxDistance = 9000; c.zoomSpeed = 0.8;
     c.addEventListener('start', () => this.halt('pose')); c.addEventListener('change', () => { if (c.enabled && c === this.ctl) this.fromControls(); });
   }
+  /** Kółko powiększa płynnie: ząbek zmienia tylko cel, a kamera dojeżdża do niego klatka po klatce. */
+  private wheel = (e: WheelEvent) => {
+    if (!this.ctl.enabled) return; e.preventDefault(); e.stopImmediatePropagation(); const { cam } = this.stage, c = this.ctl, far = () => cam.position.distanceTo(c.target);
+    const by = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1) * (e.ctrlKey ? 10 : 1), going = this.stops.has('zoom'); this.goal = Math.min(c.maxDistance, Math.max(c.minDistance, (going ? this.goal : far()) * 0.95 ** (-by * 0.01 * c.zoomSpeed))); if (going) return;
+    let done = false; const stop = chase(k => { const d = far(), n = k === 1 || Math.abs(Math.log(this.goal / d)) < 5e-4 ? this.goal : d * (this.goal / d) ** k; cam.position.sub(c.target).multiplyScalar(n / d).add(c.target); this.fromControls(); if (n === this.goal) { done = true; this.stops.delete('zoom'); } return done; }); if (!done) this.stops.set('zoom', stop);
+  };
   private run(k: string, stop: () => void) { this.halt(k); this.stops.set(k, stop); }
   private halt(k: string) { this.stops.get(k)?.(); this.stops.delete(k); }
   size(w: number, h: number, ratio: number) { this.stage.size(w * ratio, h * ratio); this.apply(this.pose); }
@@ -53,7 +61,7 @@ export class World {
   }
   private fromControls() { const { cam } = this.stage; this.apply({ q: cam.quaternion.clone(), t: this.ctl.target.clone(), h: 2 * cam.position.distanceTo(this.ctl.target) * Math.tan(cam.fov * Math.PI / 360), fov: cam.fov }, true); this.onOrbit(); }
   private fly(to: Pose, ms: number, bulge: number, done?: () => void) {
-    const a = this.pose; this.ctl.enabled = false; const l = (x: number, y: number, k: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * k);
+    const a = this.pose; this.halt('zoom'); this.ctl.enabled = false; const l = (x: number, y: number, k: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * k);
     this.run('pose', tween(ms, k => { const e = inOut(k); this.apply({ q: a.q.clone().slerp(to.q, e), t: a.t.clone().lerp(to.t, e), h: l(a.h, to.h, e) * (1 + 0.16 * bulge * Math.sin(Math.PI * e)), fov: l(a.fov, to.fov, e) + bulge * 22 * Math.sin(Math.PI * e) }); }, done));
   }
   private flatPose(q: Proj, f: Frame): Pose {
@@ -61,7 +69,7 @@ export class World {
     return { q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y))), t: V(c[0], c[1]), h: f.h, fov: FLAT };
   }
   /** Rysunek od spodu lub z góry. `turn` obraca blat w przestrzeni, bez niego kadr zmienia się od razu. */
-  flatView(q: Proj, f: Frame, turn: boolean, done?: () => void) { const p = this.flatPose(q, f); if (this.flat && !turn) { if (this.stops.has('pose') && !this.ctl.enabled) this.halt('pose'); this.ctl.enabled = false; this.apply(p); done?.(); return; } this.flat = true; this.fly(p, 900, Math.abs(this.pose.q.dot(p.q)) < 0.6 ? 1 : 0, done); }
+  flatView(q: Proj, f: Frame, turn: boolean, done?: () => void) { const p = this.flatPose(q, f); if (this.flat && !turn) { if (this.stops.has('pose') && !this.ctl.enabled) this.halt('pose'); this.halt('zoom'); this.ctl.enabled = false; this.apply(p); done?.(); return; } this.flat = true; this.fly(p, 900, Math.abs(this.pose.q.dot(p.q)) < 0.6 ? 1 : 0, done); }
   /** Ustawia kamerę tak, żeby cały prostopadłościan mieścił się w kadrze. */
   private fit(dir: THREE.Vector3, b: THREE.Box3, fov: number, margin: number): Pose {
     const z = dir.clone().normalize(), x = V().crossVectors(this.stage.cam.up, z).normalize(), y = V().crossVectors(z, x), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), t = b.getCenter(V()), k = Math.tan(fov * Math.PI / 360), asp = this.stage.cam.aspect; let d = 1000;
@@ -97,7 +105,9 @@ export class World {
   nudge(id: string, dx: number, dy: number, turn = 0) {
     for (const o of [...(this.root?.children ?? [])]) {
       const u = o.userData; if (u.device === id || u.obstacle === id) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
-      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); disposeTree(o); o.clear(); o.add(...n.children); }
+      if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); const was = o.children as THREE.Mesh[], now = n.children as THREE.Mesh[];
+        // te same człony w nowym miejscu: wymieniamy sam kształt, bo nowy materiał w każdej klatce to zacięcie
+        if (was.length === now.length) was.forEach((m, i) => { m.geometry.dispose(); m.geometry = now[i].geometry; (now[i].material as THREE.Material).dispose(); }); else { disposeTree(o); o.clear(); o.add(...now); } }
     }
     this.stage.draw(true);
   }
@@ -129,5 +139,5 @@ export class World {
     if (!this.root) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.stage.cam); const hit = ray.intersectObject(this.root, true).find(h => { if (h.object.userData.glass) return false; for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
     let o: THREE.Object3D | null = hit.object; while (o && !o.userData.kind) o = o.parent; const u = o?.userData; return u ? { ...u, id: u.ids && hit.instanceId !== undefined ? u.ids[hit.instanceId] : u.id } : null;
   }
-  dispose() { [...this.stops.keys()].forEach(k => this.halt(k)); this.ctl.dispose(); if (this.root) disposeTree(this.root); this.stage.dispose(); }
+  dispose() { [...this.stops.keys()].forEach(k => this.halt(k)); this.canvas.removeEventListener('wheel', this.wheel); this.ctl.dispose(); if (this.root) disposeTree(this.root); this.stage.dispose(); }
 }

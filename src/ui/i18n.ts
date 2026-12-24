@@ -1,9 +1,12 @@
-import { useStore } from '../state/store';
+import { useMemo } from 'react';
+import { useStore, type Lang, type Unit } from '../state/store';
 import type { Text } from '../systems/types';
 
-/** Teksty stoją obok miejsca użycia: t('po polsku', 'in English') albo t(Text). */
+/** Teksty stoją obok miejsca użycia: t('po polsku', 'in English') albo t(Text). Funkcje zmieniają się tylko z językiem i jednostką, więc nie wymuszają rysowania od nowa. */
 export function useT() {
-  const lang = useStore(s => s.lang), unit = useStore(s => s.unit);
+  const lang = useStore(s => s.lang), unit = useStore(s => s.unit); return useMemo(() => texts(lang, unit), [lang, unit]);
+}
+function texts(lang: Lang, unit: Unit) {
   const t = (a: string | Text, b?: string) => (typeof a === 'string' ? (lang === 'pl' ? a : b ?? a) : a[lang]);
   const dot = (v: string) => (lang === 'pl' ? v.replace('.', ',') : v), inch = (mm: number) => `${dot((mm / 25.4).toFixed(2))} in`;
   /** wymiar w wybranej jednostce */

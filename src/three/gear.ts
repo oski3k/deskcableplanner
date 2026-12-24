@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cosSin, monitorParts } from '../engine/shape';
 import type { Device } from '../engine/types';
 import { plain } from './materials';
-import { box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './shapes';
+import { kept, box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './shapes';
 
 const ALU = 0xc3c5c8, INK = 0x17181b, WHITE = 0xe6e4df;
 /** Sprzęt rysowany z wymiarów użytkownika. Początek w lewym przednim rogu, z=0 to powierzchnia mocowania; pod blatem bryła schodzi w dół. */
@@ -88,8 +88,10 @@ export function riser(d: Device, up: number): THREE.Group {
 /** Ramię monitora: szczęka na tylnej krawędzi, niski słupek, człon pod ekranem i drugi, który wznosi się już za ekranem. `low` to wysokość dolnego brzegu ekranu nad blatem. Współrzędne blatu, z=0 to spód blatu. */
 export function monitorArm(a: { x: number; w: number; d: number }, back: number, th: number, to: { x: number; y: number; z: number; rot: number; low: number }): THREE.Group {
   const g = new THREE.Group(), put = (geo: THREE.BufferGeometry, c = 0x2a2c30, r = 0.45, m = 0.35) => g.add(new THREE.Mesh(geo, plain(c, r, m))), px = a.x, py = back - 34, R = 17, z = Math.max(th + 60, to.z), zl = th + Math.min(110, Math.max(34, to.low - 34)), W = Math.min(a.w, 90);
-  put(box(px - W / 2, back - Math.min(a.d, 90), th, W, Math.min(a.d, 90) + 8, th + 9, 8, 2)); put(box(px - W / 2, back + 1, -46, W, 8, th + 9, 3, 1.5)); put(box(px - W / 2, back - a.d * 0.8, -46, W, a.d * 0.8 + 9, -38, 6, 2)); put(loft(24, [[5, -4], [5, -60], [11, -60], [11, -68], [0.01, -68]]).translate(px, back - a.d * 0.45, 0), 0xd4d6d9, 0.36, 0.55); put(loft(32, [[20, 0], [20, -4], [0.01, -4]]).translate(px, back - a.d * 0.45, 0));
-  put(new THREE.CylinderGeometry(R, R, zl + 16 - th, 32).rotateX(Math.PI / 2).translate(px, py, (zl + 16 + th) / 2), 0xc3c5c8, 0.42, 0.45);
+  // Zacisk i słupek nie ruszają się razem ze sprzętem, więc przy przeciąganiu powstają tylko raz.
+  const still = (i: number, make: () => THREE.BufferGeometry) => kept(JSON.stringify(['arm', i, a, back, th, zl]), make);
+  put(still(0, () => box(px - W / 2, back - Math.min(a.d, 90), th, W, Math.min(a.d, 90) + 8, th + 9, 8, 2))); put(still(1, () => box(px - W / 2, back + 1, -46, W, 8, th + 9, 3, 1.5))); put(still(2, () => box(px - W / 2, back - a.d * 0.8, -46, W, a.d * 0.8 + 9, -38, 6, 2))); put(still(3, () => loft(24, [[5, -4], [5, -60], [11, -60], [11, -68], [0.01, -68]]).translate(px, back - a.d * 0.45, 0)), 0xd4d6d9, 0.36, 0.55); put(still(4, () => loft(32, [[20, 0], [20, -4], [0.01, -4]]).translate(px, back - a.d * 0.45, 0)));
+  put(still(5, () => new THREE.CylinderGeometry(R, R, zl + 16 - th, 32).rotateX(Math.PI / 2).translate(px, py, (zl + 16 + th) / 2)), 0xc3c5c8, 0.42, 0.45);
   // Łokieć stoi za plecami ekranu, w stronę słupka, więc żaden człon nie przechodzi przez ekran.
   const [c, s] = cosSin(to.rot), u = ((px - to.x) * c + (py - to.y) * s) * 0.6, ex = to.x + u * c - s * 24, ey = to.y + u * s + c * 24;
   const bar = (a: [number, number, number], b: [number, number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.hypot(dx, dy), n = Math.hypot(f, b[2] - a[2]); if (n > 1) put(box(-15, -15, -13, n + 30, 30, 13, 14, 5).rotateY(-Math.atan2(b[2] - a[2], f)).rotateZ(Math.atan2(dy, dx)).translate(...a), 0xc3c5c8, 0.42, 0.45); };

@@ -14,6 +14,14 @@ export function tween(ms: number, step: (k: number) => void, done?: () => void):
   id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
 }
 
+/** Płynne dochodzenie do celu, który może się zmieniać w trakcie, np. przy kółku myszy. `step` dostaje część drogi do pokonania w tej klatce i zwraca true, gdy jest na miejscu. */
+export function chase(step: (share: number) => boolean, ms = 60): () => void {
+  if (calm()) { step(1); return () => {}; }
+  let id = 0, last = performance.now();
+  const f = (now: number) => { const dt = Math.min(34, Math.max(1, now - last)); last = now; if (!step(1 - Math.exp(-dt / ms))) id = requestAnimationFrame(f); };
+  id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
+}
+
 /** Wskaźnik, który przejeżdża pod wybrany przycisk grupy (klasa `glide`). Położenie trafia do zmiennych CSS. */
 export function useGlide<T extends HTMLElement>() {
   const ref = useRef<T>(null);

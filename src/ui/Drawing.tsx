@@ -75,12 +75,15 @@ function Turn({ d, a, q, k, label, handle }: { d: Device; a: PlacedDevice; q: Pr
   return <g className="turn"><path className="front case" d={`M${n}`} /><path className="front" d={`M${n}`} />{handle && <><path className="stem" d={`M${b.map(f1).join(' ')}L${h.map(f1).join(' ')}`} /><g data-h={`spin:${d.id}`} className="spin" transform={`translate(${f1(h[0])} ${f1(h[1])}) scale(${k})`}><circle className="grab" r={22} /><circle className="knob" r={13} /><path d="M5.6 -2.6A6.2 6.2 0 1 0 6.1 1.4M6.4 -6.2v3.9h-3.9" /></g></>}{label && <Chip x={l[0]} y={l[1]} s={label} k={k} dark mono={false} />}</g>;
 }
 
-export function Drawing(p: DrawingProps) {
+/** Przesunięcie kadru zmienia tylko viewBox, więc sam rysunek nie powstaje wtedy od nowa. */
+export const Drawing = memo(function Drawing(p: DrawingProps) {
   const { pr, pack, sol, q, k, t, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
-  const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.devices, pack, p.only]);
+  // Układ ma własne miejsca sprzętu, więc przeciąganie nie zmienia przebiegu kabli.
+  const kit = JSON.stringify(pr.devices.map(d => ({ ...d, name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false })));
+  const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.desk, kit, pack, p.only]);
   const chans = useMemo(() => sol?.channels.map(c => { const n = c.cells.length, s = c.cells.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]), near = c.spec.kind === 'I' ? [s[0] / n, s[1] / n] : [c.at[0] + (c.spec.w - 1) / 2, c.at[1] + (c.spec.w - 1) / 2]; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: q.p(g.ox + (near[0] + 0.5) * g.p, g.oy + (near[1] + 0.5) * g.p) }; }) ?? [], [sol, g, q]);
   const reels = useMemo(() => sol?.spools.map(c => { const l = blob(c.cells, g, q), x = c.cells.map(v => v[0]), y = c.cells.map(v => v[1]); return { c, fill: l, line: edges(c.cells, g, q), at: q.p(g.ox + (Math.min(...x) + Math.max(...x) + 1) / 2 * g.p, g.oy + (Math.min(...y) + Math.max(...y) + 1) / 2 * g.p) }; }) ?? [], [sol, g, q]);
-  const spots = sol ?? p.at ?? null, devs = pr.devices.flatMap(d => { const a = placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
+  const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q]), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
   // Kabel widać od spodu, dopóki nie przejdzie przez blat; z góry odwrotnie.
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
   const parts = (l: P3[]) => { const s: { on: boolean; p: P3[] }[] = []; for (const a of l) { const on = show(a), z = s[s.length - 1]; if (z?.on === on) z.p.push(a); else s.push({ on, p: z ? [z.p[z.p.length - 1], a] : [a] }); } return s; };
@@ -91,7 +94,8 @@ export function Drawing(p: DrawingProps) {
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;
   const tag = wire && (() => { const v = wire.l.filter(show), l = v.length ? v : wire.l, m = q.p(l[l.length >> 1][0], l[l.length >> 1][1]), s = need ? `${wire.c.name}, ${len(need)}` : wire.c.name, w = chipW(s, 13 * k, false) / 2 + 4 * k; return { s, x: Math.min(q.W - w, Math.max(w, m[0])), y: m[1] < q.H * 0.8 ? m[1] + 28 * k : m[1] - 28 * k }; })();
   const mark = (id: string, r: { x: number; y: number; width: number; height: number }) => { const small = Math.min(r.width / (id.length * 0.62 + 0.8), r.height / 1.7) / k, size = Math.max(9, Math.min(q.turn ? 12 : 15, small)); return <Chip key={`t${id}`} x={r.x + r.width / 2} y={r.y + r.height / 2} s={id} k={k} size={size} />; };
-  return <>
+  // Zdjęcia i pola do klikania nie zależą od powiększenia, więc przy kółku myszy zostają bez zmian. Od nowa powstają tylko napisy i wymiary.
+  const base = useMemo(() => <>
     {!photo && <><path className="mat" d={deskPath(pr, q)} /><Cells g={g} q={q} sol={sol} mesh={false} /></>}
     <path className="ground" d={deskPath(pr, q)} data-h="desk" />
     {photo && p.mesh && <Cells g={g} q={q} sol={null} mesh />}
@@ -101,6 +105,9 @@ export function Drawing(p: DrawingProps) {
     {q.bottom && [...chans, ...reels].map(({ c, fill, line: l }) => <g key={c.id} data-h={`part:${c.id}`} className={photo ? 'hit chan' : 'chan flat'}><path d={fill} />{!photo && <path className="line" d={l} />}</g>)}
     {(p.ink && p.cable ? [...wires].sort((a, b) => Number(a.id === p.cable) - Number(b.id === p.cable)) : wires).map(w => { const l = paths.get(w.id); return <g key={w.id} data-h={`cable:${w.id}`} className="wire">{!photo && <path d={l} stroke={w.c.color} strokeWidth={5} opacity={p.cable && p.cable !== w.id ? 0.25 : 1} />}{p.ink && p.cable === w.id && <><path d={l} stroke="#fff" strokeWidth={8} /><path d={l} stroke={w.c.color} strokeWidth={4.5} /></>}<path className="grab" d={l}><title>{w.c.name}</title></path></g>; })}
     {braids.map(({ b, l }) => <path key={b.id} className="braid" d={l} strokeWidth={b.d} />)}
+  </>, [photo, p.mesh, p.ink, p.cable, D, pr.obstacles, sol, q, g, chans, reels, wires, paths, braids]);
+  return <>
+    {base}
     {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{d.name}</title></g>)}
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
     {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
@@ -143,4 +150,4 @@ export function Drawing(p: DrawingProps) {
     {p.ruler && <Ruler q={q} k={k} pr={pr} pack={pack} inch={!!p.inch} t={t} />}
     {p.children}
   </>;
-}
+});

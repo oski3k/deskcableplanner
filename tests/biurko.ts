@@ -5,7 +5,7 @@ import type { Project } from '../src/engine/types';
 export function benchProject(): Project {
   restartColors();
   const p = emptyProject();
-  p.name = 'Przykładowe biurko';
+  p.name = 'Przykładowe biurko'; p.rules.mode = 'auto';
   p.desk = { ...p.desk, width: 1600, depth: 750, sitStand: true, heightMin: 720, heightMax: 1180, cutouts: [
     { id: 'g1', name: 'Przelotka lewa', kind: 'grommet', round: true, x: 230, y: 610, w: 80, d: 80 }, { id: 'g2', name: 'Przelotka prawa', kind: 'grommet', round: true, x: 1290, y: 610, w: 80, d: 80 }] };
   p.obstacles = [
