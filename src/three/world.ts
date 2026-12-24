@@ -14,7 +14,7 @@ export interface Pick { cable?: string | null; device?: string | null; ids?: Set
 /** Rysunek 2D to ten sam model z tak długim obiektywem, że perspektywa znika. */
 const FLAT = 0.6, LENS = 24.5;
 /** Kolejność składania: opóźnienie (0..1) i odległość w mm, z której część nadjeżdża. */
-const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], cable: [0.42, 0], strap: [0.45, 20] };
+const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], bundle: [0.7, 20], cable: [0.42, 0], strap: [0.45, 20] };
 const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
 /** Pokrywy kanałów i zamknięte przody pudełek zdejmują się razem. */
@@ -111,7 +111,7 @@ export class World {
   private veil(ms: number) {
     const p = this.picked, any = !!(p.cable || p.device || p.key || p.ids?.size), k = any ? p.strength ?? 0.62 : 0, fade: { v: { value: number }; a: number; b: number }[] = [];
     this.root?.children.forEach(o => {
-      const u = o.userData, im = o as THREE.InstancedMesh, has = (id: string) => !!p.ids?.has(id); let on = !!((u.id && has(u.id)) || (u.cable && u.cable === p.cable) || (u.device && (u.device === p.device || has(u.device))) || (u.obstacle && has(u.obstacle)));
+      const u = o.userData, im = o as THREE.InstancedMesh, has = (id: string) => !!p.ids?.has(id); let on = !!((u.id && has(u.id)) || (u.cable && u.cable === p.cable) || (p.cable && (u.cables as string[] | undefined)?.includes(p.cable)) || (u.device && (u.device === p.device || has(u.device))) || (u.obstacle && has(u.obstacle)));
       if (im.isInstancedMesh) { const a = im.geometry.getAttribute('aV') as THREE.InstancedBufferAttribute, all = (p.key === 'snap' && u.kind === 'snaps') || (p.key === 'screw' && (u.kind === 'screws' || u.kind === 'slots')); (u.ids as string[]).forEach((id, i) => a.setX(i, all || has(id) ? 1 : 0)); a.needsUpdate = true; on = false; }
       mats(o, m => { const v = m.userData.veil; if (v) fade.push({ v, a: v.value, b: on ? 0 : k }); });
     });

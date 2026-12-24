@@ -1,3 +1,4 @@
+import { bundleable, liveBundles } from '../engine/bundles';
 import type { Text } from '../systems/types';
 import type { Cable, Device, End, Port, Project } from '../engine/types';
 import { place } from '../engine/arrange';
@@ -129,3 +130,11 @@ export function withStrip(p0: Project, lang: Lang): Rewired {
   if (j.ok) { p = j.project; notes.push(T('Dopisano przewód listwy. Wpisz jego długość w kroku Kable.', 'A lead for the strip was added. Enter its length in the Cables step.')); }
   return { project: freed(p, ids), notes };
 }
+
+/** Ustawia, które kable urządzenia są spięte w plecionkę. Mniej niż dwa kable to brak plecionki. */
+export function tie(pr: Project, device: string, cables: string[]): Project {
+  const l = bundleable(pr, device).map(c => c.id).filter(id => cables.includes(id)), rest = pr.bundles.filter(b => b.device !== device);
+  return { ...pr, bundles: l.length > 1 ? [...rest, { device, cables: l }] : rest };
+}
+/** Sprzęt, od którego idą co najmniej dwa kable do spięcia, i to, co jest już spięte. */
+export const tieOffers = (pr: Project) => pr.devices.flatMap(d => { const all = bundleable(pr, d.id), on = liveBundles(pr).find(b => b.device === d.id)?.cables.map(c => c.id) ?? []; return all.length > 1 ? [{ device: d, all, on }] : []; });

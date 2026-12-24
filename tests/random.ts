@@ -1,5 +1,6 @@
 import { cable, device, emptyProject } from '../src/data/sample';
 import { ARM, printer, PRINTERS } from '../src/data/presets';
+import { tieOffers, tie } from '../src/data/connect';
 import { rng } from '../src/engine/util';
 import type { Project } from '../src/engine/types';
 
@@ -50,5 +51,16 @@ export function mixedProject(seed: number): Project {
     return d.zone === 'under' && yes(0.6) ? { ...d, mount: 'own', rot: turn(), anyRot: yes(0.3) } : d;
   });
   p.cables = p.cables.map(c => (yes(0.15) ? { ...c, solo: yes(0.7) } : c));
+  return p;
+}
+/** Biurko z komputerem, od którego idzie sześć kabli, i ze wszystkim, co się da, spiętym w plecionki. */
+export function tiedProject(seed: number): Project {
+  let p = seed % 2 ? mixedProject(seed) : randomProject(seed); const r = rng(seed * 389 + 7), yes = (q: number) => r() < q;
+  if (!p.devices.some(d => d.id === 'pc')) {
+    const floor = yes(0.5), m = p.devices.filter(d => d.template === 'monitor'); p.devices.push(device('pc-floor', 'pc', 'Komputer', Math.round(p.desk.width * (0.1 + 0.6 * r())), floor ? 100 : Math.round(p.desk.depth * 0.3), floor ? {} : { zone: 'top', pinned: true }), device('hub', 'hub2', 'Hub 2', 0, 0));
+    const len = () => (yes(0.7) ? null : [2000, 3000][Math.floor(r() * 2)]), pc = p.devices.find(d => d.id === 'pc')!, q = pc.ports.filter(o => o.kind !== 'power').map(o => o.id);
+    p.cables.push(cable('usba', 'z1', 'Hub 2', `pc.${q[0]}`, 'hub2.up', { owned: len() }), ...m.slice(0, 2).map((d, i) => cable('hdmi', `z2${i}`, `Obraz ${i}`, `pc.${q[1 + i] ?? q[0]}`, `${d.id}.${d.ports.find(o => o.kind === 'video')!.id}`, { owned: len() })), ...['p1', 'p2'].map((o, i) => cable('usba', `z3${i}`, `USB ${i}`, `hub2.${o}`, `pc.${q[3 + i] ?? q[0]}`, { owned: len() })));
+  }
+  for (const o of tieOffers(p)) if (yes(0.85)) p = tie(p, o.device.id, o.all.map(c => c.id));
   return p;
 }

@@ -55,6 +55,8 @@ export interface Cable {
   via: Cell[];
 }
 export interface AvoidZone extends Rect { id: string; name: string; cables: string[] }
+/** Kable jednego urządzenia spięte w plecionkę: pod blat wchodzą razem, w jednym miejscu. */
+export interface Bundle { device: string; cables: string[] }
 /** tidy: połączona sieć z odgałęzieniami zamiast osobnych kawałków i wycięć */
 export type Preference = 'tidy' | 'shortest' | 'bends' | 'filament' | 'easy';
 export interface Rules {
@@ -67,7 +69,7 @@ export interface Printer { id: string; name: string; x: number; y: number; z: nu
 export interface Lock { id: string; kind: 'cable' | 'run'; cables: string[]; cells: Cell[]; w: number }
 export interface Progress { printed: number; mounted: number }
 export interface Project {
-  version: 1; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[];
+  version: 1; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
   avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
 }
 
@@ -88,6 +90,8 @@ export interface ChannelInst {
 export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number; /** pudełko na zapas tych kabli, wtedy device jest puste */ cables?: string[] }
 /** Wspólne zejście kabli do podłogi lub ściany. rect: miejsce pod blatem, foot: wysokość dolnego końca, d: średnica pęku w osłonie. */
 export interface DropInst { id: string; kind: 'chain' | 'sleeve'; cables: string[]; rect: Rect; cells: Cell[]; foot: number; links: number; length: number; d: number }
+/** Plecionka na kablach jednego urządzenia. path: wspólna droga od miejsca, w którym się schodzą, do rozejścia pod blatem; way i hole: którędy pęk mija blat; reach: jak daleko od końca drogi zaczynają się kanały; rect i cells: miejsce pod blatem na pęk z podłogi. */
+export interface BundleInst { id: string; device: string; cables: string[]; way: 'grommet' | 'rear' | 'floor'; hole: string | null; path: P3[]; reach: number; rect: Rect | null; cells: Cell[]; d: number; length: number }
 /** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
 export interface Coil {
   end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpula, na którą trafia nadmiar */ spool: string | null; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number;
@@ -103,11 +107,11 @@ export interface CableRoute {
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve'; snap?: true; screw?: true };
+  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; screw?: true };
 }
 export interface Solution {
   id: string; title: Text; preference: Preference; width: number; ok: boolean;
-  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[];
+  devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[]; bundles: BundleInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
 }
 export interface SolveResult { solutions: Solution[]; issues: Issue[] }

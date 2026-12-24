@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { Reveal } from './motion';
 import { PlaceBox, placeInfo } from './Place';
 import { Fact, Head, Issues, Item } from './Steps';
-import { ChannelChoice } from './Wire';
+import { BundleBox, ChannelChoice } from './Wire';
 
 type Tx = (a: string, b: string) => string;
 export const SECTIONS = (t: Tx): [BomRow['group'][], string][] => [[['straight', 'joints'], t('Kanały', 'Channels')], [['spools'], t('Szpule na nadmiar kabla', 'Spools for spare cable')], [['holders', 'mounts', 'buy'], t('Uchwyty i mocowanie', 'Holders and fixings')], [['plates'], t('Płytki', 'Plates')]];
@@ -65,10 +65,11 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><ChannelChoice short /><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>{t(sol.title)}</h1><p>{long(m.cableLength)}, {lang === 'pl' ? plural(m.parts, 'wydruk', 'wydruki', 'wydruków') : `${m.parts} prints`}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? t('Zwiń', 'Less') : t('Zmień', 'Change')}</button></div>{shown}<Reveal open={more}><ChannelChoice short /><BundleBox short /><Variants /><UnderList sol={sol} /><p className="note">{said}</p><Issues list={issues} /></Reveal></div>;
   return <>
     <Head title={t('Najlepszy znaleziony układ', 'Best layout found')}>{said}</Head>
     <ChannelChoice short />
+    <BundleBox short />
     <Variants />
     <dl className="facts verdict"><Fact k={t('Zakręty', 'Bends')} v={m.bends} /><Fact k={t('Kształtki', 'Joints')} v={joints(sol)} /><Fact k={t('Wydruki', 'Prints')} v={m.parts} /><Fact k={t('Filament, około', 'Filament, approx.')} v={kg(m.filament)} /></dl>
     {shown}<CableList sol={sol} /><UnderList sol={sol} />
@@ -87,7 +88,7 @@ export function PartsPage() {
   const { t, lang } = useT(), { project: pr, sel, running } = useStore(), sol = useSolution(), stale = useStale(), { set, mark } = useStore.getState(), pack = getSystem(pr.system);
   const cur = sel?.t === 'parts' ? sel.key ?? sol?.bom.find(r => sel.ids.some(i => r.ids.includes(i)))?.key ?? null : null;
   if (running || !sol || stale) return <div className="page wait"><Waiting title={t('Części', 'Parts')} /></div>;
-  const qty = (f: (r: BomRow) => boolean) => sol.bom.filter(f).reduce((a, r) => a + r.qty, 0), prints = qty(r => r.group !== 'buy' && r.group !== 'mounts'), snaps = qty(r => r.group === 'mounts'), screws = qty(r => r.group === 'buy'), own = sol.bom.filter(r => r.group !== 'buy'), total = own.reduce((a, r) => a + r.qty, 0), done = own.reduce((a, r) => a + Math.min(r.qty, pr.progress[r.key]?.printed ?? 0), 0);
+  const qty = (f: (r: BomRow) => boolean) => sol.bom.filter(f).reduce((a, r) => a + r.qty, 0), prints = qty(r => r.group !== 'buy' && r.group !== 'mounts'), snaps = qty(r => r.group === 'mounts'), screws = qty(r => !!r.thumb.screw), own = sol.bom.filter(r => r.group !== 'buy'), total = own.reduce((a, r) => a + r.qty, 0), done = own.reduce((a, r) => a + Math.min(r.qty, pr.progress[r.key]?.printed ?? 0), 0);
   return <div className="page">
     <Head title={lang === 'pl' ? `${plural(prints, 'wydruk', 'wydruki', 'wydruków')}, ${plural(snaps, 'łącznik', 'łączniki', 'łączników')}, ${plural(screws, 'wkręt', 'wkręty', 'wkrętów')}` : `${prints} prints, ${snaps} connectors, ${screws} screws`}>{t(`Około ${kg(sol.metrics.filament)} filamentu. Masa podana razem za wszystkie sztuki. Wyszukaj część po dokładnej nazwie. Obrazki to nasze modele poglądowe.`, `About ${kg(sol.metrics.filament)} of filament. Mass is for all pieces together. Search for a part by its exact name. Pictures are our own simplified models.`)}{done > 0 && ` ${t(`Wydrukowane: ${done} z ${total}.`, `Printed: ${done} of ${total}.`)}`}</Head>
     {SECTIONS(t).map(([gs, name]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); if (!l.length) return null; return <section key={name}><h2>{name}{!gs.includes('mounts') && <span>{l.reduce((a, r) => a + r.qty, 0)} {gs.includes('spools') ? t('szt.', 'pcs') : t('szt., jedna skala', 'pcs, same scale')}</span>}</h2><ul className="tiles">{l.flatMap(r => { const i = r.info, nm = t(i.name), p = pr.progress[r.key] ?? { printed: 0, mounted: 0 }, on = cur === r.key, buy = r.group === 'buy', sub = [rest(r, nm), buy ? t('do kupienia', 'to buy') : kg(r.mass * r.qty)].filter(Boolean).join(', ');

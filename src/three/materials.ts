@@ -39,7 +39,7 @@ function patch(m: THREE.MeshStandardMaterial, key: string, color = '', normal = 
 /** Materiał jednej z wielu sztuk (InstancedMesh): atrybut aV wyłącza blaknięcie zaznaczonych. */
 export const perItem = (m: THREE.MeshStandardMaterial) => { m.defines = { ...m.defines, VEIL_I: '' }; return m; };
 export const plain = (color: number | string, roughness: number, metalness = 0) => patch(new THREE.MeshStandardMaterial({ color, roughness, metalness }), 'plain');
-export const cord = (color: string) => patch(new THREE.MeshStandardMaterial({ color, roughness: 0.42 }), 'cord', '', '', true);
+export const cord = (color: string | number, roughness = 0.42) => patch(new THREE.MeshStandardMaterial({ color, roughness }), 'cord', '', '', true);
 /** Druk FDM: warstwy 0,2 mm na ściankach i ścieżki na płaskich powierzchniach. Z daleka wzór zanika, żeby nie migotał. */
 export const fdm = (color: number, rough = 0.52) => patch(new THREE.MeshStandardMaterial({ color, roughness: rough }), 'fdm', `
   diffuseColor.rgb*=.992+.016*n2(vP.xy*.35+vP.z*.7);`, `

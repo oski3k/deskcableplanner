@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { autowire, type Wired } from '../data/autowire';
+import { tie, tieOffers } from '../data/connect';
 import type { Cable, Project } from '../engine/types';
 import { useStore } from '../state/store';
-import { Pick, Seg } from './fields';
-import { useT } from './i18n';
+import { Check, More, Pick, Seg, Switch } from './fields';
+import { plural, useT } from './i18n';
 
 const FT = 304.8;
 /** Krótka lista: tylko nazwa kabla i jego długość. */
@@ -37,6 +38,17 @@ export function ChannelChoice({ short = false }: { short?: boolean }) {
   return <section><h2 className="ask" id="channels">{t('Jak poprowadzić kable?', 'How should cables run?')}</h2><div className="choices" role="group" aria-labelledby="channels">
     <button type="button" aria-pressed={!own} onClick={() => pick(false)}><b>{t('Kilka kabli w jednej prowadnicy', 'Several cables in one channel')}</b><span>{pr.rules.separatePower ? t('Mniej druku. Zasilanie i tak idzie osobno od danych i obrazu.', 'Less to print. Mains still runs apart from data and video.') : t('Mniej druku. Kable rozchodzą się przez kształtki T i X.', 'Less to print. Cables split off through T and X pieces.')}</span></button>
     <button type="button" aria-pressed={own} onClick={() => pick(true)}><b>{t('Każdy kabel ma własną prowadnicę', 'Every cable has its own channel')}</b><span>{t('Więcej druku i miejsca. Prowadnice mogą się tylko krzyżować.', 'More printing and space. Channels may only cross each other.')}</span></button></div>{but}</section>;
+}
+/** Propozycja spięcia kabli: dla każdego sprzętu na blacie lub podłodze, od którego idą co najmniej dwa. W Układzie od razu liczy od nowa. */
+export function BundleBox({ short = false }: { short?: boolean }) {
+  const { t, lang } = useT(), pr = useStore(s => s.project), { edit, solve } = useStore.getState(), offers = tieOffers(pr), open = offers.filter(o => !o.on.length); if (!offers.length) return null;
+  const go = (f: (p: Project) => Project) => { edit(f); if (short) solve(); }, count = (n: number) => (lang === 'pl' ? plural(n, 'kabel', 'kable', 'kabli') : `${n} cables`);
+  const body = <><p className="note">{t('Kable idą w jednym oplocie i mijają blat w jednym miejscu. Rozchodzą się dopiero tam, gdzie zaczynają się kanały.', 'The cables run in one braided sleeve and pass the desktop in one place. They split only where the channels begin.')}</p>
+    {offers.map(({ device: d, all, on }) => <div key={d.id} className="tie"><Switch label={`${d.name}: ${on.length && on.length < all.length ? t(`${on.length} z ${count(all.length).replace(/^\d+ kable$/, `${all.length} kabli`)}`, `${on.length} of ${count(all.length)}`) : count(all.length)}`} value={on.length > 0} set={v => go(p => tie(p, d.id, v ? all.map(c => c.id) : []))} />
+      {on.length > 0 && all.length > 2 && <div role="group" aria-label={t(`Kable w plecionce: ${d.name}`, `Cables in the braid: ${d.name}`)}>{all.map(c => <Check key={c.id} label={c.name} value={on.includes(c.id)} set={v => go(p => tie(p, d.id, v ? [...on, c.id] : on.filter(x => x !== c.id)))} />)}</div>}</div>)}
+    {open.length > 1 && <button type="button" className="second" onClick={() => go(p => open.reduce((q, o) => tie(q, o.device.id, o.all.map(c => c.id)), p))}>{t('Zepnij wszystkie', 'Tie them all')}</button>}</>;
+  if (short) return <More title={t('Spięte kable', 'Tied cables') + ` (${offers.length - open.length}/${offers.length})`}><div className="ties">{body}</div></More>;
+  return <section><h2>{t('Spiąć kable w plecionkę?', 'Tie cables into a braid?')}</h2><div className="ties">{body}</div></section>;
 }
 /** Wyjątek od zasady dla jednego kabla. */
 export function CableChannel({ c }: { c: Cable }) {

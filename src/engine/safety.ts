@@ -1,11 +1,12 @@
 import type { SystemPack } from '../systems/types';
 import { runsHot } from './boxes';
+import { liveBundles, tieKey, type Left } from './bundles';
 import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
 import { notchRect } from './grid';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
-import type { CableRoute, DropInst, Issue, PlateInst, Project } from './types';
+import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project } from './types';
 import { mm, T } from './util';
 
 /** Od tej masy prosimy o dodatkowe zabezpieczenie. To nasza ostrożność, nie nośność z dokumentacji. */
@@ -65,5 +66,22 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
   const loose = plates.filter(p => p.screws.length < pack.plate.minScrews);
   if (loose.length) out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: T(`Tych płytek nie da się pewnie przykręcić (za mało otworów): ${loose.map(p => p.id).join(', ')}.`, `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`), fix: T('Usuń te wąskie skrawki siatki albo przywróć pola obok.', 'Remove these narrow strips or restore the cells next to them.') });
   if (pr.desk.sitStand && routes.some(r => [...r.startFree, ...r.endFree].some(p => p[2] < -150))) out.push({ level: 'info', code: 'sit-stand', text: T(`Kable do podłogi i ściany są policzone dla najwyższego położenia biurka (${mm(pr.desk.heightMax)}). Zostaw je luźno i sprawdź ruch w całym zakresie.`, `Floor and wall cables are sized for the highest desk position (${mm(pr.desk.heightMax)}). Leave them loose and test the full travel.`) });
+  return out;
+}
+/** Co mówimy o plecionkach: kto do nich nie trafił i że prąd leży w nich obok sygnału. */
+export function bundleIssues(pr: Project, bundles: BundleInst[], left: Map<string, Left> = new Map()): Issue[] {
+  const out: Issue[] = [], name = (id: string) => pr.devices.find(d => d.id === id)?.name ?? id;
+  const FIX: Record<Left, [string, string]> = {
+    apart: ['Mają zasadę „zawsze osobno”. Usuń ją w zasadach układania, jeśli chcesz je spiąć.', 'They have an “always apart” rule. Remove it in the routing rules to tie them.'],
+    pass: ['Razem nie przejdą przez żadną przelotkę ani za blatem. Dodaj większą przelotkę albo odsuń biurko od ściany.', 'Together they do not fit through any grommet or behind the desk. Add a larger grommet or move the desk away from the wall.'],
+    short: ['Są za krótkie na wspólną drogę. Pomoże dłuższy kabel.', 'They are too short for the shared path. A longer cable would help.'],
+    route: ['Ze wspólnego miejsca nie ma dla nich dobrej drogi pod blatem. Przesuń sprzęt albo przywróć siatkę obok przejścia.', 'There is no good way under the desk for them from the shared spot. Move the device or restore the grid next to the opening.'],
+  };
+  for (const b of liveBundles(pr)) {
+    const got = bundles.find(q => q.device === b.device), miss = b.cables.filter(c => !got?.cables.includes(c.id)), by = new Map<Left, typeof miss>(); for (const c of miss) { const w = left.get(tieKey(b.device, c.id)) ?? 'route'; by.set(w, [...(by.get(w) ?? []), c]); }
+    for (const [w, l] of by) out.push({ level: 'warn', code: 'bundle-left', refs: l.map(c => c.id), text: T(`Poza plecionką „${name(b.device)}”: ${l.map(c => `„${c.name}”`).join(', ')}.`, `Not in the “${name(b.device)}” braid: ${l.map(c => `“${c.name}”`).join(', ')}.`), fix: T(...FIX[w]) });
+  }
+  const mixed = bundles.filter(b => new Set(b.cables.map(id => pr.cables.find(c => c.id === id)!.kind === 'power')).size > 1);
+  if (mixed.length && pr.rules.separatePower) out.push({ level: 'info', code: 'bundle-mixed', refs: [mixed[0].cables[0]], text: T(`W plecionce ${mixed.map(b => b.id).join(', ')} zasilanie leży obok danych lub obrazu.`, `In braid ${mixed.map(b => b.id).join(', ')} power lies next to data or video.`), fix: T('Pod blatem znów idą osobno. Gdyby obraz lub dźwięk miał zakłócenia, wyjmij z plecionki przewód zasilający.', 'Under the desk they run apart again. If you notice interference in picture or sound, take the power lead out of the braid.') });
   return out;
 }

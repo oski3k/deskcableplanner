@@ -83,6 +83,7 @@ export interface SystemPack {
     chain: { inner: { w: number; h: number }; outer: { w: number; h: number }; pitch: number; /** ogniwa ponad długość zejścia */ spare: number; screws: number;
       link: DropPart; top: DropPart; foot: DropPart; screw: PartInfo };
     sleeve(d: number, length: number): PartInfo;
+    /** rozcinany oplot na kable spięte przy sprzęcie */ braid(d: number, length: number): PartInfo;
   };
   /** Szpula wpinana w linię kanału szerokości 1. Brak, gdy system takiej nie ma. */
   spool?: {
