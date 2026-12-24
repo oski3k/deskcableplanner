@@ -52,29 +52,38 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
 const HEAD_STEPS = (t: (a: string, b: string) => string): [StepId, string][] => [['devices', t('Sprzęt', 'Devices')], ['cables', t('Kable', 'Cables')], ['desk', t('Biurko', 'Desk')], ['layout', t('Układ', 'Layout')], ['parts', t('Części', 'Parts')], ['assembly', t('Montaż', 'Assembly')]];
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
 /** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne. */
-const goTo = (k: StepId) => { const s = useStore.getState(); s.set({ step: k, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && s.project.cables.length && (!s.result || isStale())) s.solve(); };
+const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && s.project.cables.length && (!s.result || isStale())) s.solve(); };
 const isStale = () => { const s = useStore.getState(); return s.solvedFor === null || signature(s.project) !== s.solvedFor; };
 
 /** Jedyny główny przycisk: dokąd dalej. null, gdy krok ma własny (montaż) albo trwa liczenie. */
 function useNext(): { label: string; go: () => void; why: string | null } | null {
   const { t } = useT(), pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = pr.cables.length ? null : t('Najpierw dodaj choć jeden kabel.', 'Add at least one cable first.');
-  if (running) return null;
   if (step === 'devices') return { label: t('Dalej: kable', 'Next: cables'), go: () => goTo('cables'), why: ownGear(pr).length ? null : t('Najpierw dodaj choć jedno urządzenie.', 'Add at least one device first.') };
   if (step === 'cables') return { label: t('Dalej: biurko', 'Next: desk'), go: () => goTo('desk'), why: none };
   if (step === 'desk') return { label: old ? t('Ułóż kable', 'Route cables') : t('Dalej: układ', 'Next: layout'), go: () => goTo('layout'), why: none };
+  if (running) return null;
   if (old) return { label: t('Ułóż kable', 'Route cables'), go: () => useStore.getState().solve(), why: none };
   if (!sol) return null;
   return step === 'layout' ? { label: t('Dalej: części', 'Next: parts'), go: () => goTo('parts'), why: null } : step === 'parts' ? { label: t('Dalej: montaż', 'Next: assembly'), go: () => goTo('assembly'), why: null } : null;
 }
 function Foot() {
-  const { t } = useT(), step = useStore(s => s.step), next = useNext(), order = HEAD_STEPS(t).map(q => q[0]), back = order[order.indexOf(step) - 1]; if (!next) return null;
-  return <div className="foot">{next.why && <p className="note">{next.why}</p>}<div>{back && <button className="second" onClick={() => goTo(back)}>{t('Wstecz', 'Back')}</button>}<button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button></div></div>;
+  const { t } = useT(), step = useStore(s => s.step), next = useNext(), sol = useSolution(), order = HEAD_STEPS(t).map(q => q[0]), back = order[order.indexOf(step) - 1]; if (!next && step === 'assembly' && sol) return null;
+  return <div className="foot">{next?.why && <p className="note">{next.why}</p>}<div>{back && <button className="second" onClick={() => goTo(back)}>{t('Wstecz', 'Back')}</button>}{next && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></div>;
+}
+
+function ProjectName() {
+  const { t } = useT(), name = useStore(s => s.project.name), edit = useStore(s => s.edit);
+  return <input aria-label={t('Nazwa projektu', 'Project name')} value={name} size={Math.max(8, name.length)} maxLength={80} onChange={e => edit(p => ({ ...p, name: e.target.value }), 'pname')} />;
+}
+function History() {
+  const { t } = useT(), past = useStore(s => s.past.length > 0), future = useStore(s => s.future.length > 0), { undo, redo } = useStore.getState();
+  return <>{past && <button className="icon" aria-label={t('Cofnij', 'Undo')} title={t('Cofnij', 'Undo')} onClick={undo}><Icon n="undo" /></button>}{future && <button className="icon" aria-label={t('Ponów', 'Redo')} title={t('Ponów', 'Redo')} onClick={redo}><Icon n="redo" /></button>}</>;
 }
 
 function Phone({ menu }: { menu: React.ReactNode }) {
   const { t } = useT(), s = useStore(), step = s.step, form = step === 'devices' || step === 'cables' || step === 'desk';
   return <div className="phone">
-    <header className="top"><Mark /><b>{s.project.name}</b>{menu}</header>
+    <header className="top"><Mark /><ProjectName /><History />{menu}</header>
     <main className={form ? 'ph-form' : `ph-${step}`}>
       {step === 'assembly' && <AssemblyPanel part="top" />}
       <div className="ph-body" hidden={step === 'parts'}><Plan turn={!form} bar={!form && step !== 'assembly'} />
@@ -97,7 +106,8 @@ export default function App() {
       if (z && !(inp && (e.target as HTMLInputElement).type === 'text')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (inp) return; const { sel, step } = useStore.getState();
       if (e.key === 'Escape') set({ sel: null, tool: 'select' });
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && (step === 'desk' || step === 'devices' || step === 'cables')) { e.preventDefault(); if (sel.t === 'device') edit(p => ({ ...p, devices: p.devices.filter(d => d.id !== sel.id), cables: p.cables.filter(c => c.from.device !== sel.id && c.to.device !== sel.id) })); if (sel.t === 'cable') edit(p => ({ ...p, cables: p.cables.filter(c => c.id !== sel.id) })); if (sel.t === 'obstacle') edit(p => ({ ...p, obstacles: p.obstacles.filter(c => c.id !== sel.id) })); if (sel.t === 'cutout') edit(p => ({ ...p, desk: { ...p.desk, cutouts: p.desk.cutouts.filter(c => c.id !== sel.id) } })); if (sel.t === 'avoid') edit(p => ({ ...p, avoid: p.avoid.filter(c => c.id !== sel.id) })); set({ sel: null }); }
+      // w kroku Kable zaznaczone urządzenie to tylko otwarta karta, więc klawisz go nie usuwa
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !(step === 'cables' && sel.t === 'device') && (step === 'desk' || step === 'devices' || step === 'cables')) { e.preventDefault(); if (sel.t === 'device') edit(p => ({ ...p, devices: p.devices.filter(d => d.id !== sel.id), cables: p.cables.filter(c => c.from.device !== sel.id && c.to.device !== sel.id) })); if (sel.t === 'cable') edit(p => ({ ...p, cables: p.cables.filter(c => c.id !== sel.id) })); if (sel.t === 'obstacle') edit(p => ({ ...p, obstacles: p.obstacles.filter(c => c.id !== sel.id) })); if (sel.t === 'cutout') edit(p => ({ ...p, desk: { ...p.desk, cutouts: p.desk.cutouts.filter(c => c.id !== sel.id) } })); if (sel.t === 'avoid') edit(p => ({ ...p, avoid: p.avoid.filter(c => c.id !== sel.id) })); set({ sel: null }); }
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
@@ -105,9 +115,9 @@ export default function App() {
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`} lang={lang}>
     {narrow ? <Phone menu={menu} /> : <>
-      <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong><input aria-label={t('Nazwa projektu', 'Project name')} value={s.project.name} size={Math.max(8, s.project.name.length)} maxLength={80} onChange={e => edit(p => ({ ...p, name: e.target.value }), 'pname')} /></div>
+      <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong><ProjectName /></div>
         <nav aria-label={t('Kroki', 'Steps')}>{HEAD_STEPS(t).map(([k, n], i) => <button key={k} aria-current={k === s.step ? 'step' : undefined} onClick={() => goTo(k)}><i aria-hidden="true">{i + 1}</i><span data-t={n}>{n}</span></button>)}</nav>
-        <div className="acts">{s.past.length > 0 && <button className="icon" aria-label={t('Cofnij', 'Undo')} title={t('Cofnij', 'Undo')} onClick={undo}><Icon n="undo" /></button>}{s.future.length > 0 && <button className="icon" aria-label={t('Ponów', 'Redo')} title={t('Ponów', 'Redo')} onClick={redo}><Icon n="redo" /></button>}{menu}{(s.step === 'assembly' || s.step === 'parts') && !s.running && !old && sol && <button className="quiet strong" onClick={print}>{t('Drukuj', 'Print')}</button>}{next && (full || s.step === 'parts') && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></header>
+        <div className="acts"><History />{menu}{(s.step === 'assembly' || s.step === 'parts') && !s.running && !old && sol && <button className="quiet strong" onClick={print}>{t('Drukuj', 'Print')}</button>}{next && (full || s.step === 'parts') && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></header>
       <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls"><div className="panel" key={s.step}>{panel}</div><p className="legal">{t('Nieoficjalne narzędzie, niezwiązane z MultiBuild.', 'Unofficial tool, not affiliated with MultiBuild.')}</p></div><Foot /></aside><main><Plan /></main></div>
       {s.step === 'parts' && <main className="scroll"><PartsPage /></main>}
     </>}

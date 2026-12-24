@@ -39,6 +39,21 @@ describe('prowadzenie krok po kroku', () => {
     expect(r.ok).toBe(true); if (!r.ok) return; const c = r.project.cables.find(x => x.id === v.id)!; expect([c.owned, c.name, c.diameter]).toEqual([1500, 'Mój kabel', 7]); expect(r.project.devices.find(d => d.id === c.from.device)!.ports.find(o => o.id === c.from.port)!.name).toMatch(/HDMI/); sound(r.project);
     const lamp = p.devices.find(d => d.template === 'lamp')!, pw = cablesOf(p, lamp)[0], wall = p.devices.find(d => d.template === 'wall-power')!, w = rewire(p, 'pl', pw.id, lamp.id, { to: wall.id, cable: 'flat' }); expect(w.ok && otherEnd(w.project.cables.find(x => x.id === pw.id)!, lamp.id)).toBe(wall.id); if (w.ok) sound(w.project);
   });
+  it('zmiana samego celu nie rusza wymiarów wpisanych przez użytkownika', () => {
+    const p0 = add('lamp'), lamp = p0.devices.find(d => d.template === 'lamp')!, wall = p0.devices.find(d => d.template === 'wall-power')!, id = cablesOf(p0, lamp)[0].id, own = { diameter: 6.4, minBend: 51, bendKnown: true, owned: 1700 }, p = { ...p0, cables: p0.cables.map(c => (c.id === id ? { ...c, ...own } : c)) };
+    const r = rewire(p, 'pl', id, lamp.id, { to: wall.id }); expect(r.ok).toBe(true); if (!r.ok) return; const was = p.cables.find(c => c.id === id)!, c = r.project.cables.find(x => x.id === id)!;
+    expect(c).toMatchObject({ ...own, kind: 'power', plugA: was.plugA, plugB: was.plugB, color: was.color }); expect(otherEnd(c, lamp.id)).toBe(wall.id); expect(r.notes).toEqual([]); sound(r.project);
+  });
+  it('drugi laptop dostaje własny zasilacz, a wolny zasilacz wystarcza', () => {
+    for (const l of [['laptop', 'laptop'], ['tablet', 'laptop'], ['dock', 'laptop', 'laptop'], ['psu', 'laptop']]) {
+      const p = add(...l); for (const d of p.devices.filter(x => ['laptop', 'tablet'].includes(x.template))) expect(cablesOf(p, d).filter(c => ['psu', 'charger', 'dock'].includes(tpl(p, otherEnd(c, d.id)))), l.join()).toHaveLength(1); sound(p);
+    }
+    expect(add('psu', 'laptop').devices.filter(d => d.template === 'psu')).toHaveLength(1); const n = add('laptop', 'laptop').devices.map(d => d.name); expect(new Set(n).size).toBe(n.length);
+  });
+  it('druga listwa bierze prąd ze ściany, także gdy gniazdko usunięto', () => {
+    const p = add('strip', 'strip'); expect(pairs(p)).toEqual(['wall-power>strip', 'wall-power>strip', 'wall-power>strip']); sound(p);
+    const f = freshProject('pl'), bare = { ...f, devices: f.devices.filter(d => d.strip), cables: [] }; expect(pairs(addWired(bare, 'pl', 'strip').project)).toContain('wall-power>strip'); expect(pairs(addWired(bare, 'pl', 'wall-power').project)).toEqual(['wall-power>strip']);
+  });
   it('zasilanie prowadzi tylko do źródeł prądu, a obraz nie do listwy', () => {
     const p = add('pc-floor', 'monitor', 'mat'), m = p.devices.find(d => d.template === 'monitor')!; expect(targets(p, m, true).map(d => d.template).sort()).toEqual(['strip', 'wall-power']); expect(targets(p, m, false).map(d => d.template)).toEqual(['pc-floor']);
   });

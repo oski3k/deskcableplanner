@@ -1,7 +1,8 @@
 import type { Text } from '../systems/types';
 import type { Cable, Device, Project } from '../engine/types';
-import { addDevice, connect, followNames, freeOutlets, isMains, withOutlets, withStrip } from './connect';
+import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable, isMains, withOutlets, withStrip } from './connect';
 import { autowire } from './autowire';
+import { CABLES } from './presets';
 import { emptyProject } from './sample';
 
 type Lang = 'pl' | 'en';
@@ -16,12 +17,14 @@ export const ownGear = (p: Project) => p.devices.filter(d => !isMains(d));
 export interface Added { project: Project; id: string; notes: Text[] }
 /** Dodaje urządzenie razem z typowymi kablami. O wszystkim, czego użytkownik sam nie wybrał, mówi w notes. */
 export function addWired(p0: Project, lang: Lang, template: string): Added {
-  const has = (...t: string[]) => p0.devices.some(d => t.includes(d.template)), first = addDevice(p0, lang, template), ids = [first.id], notes: Text[] = []; let p = first.project;
-  if (template === 'laptop' && !has('dock', 'psu', 'charger')) {
-    const r = addDevice(p, lang, 'psu'); ids.push(r.id); p = { ...r.project, devices: r.project.devices.map(d => (d.id === r.id ? { ...d, name: lang === 'pl' ? 'Zasilacz laptopa' : 'Laptop charger' } : d)) };
+  // liczy się wolne źródło, a nie samo urządzenie: jeden zasilacz nie obsłuży dwóch laptopów
+  const spare = (t: string, f: (d: Device) => boolean) => p0.devices.some(d => d.template === t && f(d)), idle = (d: Device) => freeOutlets(p0, d).length > 0 && !p0.cables.some(c => c.from.device === d.id), dockFree = (d: Device) => d.ports.some(o => o.kind === 'data' && o.dir !== 'in' && /laptop/i.test(o.name) && !p0.cables.some(c => [c.from, c.to].some(e => e.device === d.id && e.port === o.id)));
+  const first = addDevice(p0, lang, template), ids = [first.id], notes: Text[] = []; let p = first.project;
+  if (template === 'laptop' && !spare('dock', dockFree) && !spare('psu', idle) && !spare('charger', idle)) {
+    const r = addDevice(p, lang, 'psu'), base = lang === 'pl' ? 'Zasilacz laptopa' : 'Laptop charger', same = p.devices.filter(d => d.name.startsWith(base)).length; ids.push(r.id); p = { ...r.project, devices: r.project.devices.map(d => (d.id === r.id ? { ...d, name: base + (same ? ` ${same + 1}` : '') } : d)) };
     notes.push(T('Dodano też zasilacz laptopa. Jeśli go nie masz, usuń go z listy.', 'A laptop charger was added too. Delete it from the list if you do not have one.'));
   }
-  if (template === 'tablet' && !has('charger')) { const r = addDevice(p, lang, 'charger'); ids.push(r.id); p = r.project; notes.push(T('Dodano też ładowarkę do tabletu. Jeśli jej nie masz, usuń ją z listy.', 'A charger for the tablet was added too. Delete it from the list if you do not have one.')); }
+  if (template === 'tablet' && !spare('charger', d => freeOutlets(p0, d).length > 0)) { const r = addDevice(p, lang, 'charger'); ids.push(r.id); p = r.project; notes.push(T('Dodano też ładowarkę do tabletu. Jeśli jej nie masz, usuń ją z listy.', 'A charger for the tablet was added too. Delete it from the list if you do not have one.')); }
   // stacja ładuje laptopa, więc zasilacz dodany wcześniej przez aplikację jest zbędny, o ile nikt nie wpisał długości jego kabli
   if (template === 'dock') {
     const psu = p.devices.find(d => d.template === 'psu' && (d.name === 'Zasilacz laptopa' || d.name === 'Laptop charger')), own = p.cables.filter(c => psu && [c.from.device, c.to.device].includes(psu.id));
@@ -29,8 +32,10 @@ export function addWired(p0: Project, lang: Lang, template: string): Added {
   }
   // nowa stacja przejmuje monitory od laptopa, ale tylko kable, których nikt jeszcze nie opisał
   if (template === 'dock') { const lap = new Set(p.devices.filter(d => d.template === 'laptop').map(d => d.id)), gone = new Set(p.cables.filter(c => c.kind === 'video' && lap.has(c.from.device) && c.owned === null).map(c => c.id)); p = { ...p, cables: p.cables.filter(c => !gone.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => gone.has(c))) }; }
-  const mains = p.devices.find(d => d.strip) ?? p.devices.find(isMains), need = ids.map(id => p.devices.find(d => d.id === id)!).filter(d => d.ports.some(o => o.kind === 'power' && o.dir === 'in') && !['laptop', 'tablet'].includes(d.template)).length;
-  if (mains && p.devices.filter(isMains).reduce((n, d) => n + freeOutlets(p, d).length, 0) < need) {
+  // listwa bierze prąd tylko ze ściany, cała reszta najpierw z listwy
+  if (template === 'strip' && !p.devices.some(d => isMains(d) && !d.strip)) { p = addDevice(p, lang, 'wall-power').project; notes.push(T('Dodano gniazdko w ścianie. Wpisz jego prawdziwe miejsce.', 'A wall outlet was added. Enter its real position.')); }
+  const from = p.devices.filter(d => isMains(d) && !(template === 'strip' && d.strip)), mains = from.find(d => d.strip) ?? from[0], need = ids.map(id => p.devices.find(d => d.id === id)!).filter(d => d.ports.some(o => o.kind === 'power' && o.dir === 'in') && !['laptop', 'tablet'].includes(d.template)).length;
+  if (mains && from.reduce((n, d) => n + freeOutlets(p, d).length, 0) < need) {
     const n = mains.ports.filter(o => o.kind === 'power' && o.dir === 'out').length + need, q = { ...mains, w: mains.strip ? Math.max(mains.w, 80 + n * 50) : mains.w };
     p = { ...p, devices: p.devices.map(d => (d.id === mains.id ? withOutlets(p, q, n, lang) : d)) };
     notes.push(T(`Zabrakło gniazd, więc „${mains.name}” ma ich teraz ${n}. Popraw, jeśli Twoja ma inaczej.`, `Sockets ran out, so “${mains.name}” now has ${n}. Correct this if yours differs.`));
@@ -58,12 +63,16 @@ export function targets(p: Project, d: Device, power: boolean): Device[] {
 }
 
 export type Changed = { ok: true; project: Project; notes: Text[] } | { ok: false; text: Text };
-/** Zmienia rodzaj kabla albo jego drugi koniec i sam dobiera porty. Nazwa wpisana ręcznie, kolor i pozostałe ustawienia zostają. */
-export function rewire(p: Project, lang: Lang, id: string, device: string, q: { to: string; cable: string }): Changed {
-  const old = p.cables.find(c => c.id === id)!, r = connect({ ...p, cables: p.cables.filter(c => c.id !== id) }, lang, { from: device, to: q.to, cable: q.cable, owned: old.owned });
+/** Zmienia drugi koniec kabla, a z `cable` także jego rodzaj, i sam dobiera porty. Bez `cable` wymiary wpisane przez użytkownika zostają. */
+export function rewire(p: Project, lang: Lang, id: string, device: string, q: { to: string; cable?: string }): Changed {
+  const old = p.cables.find(c => c.id === id)!, a = p.devices.find(d => d.id === device)!, b = p.devices.find(d => d.id === q.to)!, hint = guessCable(a, b);
+  const cable = q.cable ?? cableTemplate(old)?.id ?? (CABLES.find(x => x.id === hint && x.kind === old.kind) ?? CABLES.find(x => x.kind === old.kind)!).id;
+  const r = connect({ ...p, cables: p.cables.filter(c => c.id !== id) }, lang, { from: device, to: q.to, cable, owned: old.owned });
   if (!r.ok) return r;
-  const n = r.project.cables.find(c => c.id === r.id)!, same = n.kind === old.kind, next: Cable = { ...old, kind: n.kind, diameter: n.diameter, minBend: n.minBend, plugA: n.plugA, plugB: n.plugB, bendKnown: undefined, color: same ? old.color : n.color, from: n.from, to: n.to };
-  if (next.bendKnown === undefined) delete next.bendKnown;
+  const n = r.project.cables.find(c => c.id === r.id)!, ends = { from: n.from, to: n.to }; let next: Cable;
+  if (q.cable) { next = { ...old, ...ends, kind: n.kind, diameter: n.diameter, minBend: n.minBend, plugA: n.plugA, plugB: n.plugB, color: n.kind === old.kind ? old.color : n.color }; delete next.bendKnown; }
+  // wtyczki idą za swoim końcem, gdy kabel zmienia kierunek
+  else { const turned = (old.from.device === device) !== (n.from.device === device); next = { ...old, ...ends, ...(turned ? { plugA: old.plugB, plugB: old.plugA } : {}) }; }
   const project = { ...r.project, cables: p.cables.map(c => (c.id === id ? next : c)), locks: p.locks.filter(l => !l.cables.includes(id)) };
   return { ok: true, notes: r.notes, project: followNames(p, project) };
 }
