@@ -98,7 +98,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
   }
   if (s.channels.length || s.spools.length) out.push({ id: 'lids', phase: 'lids', ids: [...s.channels, ...s.spools].map(c => c.id), cables: [], title: T('Załóż pokrywy', 'Fit the lids'), lines: [T('Sprawdź, czy żaden kabel nie wystaje, i wciśnij pokrywy na podstawy o tych samych numerach.', 'Check that no cable sticks out and press the lids onto the bases with the same numbers.')] });
   for (const b of s.bundles) {
-    const e = b.path[b.path.length - 1], name = dev.get(b.device)!.name, hole = pr.desk.cutouts.find(q => q.id === b.hole)?.name;
+    /* przy zejściu na skos liczy się miejsce, w którym pęk mija krawędź, a nie to, gdzie kończy się pod blatem */ const e = (b.way === 'rear' ? b.path.filter(q => q[2] > 0).at(-1) : null) ?? b.path[b.path.length - 1], name = dev.get(b.device)!.name, hole = pr.desk.cutouts.find(q => q.id === b.hole)?.name;
     out.push({ id: `bundle-${b.id}`, phase: 'hide', ids: [b.id], cables: [], title: T(`Spleć kable w ${b.id}: ${name}`, `Braid the cables in ${b.id}: ${name}`), lines: [
       T(`W środku: ${b.cables.map(cname).join(', ')}.`, `Inside: ${b.cables.map(cname).join(', ')}.`),
       T(`Utnij rozcinany oplot ⌀${b.d} mm na ${mm(b.length)}. Załóż go z boku, zaczynając tuż za sprzętem, żeby wtyczki zostały na wierzchu.`, `Cut the split ⌀${b.d} mm sleeve to ${mm(b.length)}. Slip it on from the side, starting just behind the device, so the plugs stay outside.`),
