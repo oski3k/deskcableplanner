@@ -50,7 +50,7 @@ function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean
   if (q.turn) return null; const f = 13 * k, len = (n: string) => n.length * f * 0.56, wide = (n: string) => len(n) + 14 * k, l = list.filter(o => !o.wall).map(o => ({ ...o, w: wide(o.name), x: o.at[0] })).sort((a, b) => a.x - b.x);
   for (let n = 0; n < 24; n++) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], gap = b.x - a.x - (a.w + b.w) / 2; if (gap < 0) { a.x += gap / 2; b.x -= gap / 2; } }
   const all = list.filter(o => o.wall), walls = all.map(o => {
-    const w = len(o.name), spots = [{ x: o.r.x + o.r.width + 8 * k, y: o.r.y + o.r.height / 2 }, { x: o.r.x + o.r.width / 2 - w / 2, y: o.r.y - f * 0.8 }];
+    const w = len(o.name), spots = [{ x: o.r.x + o.r.width + 8 * k, y: o.r.y + o.r.height / 2 }, { x: o.r.x + o.r.width / 2 - w / 2, y: o.r.y - f * 0.8 }, { x: o.r.x - 8 * k - w, y: o.r.y + o.r.height / 2 }];
     const clear = (s: { x: number; y: number }) => !l.some(b => b.at[0] > s.x - 5 * k && b.at[0] < s.x + w + 5 * k) && !all.some(b => b.id !== o.id && b.r.x < s.x + w + 5 * k && b.r.x + b.r.width > s.x - 5 * k);
     return { ...o, ...(spots.find(clear) ?? spots[0]) };
   });
