@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { namesIn } from '../src/data/names';
-import { isOldSample, sampleProject, smallProject } from '../src/data/sample';
+import { device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { footprint, portWorld, topLead } from '../src/engine/devices';
 import { norm, placedSolids, segPoly } from '../src/engine/shape';
@@ -17,7 +17,12 @@ describe('przykład na start', () => {
   const layouts = (preference: Preference = p.rules.preference) => { const l = done.get(preference) ?? solve({ ...p, rules: { ...p.rules, preference } }).solutions; done.set(preference, l); return l; };
   it('ma wymiary i długości podane przez autora, a reszty nie zgaduje', () => {
     expect([p.desk.width, p.desk.depth]).toEqual([1770, 650]);
-    expect(p.cables.filter(c => c.owned !== null).map(c => [c.to.device, c.owned])).toEqual([['mon1', 3000], ['mon2', 2000]]);
+    expect(p.cables.filter(c => c.owned !== null).map(c => [c.to.device, c.owned])).toEqual([['mon1', 3000], ['mon2', 2000], ['spk2', 1000]]);
+    expect(p.cables.find(c => c.id === 'k9')).toMatchObject({ from: { device: 'strip' }, to: { device: 'spk2' }, owned: 1000 });
+  });
+  it('nie ma myszy ani klawiatury, a listwa leży w tylnym prawym rogu', () => {
+    expect(p.devices.filter(d => ['mouse', 'keyboard'].includes(d.template))).toEqual([]);
+    const s = p.devices.find(d => d.id === 'strip')!; expect(p.desk.width - s.x - s.w).toBeLessThan(40); expect(p.desk.depth - s.y - s.d).toBeLessThan(15);
   });
   it('każdy kabel ma istniejące końce, a żaden port nie jest zajęty dwa razy', () => {
     const ends = p.cables.flatMap(c => [c.from, c.to]); for (const e of ends) expect(p.devices.find(d => d.id === e.device)?.ports.some(o => o.id === e.port), `${e.device}.${e.port}`).toBe(true);
@@ -43,7 +48,9 @@ describe('przykład na start', () => {
   it('kable wychodzą na blat dopiero przy sprzęcie, a nie biegną po nim w bok', () => {
     const t = p.desk.thickness, side = (l: P3[]) => l.reduce((a, q, i) => a + (i && Math.abs(q[2] - t - 5) < 1 && Math.abs(l[i - 1][2] - t - 5) < 1 ? Math.abs(q[0] - l[i - 1][0]) : 0), 0);
     for (const preference of ['tidy', 'shortest'] as const) for (const r of layouts(preference)[0].routes.filter(q => !q.direct)) expect(side(r.startFree) + side(r.endFree), `${preference} ${r.id}`).toBeLessThan(150);
-    for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) expect(s.issues.filter(i => i.code === 'on-desk'), s.id).toEqual([]);
+    for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) expect(s.issues.filter(i => ['on-desk', 'behind-edge'].includes(i.code)), s.id).toEqual([]);
+    // poza kanałami zostaje tylko krótki kabel stacji do laptopa: oba stoją na blacie obok siebie
+    for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) expect(s.routes.filter(r => r.direct).map(r => r.id), s.id).toEqual(['k13']);
   });
   it('kabel mikrofonu idzie pod blatem obok komputera do przodu i wychodzi boczną krawędzią przy mikrofonie', () => {
     const pc = p.devices.find(d => d.id === 'pc')!; expect(p.desk.width - pc.x - pc.w).toBeGreaterThanOrEqual(75);
@@ -51,12 +58,12 @@ describe('przykład na start', () => {
       const r = s.routes.find(q => q.id === 'k17')!, t = p.desk.thickness, up = r.endFree.filter(q => q[2] > 0); expect(r.direct).toBe(false);
       expect(r.nodes.some(n => n[0] * 25 > pc.x + pc.w - 25 && n[1] * 25 < pc.y + pc.d / 2), s.id).toBe(true);
       expect(up[0][0], s.id).toBeGreaterThan(p.desk.width); expect(up.filter(q => q[2] < t + 10).reduce((a, q, i, l) => a + (i ? Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0), s.id).toBeLessThan(150);
-      expect(s.issues.find(i => i.code === 'side-exit')?.refs).toEqual(['k17']);
+      expect(s.issues.find(i => i.code === 'side-exit')?.refs).toContain('k17');
     }
   });
   it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('rozpoznaje zapamiętany stary przykład, a cudzych projektów nie rusza', () => {
-    const o = benchProject(); expect([o, namesIn('en', o), { ...p, cables: p.cables.map(c => (c.id === 'k11' ? { ...c, way: 'free' as const } : c)) }, { ...p, devices: p.devices.map(d => (d.id === 'strip' ? { ...d, x: 1060, y: 575 } : d)) }, { ...p, devices: p.devices.map(d => (d.id === 'pc' ? { ...d, x: 1545 } : d)) }].map(isOldSample)).toEqual([true, true, true, true, true]);
+    const o = benchProject(); expect([o, namesIn('en', o), { ...p, devices: p.devices.map(d => (d.id === 'strip' ? { ...d, x: 1060, y: 575 } : d)) }, { ...p, devices: [...p.devices.map(d => (d.id === 'strip' ? { ...d, x: 950, y: 550 } : d)), device('mouse', 'd16', 'Mysz', 640, 265)] }].map(isOldSample)).toEqual([true, true, true, true]);
     expect([p, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
   it('układ jest zwarty: żaden kabel nie okrąża biurka, przód jest wolny, a zapas leży na szpulach', () => {

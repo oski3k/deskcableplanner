@@ -5,7 +5,7 @@ import { bundleOf, inBundle, liveBundles, planBundles, tieKey, type Left } from 
 import { makeChannels } from './channels';
 import { placeDevices, type Placement } from './devices';
 import { planDrops } from './drops';
-import { TOPSIDE, deviceName, directPath, endCands, lattice, sideExit, type Direct, type Lattice } from './ends';
+import { TOPSIDE, deviceName, directPath, endCands, lattice, sideExit, astray, type Direct, type Lattice } from './ends';
 import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { busyCells, freePath, openLength, planCoils, planSpools, shortage } from './lengths';
 import { makePlates, firmCells, minimalCells } from './plates';
@@ -235,10 +235,10 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   }
   routes.clear(); top1.forEach((v, k) => routes.set(k, v)); net.build(routes);
   for (const id of order) if (!routes.has(id) && holes.has(id)) { cables.get(id)!.canCut = true; tryRoute(id); }
-  // kabel za krótki na drogę pod blatem idzie po wierzchu, jeśli tam sięgnie lepiej
+  // poza kanałem idzie tylko kabel, który pod blatem w ogóle nie sięga: najpierw po tylnej krawędzi, a po wierzchu dopiero, gdy i to za daleko
   for (const id of order) {
-    const c = own.get(id)!, k = lack(id, routes.get(id)); if (!k || runLocks.has(id) || c.via.length) continue;
-    const path = freePath(pr, pl, c); if (path && shortage(c, polyLen(path), pr.rules.slack) < k) { direct.set(id, { path, why: 'short' }); routes.delete(id); cables.delete(id); }
+    const c = own.get(id)!, k = lack(id, routes.get(id)); if (k < 2 || runLocks.has(id) || c.via.length) continue;
+    const path = [true, false].map(rim => freePath(pr, pl, c, rim)).find(l => l && shortage(c, polyLen(l), pr.rules.slack) < k); if (path) { direct.set(id, { path, why: 'short' }); routes.delete(id); cables.delete(id); }
   }
   for (const [id, d] of near) if (cables.has(id) && (!routes.has(id) || lack(id, routes.get(id)))) { direct.set(id, d); routes.delete(id); cables.delete(id); }
   // wysokości kanałów i zgięcia w pełnych wiązkach
@@ -369,8 +369,9 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   const bundles = realBundles(routes, d.placement.bundles ?? []), bom = makeBom(pack, plates, ch.list, holders, drops, spools, bundles);
   const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack, drops), ...bundleIssues(pr, bundles, d.placement.left as Map<string, Left> | undefined)];
   for (const c of ch.list) if (c.spec.cuts?.length) issues.push({ level: 'info', code: 'cut', refs: [c.id], text: T(`W ${c.id} kabel wchodzi przez boczne wycięcie, bo T się tam nie mieści.`, `In ${c.id} a cable enters through a side cutout because a T does not fit there.`), fix: T('Odsuń urządzenie od tego kanału o 2–3 pola i ułóż ponownie.', 'Move the device 2–3 cells away from that channel and route again.') });
-  const above = [...d.routes].filter(([, r]) => (r.a.top ?? 0) + (r.b.top ?? 0) > TOP_SAY).map(([id]) => pr.cables.find(c => c.id === id)!);
-  if (above.length) issues.push({ level: 'info', code: 'on-desk', refs: above.map(c => c.id), text: T(`Częściowo po blacie idą: ${above.map(c => `„${c.name}”`).join(', ')}. Pod blatem nie ma dla nich dogodnej drogi.`, `Partly on top of the desk: ${above.map(c => `“${c.name}”`).join(', ')}. There is no convenient way for them underneath.`), fix: T('Odsuń listwę i inny sprzęt pod blatem o 5–10 cm od tylnej krawędzi albo dodaj przelotkę przy urządzeniu.', 'Move the strip and other gear under the desk 5–10 cm away from the back edge, or add a grommet near the device.') });
+  const stray = routes.filter(r => !r.direct).map(r => ({ c: pr.cables.find(c => c.id === r.id)!, ...astray(pr, r) })), above = stray.filter(q => q.top > TOP_SAY).map(q => q.c), rim = stray.filter(q => q.edge > TOP_SAY).map(q => q.c);
+  if (above.length) issues.push({ level: 'info', code: 'on-desk', refs: above.map(c => c.id), text: T(`Częściowo po blacie idą: ${above.map(c => `„${c.name}”`).join(', ')}. Pod blatem nie ma dla nich dogodnej drogi.`, `Partly on top of the desk: ${above.map(c => `“${c.name}”`).join(', ')}. There is no convenient way for them underneath.`), fix: T('Odsuń biurko od ściany albo dodaj przelotkę przy urządzeniu.', 'Move the desk away from the wall, or add a grommet near the device.') });
+  if (rim.length) issues.push({ level: 'info', code: 'behind-edge', refs: rim.map(c => c.id), text: T(`Dłuższym kawałkiem idą za krawędzią blatu, poza kanałami: ${rim.map(c => `„${c.name}”`).join(', ')}. Na biurku nie leżą, ale pod blatem są za krótkie albo nie mają przejścia.`, `A longer stretch runs behind the edge of the desk, outside the channels: ${rim.map(c => `“${c.name}”`).join(', ')}. They do not lie on the desk, but underneath they are too short or have no way through.`), fix: T('Przypnij je do krawędzi klipsami. Żeby je schować, użyj dłuższych kabli albo odsuń listwę i inny sprzęt od tylnej krawędzi.', 'Clip them to the edge. To hide them, use longer cables or move the strip and other gear away from the rear edge.') });
   const slung = [...d.routes].filter(([, r]) => Math.max(hangs(r.a), hangs(r.b)) > HANG_SAY).map(([id]) => pr.cables.find(c => c.id === id)!);
   if (slung.length) issues.push({ level: 'info', code: 'hanging', refs: slung.map(c => c.id), text: T(`Dłuższym kawałkiem wiszą luzem pod blatem: ${slung.map(c => `„${c.name}”`).join(', ')}.`, `A longer stretch hangs loose under the desk: ${slung.map(c => `“${c.name}”`).join(', ')}.`), fix: T('Te kable są za krótkie na drogę w kanale albo nie ma tam dla nich miejsca. Użyj dłuższych lub przysuń sprzęt.', 'These cables are too short to follow a channel, or there is no room for them there. Use longer ones or move the devices closer.') });
   const aside = routes.filter(r => sideExit(pr, r)).map(r => pr.cables.find(c => c.id === r.id)!);

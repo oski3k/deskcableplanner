@@ -13,7 +13,7 @@ export function gear(d: Device, used: Set<string>): THREE.Group {
   const ports = (z: number, t: number) => { const l = d.ports.filter(p => p.side === 'back' || p.side === 'front').map(p => box(p.offset - 6, p.side === 'front' ? -0.25 : D - 0.75, z, 12, 1, z + t, 0.4, 0)); if (l.length) put(merge(l), 0x050505, 0.8); };
   if (d.strip || d.template === 'strip') {
     put(box(0, 0, z0, w, D, z1, 9, 2.2), 0x1d1e21, 0.45);
-    const out = d.ports.filter(p => p.dir === 'out' && p.side !== 'bottom'), row = out.filter(p => p.side === 'front' || p.side === 'back'), at = row.length ? row.map(p => p.offset).sort((a, b) => a - b) : out.map((_, i) => (i + 0.5) * w / out.length), gap = Math.min(...at.slice(1).map((v, i) => v - at[i]), 50), R = Math.min(21.5, gap / 2 - 1, D / 2 - 4), k = R / 21.5, zf = under ? z0 : h, up = under ? 1 : -1;
+    const out = d.ports.filter(p => p.dir === 'out'), row = out.filter(p => p.side !== 'left' && p.side !== 'right'), at = row.length ? row.map(p => p.offset).sort((a, b) => a - b) : out.map((_, i) => (i + 0.5) * w / out.length), gap = Math.min(...at.slice(1).map((v, i) => v - at[i]), 50), R = Math.min(21.5, gap / 2 - 1, D / 2 - 4), k = R / 21.5, zf = under ? z0 : h, up = under ? 1 : -1;
     if (R < 6) return g; const face = (geo: THREE.BufferGeometry, x: number, y = D / 2, z = 0) => geo.scale(k, k, up).translate(x, y, zf + z * up), rim: THREE.BufferGeometry[] = [], well: THREE.BufferGeometry[] = [], pins: THREE.BufferGeometry[] = [], earth: THREE.BufferGeometry[] = [], plug: THREE.BufferGeometry[] = [];
     at.forEach(x => {
       const p = row.find(q => q.offset === x);

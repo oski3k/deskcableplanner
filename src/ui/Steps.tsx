@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isMains } from '../data/connect';
 import { addWired, ownGear } from '../data/guide';
-import { namesIn } from '../data/names';
 import { ARM, DEVICES, GROUPS, OBSTACLES, PRINTERS } from '../data/presets';
-import { sampleProject } from '../data/sample';
 import { arrangeIssues, clampAt, duplicate, keepCentre, settle } from '../engine/arrange';
 import { maxStraight } from '../engine/channels';
 import { footprint } from '../engine/devices';
@@ -11,7 +9,7 @@ import { buildGrid, gridIssues, gridKey } from '../engine/grid';
 import { projectSafety } from '../engine/safety';
 import type { CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
 import { fits } from '../engine/util';
-import { newId, useStore, type View } from '../state/store';
+import { newId, openSample, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import { Check, More, Num, Pick, Row, Seg, Txt } from './fields';
 import { useT } from './i18n';
@@ -141,13 +139,13 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
     </>}</Item>;
 }
 export function DevicesStep() {
-  const { t, lang } = useT(), pr = useStore(s => s.project), { edit, set, load, solve } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  const { t, lang } = useT(), pr = useStore(s => s.project), { edit, set, solve } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
   const add = (id: string) => { const r = addWired(useStore.getState().project, lang, id); edit(() => r.project); set({ sel: null, ...side(r.project.devices.find(d => d.id === r.id)!), msg: r.notes.length ? { pl: r.notes.map(n => n.pl).join(' '), en: r.notes.map(n => n.en).join(' ') } : null }); };
   return <>
     <Head title={t('Co masz na biurku?', 'What is on your desk?')}>{t('Klikaj, co masz. Potem przeciągnij rzeczy na rysunku tam, gdzie stoją.', 'Click what you have. Then drag things on the drawing to where they stand.')}</Head>
     <AddDevice add={add} />
     {own.length > 0 ? <section><h2>{t('Twój sprzęt', 'Your devices')} <span>{own.length}</span></h2><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>
-      : <p className="note">{t('Wolisz najpierw zobaczyć gotowy projekt?', 'Would you rather see a finished project first?')} <button className="link" onClick={() => { load(namesIn(lang, sampleProject())); set({ step: 'layout', view: 'bottom' }); solve(); }}>{t('Otwórz przykład', 'Open the example')}</button></p>}
+      : <p className="note">{t('Wolisz najpierw zobaczyć gotowy projekt?', 'Would you rather see a finished project first?')} <button className="link" onClick={() => { openSample(); set({ step: 'layout', view: 'bottom' }); solve(); }}>{t('Otwórz przykład', 'Open the example')}</button></p>}
     <Issues list={projectSafety(pr).filter(i => i.level !== 'info' && /* o ciężarze pod blatem mówi Układ i Montaż */ i.code !== 'heavy')} />
     <section><h2>{t('Blat i prąd', 'Desk and power')}</h2><DeskSize /><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</section>
     {own.length > 0 && <p className="note">{t('Wymiary sprzętu są typowe. Kliknij urządzenie, żeby wpisać swoje.', 'Device sizes are typical. Click a device to enter yours.')} {pack.plannerNotes[1] && t(pack.plannerNotes[1])}</p>}

@@ -102,6 +102,9 @@ export const withGrid = (s: Solution, lean: boolean): Solution => (s.lean === le
 export const useSolution = () => useStore(s => { const v = s.result?.solutions[s.variant]; return v ? withGrid(v, s.project.rules.minimalGrid) : null; });
 export const useStale = () => { const p = useStore(s => s.project), f = useStore(s => s.solvedFor); return f !== null && signature(p) !== f; };
 
+/** Wczytuje przykład i zapamiętuje jego wersję, żeby przeróbek użytkownika nie brać później za stary przykład. */
+export const openSample = () => { const s = useStore.getState(); write('sample', SAMPLE); s.load(namesIn(s.lang, sampleProject())); };
+
 export async function start() {
   const s = useStore.getState(); document.documentElement.lang = s.lang;
   const m = location.hash.match(/^#p=(.+)$/);
@@ -111,7 +114,7 @@ export async function start() {
     history.replaceState(null, '', location.pathname + location.search);
   } else if (isOldSample(s.project) && read('sample') !== SAMPLE) {
     // raz: kto po Cofnij woli stary przykład, ten go zachowa
-    write('sample', SAMPLE); s.load(namesIn(s.lang, sampleProject()));
+    openSample();
     s.set({ msg: { pl: 'Przykładowe biurko ma nową wersję. Poprzednia wróci po naciśnięciu Cofnij.', en: 'The example desk has a new version. Undo brings back the previous one.' } });
   }
   // w krokach z formularzem nic nie liczymy, dopóki ktoś nie poprosi o układ

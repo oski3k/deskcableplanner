@@ -115,8 +115,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     const c = pr.cables.find(q => q.id === id), line = new Poly(p); if (!c || !line.total) continue;
     add(new THREE.Mesh(tube(id, line, p, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.8)), cord(c.color)), { kind: 'cable', cable: id });
   }
-  // Przez szybę kabel ma pełny kolor: rysuje się po blacie, ale sprzęt przed nim nadal go zasłania.
-  if (o.glass) for (const q of root.children) if (q.userData.kind === 'cable') { q.renderOrder = 2; ((q as THREE.Mesh).material as THREE.Material).transparent = true; }
+  // Przez szybę kabel pod blatem widać przytłumiony, bo blat rysuje się po nim. Pełny kolor mają tylko odcinki nad blatem, więc od razu wiadomo, co leży na wierzchu.
   root.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
   return root;
 }

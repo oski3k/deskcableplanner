@@ -14,13 +14,18 @@ export { COIL_FROM };
 export const shortage = (c: Cable, length: number, slack: number) => (c.owned === null || c.owned >= length + 2 * slack ? 0 : c.owned >= length ? 1 : 2);
 
 const behind = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
-/** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze. */
-export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable): P3[] | null {
+/** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze. rim: między sprzętem na blacie po samej tylnej krawędzi, w połowie jej grubości, więc na biurku nic nie leży. */
+export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, rim = false): P3[] | null {
   const ends = [c.from, c.to].map(e => { const d = pr.devices.find(q => q.id === e.device), o = d?.ports.find(q => q.id === e.port), at = d && pl.placed.get(d.id); return d && o && at ? { d, w: portWorld(d, o, at.rect, at.rot) } : null; });
   const [a, b] = ends; if (!a || !b || a.d.zone === 'under' || b.d.zone === 'under') return null;
   const t = pr.desk.thickness, D = pr.desk.depth, fz = floorZ(pr), z = (e: typeof a) => (e.d.zone === 'top' ? t : fz + (e.d.zone === 'wall' ? e.d.z : 0)) + e.w.z;
   const lead = (e: typeof a): P3[] => (e.d.zone === 'top' ? topLead(pr, e.d, e.w) : [[e.w.x, e.w.y, z(e)]]), la = lead(a), lb = lead(b), A = la[0], B = lb[0], topA = a.d.zone === 'top', topB = b.d.zone === 'top';
   if (!topA && !topB) return [A, [A[0], A[1], fz + 5], [B[0], B[1], fz + 5], B];
+  if (rim && topA && topB) {
+    if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
+    const p = la[la.length - 1], q = lb[lb.length - 1], y = D + Math.min(pr.desk.wallGap / 2, c.diameter / 2 + 3); return [...la, [p[0], y, t + 5], [p[0], y, t / 2], [q[0], y, t / 2], [q[0], y, t + 5], ...lb.reverse()];
+  }
+  if (rim) return null;
   if (topA && topB) { const p = la[la.length - 1], q = lb[lb.length - 1], near = Math.min(D - 5, Math.max(p[1], q[1]) + 15);
     // gdy po drodze coś stoi, kabel idzie za tym sprzętem, przy tylnej krawędzi
     const y = topBlocked(pr, pl.placed, [a.d.id, b.d.id])(p[0], near, q[0], near) ? D - 5 : near; return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
@@ -28,6 +33,9 @@ export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable): 
   const [l, v] = topA ? [la, B] : [lb, A], u = l[l.length - 1], yb = D + Math.min(pr.desk.wallGap / 2, 10), path: P3[] = [...l, [u[0], yb, t + 5], [u[0], yb, v[2]], v];
   return topA ? path : path.reverse();
 }
+
+/** Czy kabel bez kanału biegnie po tylnej krawędzi blatu, a nie po wierzchu. */
+export const onRim = (pr: Project, r: Pick<CableRoute, 'direct' | 'startFree'>) => r.direct && r.startFree.some(p => p[2] === pr.desk.thickness / 2 && p[1] > pr.desk.depth);
 
 export interface Busy { a: Uint8Array; /** czy pole ma siatkę, w którą wejdzie łącznik */ grid(i: number, j: number): boolean }
 export function busyCells(g: Grid, pl: Placement, channels: { cells: Cell[] }[], allow: (k: number) => boolean = k => g.s[k] === OK): Busy {
@@ -48,7 +56,7 @@ export function openLength(pr: Project, g: Grid, r: CableRoute, W: number): numb
   if (r.direct && r.why !== 'near') return 0; const c = pr.cables.find(q => q.id === r.id)!, half = r.direct ? 0 : W * g.p / 2, D = pr.desk.depth, on = (x: number) => Math.min(pr.desk.width, Math.max(0, x));
   return [[c.from.device, r.startFree] as const, [c.to.device, [...r.endFree].reverse()] as const].reduce((sum, [id, p]) => {
     const under = pr.devices.find(d => d.id === id)?.zone === 'under'; let l = 0;
-    for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(on(a[0]) - on(b[0]), Math.min(D, a[1]) - Math.min(D, b[1])); }
+    for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (a[1] > D && b[1] > D) continue; /* za tylną krawędzią, poza blatem: liczy się jako droga w bok */ if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(on(a[0]) - on(b[0]), Math.min(D, a[1]) - Math.min(D, b[1])); }
     return sum + Math.max(0, l - half);
   }, 0);
 }
@@ -117,7 +125,8 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
   const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), need = new Map(routes.map(r => [r.id, r])), zone = (id: string) => pr.devices.find(d => d.id === id)?.zone;
   for (const r of routes) {
     const c = cab.get(r.id)!, k = shortage(c, r.length, pr.rules.slack);
-    if (r.why === 'short') out.push({ level: 'info', code: 'outside', refs: [c.id], text: T(`„${c.name}” jest za krótki na drogę pod blatem, więc idzie poza kanałem.`, `“${c.name}” is too short to go under the desk, so it runs outside the channels.`), fix: T('Z dłuższym kablem można go schować w kanale.', 'With a longer cable it could be hidden in a channel.') });
+    if (r.why === 'short' && onRim(pr, r)) out.push({ level: 'info', code: 'outside', refs: [c.id], text: T(`„${c.name}” jest za krótki na drogę pod blatem, więc idzie po tylnej krawędzi biurka.`, `“${c.name}” is too short to go under the desk, so it runs along the rear edge.`), fix: T('Na blacie nie leży, ale przypnij go do krawędzi klipsami. Dłuższy kabel da się schować w kanale.', 'It does not lie on the desk, but clip it to the edge. A longer cable could be hidden in a channel.') });
+    else if (r.why === 'short') out.push({ level: 'info', code: 'outside', refs: [c.id], text: T(`„${c.name}” jest za krótki na drogę pod blatem, więc idzie poza kanałem.`, `“${c.name}” is too short to go under the desk, so it runs outside the channels.`), fix: T('Z dłuższym kablem można go schować w kanale.', 'With a longer cable it could be hidden in a channel.') });
     if (r.why === 'nopass') out.push({ level: 'warn', code: 'outside', refs: [c.id], text: T(`„${c.name}” nie ma jak zejść pod blat, więc idzie po wierzchu.`, `“${c.name}” has no way to get under the desk, so it runs on top.`), fix: T('Dodaj przelotkę albo odsuń biurko od ściany, żeby schować ten kabel.', 'Add a grommet or move the desk away from the wall to hide this cable.') });
     if (!k) continue;
     const swap = pr.cables.find(o => { const q = need.get(o.id); return o.id !== c.id && q && o.kind === c.kind && o.diameter === c.diameter && JSON.stringify([o.plugA, o.plugB]) === JSON.stringify([c.plugA, c.plugB]) && o.owned !== null && o.owned >= r.needed && c.owned! >= q.needed; });
@@ -129,7 +138,7 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
   }
   // bez długości nie wiadomo, ile kabla zostanie, więc szpuli nie zgadujemy
   const blind = pr.rules.hide ? routes.filter(r => !r.direct && cab.get(r.id)!.owned === null) : [];
-  if (blind.length) out.push({ level: 'info', code: 'length-unknown', refs: blind.map(r => r.id), text: T(`Kable bez podanej długości: ${blind.length}. Układ nie ma dla nich szpul.`, `Cables with no length given: ${blind.length}. The layout has no spools for them.`), fix: T('Wpisz ich długości w kroku Kable, a nadmiar trafi na szpule.', 'Enter their lengths in the Cables step and the excess goes onto spools.') });
+  if (blind.length) out.push({ level: 'info', code: 'length-unknown', refs: blind.map(r => r.id), text: T(`Kable bez podanej długości: ${blind.length}. Układ przyjmuje dla nich długość w sam raz, więc nic nie trzeba zwijać.`, `Cables with no length given: ${blind.length}. The layout assumes just the right length, so there is nothing to coil.`), fix: T('Ile kupić, widać przy każdym kablu. Jeśli masz już kabel, wpisz jego długość w kroku Kable.', 'Each cable shows what to buy. If you already have the cable, enter its length in the Cables step.') });
   const long = routes.filter(r => r.coil), lost = long.filter(r => !r.coil!.at && !r.direct), wound = long.filter(r => r.coil!.spools.length).length, loose = long.length - wound, names = (w: NonNullable<CableRoute['coil']>['why']) => long.filter(r => r.coil!.why === w).map(r => cab.get(r.id)!.name);
   if (long.length) out.push({ level: 'info', code: 'too-long', refs: long.slice(0, 1).map(r => r.id), text: T(`Za długie kable: ${long.length}. Do zwinięcia zostaje razem ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`, `Cables longer than needed: ${long.length}. Total spare length to coil: ${mm(long.reduce((a, r) => a + r.coil!.spare, 0))}.`), fix: T(`${wound ? `Na szpulach: ${wound}. ` : ''}${loose ? `W luźnych zwojach z opaską rzepową: ${loose}. ` : ''}Miejsca są na rysunku.`, `${wound ? `On spools: ${wound}. ` : ''}${loose ? `In loose coils with a hook-and-loop strap: ${loose}. ` : ''}The drawing shows where they go.`) });
   const say = (w: Parameters<typeof names>[0], pl: string, en: string, fpl: string, fen: string) => { const l = names(w); if (l.length) out.push({ level: 'info', code: `spool-${w}`, refs: [long.find(r => r.coil!.why === w)!.id], text: T(`${pl}: ${l.map(n => `„${n}”`).join(', ')}.`, `${en}: ${l.map(n => `“${n}”`).join(', ')}.`), fix: T(fpl, fen) }); };
