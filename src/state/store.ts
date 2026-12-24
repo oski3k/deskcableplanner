@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { BRAND } from '../config/brand';
-import { followNames } from '../data/connect';
+import { dropRefs, followNames } from '../data/connect';
 import { freshProject, ownGear } from '../data/guide';
 import { namesIn } from '../data/names';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
@@ -35,6 +35,8 @@ const saved = (() => { const s = read('project'); if (!s) return null; try { ret
 export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, rules: { ...p.rules, minimalGrid: false }, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
 /** Projekt nigdy nie zmienia się w miejscu, więc odcisk liczymy raz na wersję, a nie przy każdym rysowaniu. */
 const signs = new WeakMap<Project, string>();
+/** Z którego wczytania pochodzi dana wersja projektu. Cofanie nie rusza odhaczonych części, ale tylko w obrębie jednego biurka: po powrocie do poprzedniego wracają jego własne. */
+const lines = new WeakMap<Project, object>(), across = (now: Project, to: Project): Project => { const l = lines.get(to), p = lines.get(now) === l ? { ...to, progress: now.progress } : to; if (l) lines.set(p, l); return p; }, keep = (from: Project, to: Project) => { const l = lines.get(from); if (l) lines.set(to, l); };
 let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
@@ -48,14 +50,14 @@ export const useStore = create<State>((set, get) => ({
   lang: lang0, unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), n = followNames(s.project, f(s.project)); if (n === s.project) return;
+    const s = get(), n = dropRefs(s.project, followNames(s.project, f(s.project))); if (n === s.project) return;
     // przeciąganie i pisanie w jednym polu to jeden krok cofania
     const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
-    set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
+    keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
   },
-  undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: { ...p, progress: s.project.progress }, past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
-  redo() { const s = get(), p = s.future[0]; if (p) set({ project: { ...p, progress: s.project.progress }, past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },
-  load(p) { const s = get(); s.cancel(); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); s.set({ intro: false }); },
+  undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
+  redo() { const s = get(), p = s.future[0]; if (p) set({ project: across(s.project, p), past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },
+  load(p) { const s = get(); s.cancel(); lines.set(p, {}); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); s.set({ intro: false }); },
   set(q) { set(q); if (q.lang) { write('lang', q.lang); document.documentElement.lang = q.lang; } if (q.unit) write('unit', q.unit); if (q.intro === false) write('intro', '1'); },
   solve() {
     get().cancel(); const p = get().project, sig = signature(p);
@@ -72,7 +74,7 @@ export const useStore = create<State>((set, get) => ({
     worker.postMessage(p);
   },
   cancel() { worker?.terminate(); worker = null; if (get().running) set({ running: false }); },
-  mark(key, field, n) { const p = get().project, o = p.progress[key] ?? { printed: 0, mounted: 0 }; set({ project: { ...p, progress: { ...p.progress, [key]: { ...o, [field]: Math.max(0, n) } } } }); },
+  mark(key, field, n) { const p = get().project, o = p.progress[key] ?? { printed: 0, mounted: 0 }, q = { ...p, progress: { ...p.progress, [key]: { ...o, [field]: Math.max(0, n) } } }; keep(p, q); set({ project: q }); },
   place(id, q, tag = '') {
     // zablokowana cała trasa nie pasuje do urządzenia w nowym miejscu
     const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
