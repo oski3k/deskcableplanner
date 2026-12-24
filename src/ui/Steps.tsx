@@ -14,7 +14,7 @@ import { PORT_COLORS } from './Drawing';
 import { Check, More, Num, Pick, Row, Seg, Slide, Txt } from './fields';
 import { useT } from './i18n';
 import { Icon } from './icons';
-import { Reveal } from './motion';
+import { Reveal, type Lazy } from './motion';
 import { CableForm, LengthPick, Outlets, PlaceBox, PowerBox, Turn } from './Place';
 import { CableChannel, ChannelChoice, WireBox } from './Wire';
 
@@ -23,9 +23,9 @@ export const Head = ({ title, children }: { title: string; children?: ReactNode 
 export const Fact = ({ k, v }: { k: string; v: ReactNode }) => <div><dt>{k}</dt><dd>{v}</dd></div>;
 export const Dash = ({ c }: { c: string }) => <i className="dash" style={{ background: c }} aria-hidden="true" />;
 /** Pozycja listy: jedna linia, a po wybraniu rozwinięcie między dwiema czarnymi kreskami. */
-export function Item({ name, info, on, pick, del, dash, bad, children }: { name: string; info?: string; on: boolean; pick: () => void; del?: () => void; dash?: string; bad?: boolean; children?: ReactNode }) {
+export function Item({ name, info, on, pick, del, dash, bad, children }: { name: string; info?: string; on: boolean; pick: () => void; del?: () => void; dash?: string; bad?: boolean; children?: Lazy }) {
   const { t } = useT();
-  return <li className={`item${on ? ' on' : ''}`}><button className="line" aria-expanded={on} onClick={pick}>{dash && <Dash c={dash} />}<span className="nm">{name || '–'}</span>{info && <span className={`in${bad ? ' bad' : ''}${/\d/.test(info) ? '' : ' txt'}`}>{info}</span>}</button><Reveal open={on}><div className="item-b">{children}{del && <button className="quiet del" onClick={del}>{t('Usuń', 'Delete')}</button>}</div></Reveal></li>;
+  return <li className={`item${on ? ' on' : ''}`}><button className="line" aria-expanded={on} onClick={pick}>{dash && <Dash c={dash} />}<span className="nm">{name || '–'}</span>{info && <span className={`in${bad ? ' bad' : ''}${/\d/.test(info) ? '' : ' txt'}`}>{info}</span>}</button><Reveal open={on}>{() => <div className="item-b">{typeof children === 'function' ? children() : children}{del && <button className="quiet del" onClick={del}>{t('Usuń', 'Delete')}</button>}</div>}</Reveal></li>;
 }
 /** „+ Dodaj”: jedna opcja działa od razu, kilka otwiera listę w panelu. */
 export function Add({ label, options }: { label: string; options: [string, string, () => void][] }) {
@@ -93,11 +93,11 @@ const side = (d: { zone: Zone }): { view?: View } => (d.zone === 'top' ? { view:
 /** Lista wzorów z podziałem na grupy i wyszukiwarką. */
 function AddDevice({ add }: { add: (id: string) => void }) {
   const { t, lang } = useT(), [open, setOpen] = useState(false), [q, setQ] = useState(''), plain = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l'), ask = plain(q.trim()), hit = DEVICES.filter(x => !ask || plain(`${x.name.pl} ${x.name.en} ${x.find ?? ''}`).includes(ask)), take = (id: string) => { setOpen(false); setQ(''); add(id); };
-  return <div className="add"><button className="quiet strong" aria-expanded={open} onClick={() => setOpen(!open)}>+ {t('Dodaj urządzenie', 'Add a device')}</button><Reveal open={open}><div className="pickdev">
+  return <div className="add"><button className="quiet strong" aria-expanded={open} onClick={() => setOpen(!open)}>+ {t('Dodaj urządzenie', 'Add a device')}</button><Reveal open={open}>{() => <div className="pickdev">
     <div className="field"><input type="search" aria-label={t('Szukaj urządzenia', 'Search devices')} placeholder={t('Szukaj, np. monitor', 'Search, e.g. monitor')} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ask && hit.length) take(hit[0].id); }} /></div>
     {GROUPS.map(([g, n]) => { const l = hit.filter(x => x.group === g); return l.length > 0 && <div key={g} role="group" aria-label={n[lang]}><span className="lab">{n[lang]}</span><div className="kinds">{l.map(x => <button key={x.id} onClick={() => take(x.id)}>{x.name[lang]}</button>)}</div></div>; })}
     {!hit.length && <div className="none"><p className="note">{t('Nie ma takiego wzoru. Dodaj własne urządzenie i wpisz jego wymiary.', 'No such preset. Add a custom device and enter its size.')}</p><div className="kinds"><button onClick={() => take('custom')}>{t('Własne urządzenie', 'Custom device')}</button></div></div>}
-  </div></Reveal></div>;
+  </div>}</Reveal></div>;
 }
 export function DevicesStep() {
   const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), { edit, set } = useStore.getState(), pack = getSystem(pr.system);
@@ -113,7 +113,7 @@ export function DevicesStep() {
   return <>
     <Head title={t('Sprzęt', 'Devices')}>{t('Przeciągnij urządzenie, obróć je okrągłym uchwytem albo wpisz liczby.', 'Drag a device, turn it with the round handle, or type the numbers.')}</Head>
     <PowerBox />
-    <section><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{pr.devices.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={hit.has(d.id) ? t('kolizja', 'clash') : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit.has(d.id)} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) }))}>
+    <section><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{pr.devices.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={hit.has(d.id) ? t('kolizja', 'clash') : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit.has(d.id)} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) }))}>{() => <>
       {on && <WireBox only={d.id} />}
       <Txt label={t('Nazwa', 'Name')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />
       <Pick label={t('Gdzie stoi', 'Where it is')} value={d.zone} set={v => move(d, v)} options={zones} />
@@ -131,7 +131,7 @@ export function DevicesStep() {
       {d.zone === 'under' && <More title={t('Mocowanie i chłodzenie', 'Mounting and cooling')}><Seg value={d.mount} set={v => dv(d.id, d.pinned ? keepCentre(d, { mount: v }) : { mount: v }, 'mt')} options={[['holder', t('Drukowany uchwyt', 'Printed holder')], ['own', t('Mocuję po swojemu', 'My own mounting')]]} /><Num label={t('Wolne miejsce na chłodzenie', 'Free space for cooling')} value={d.airGap} max={300} set={v => dv(d.id, { airGap: v }, 'ag')} /><Check label={t('To jest listwa zasilająca', 'This is a power strip')} value={d.strip} set={v => dv(d.id, { strip: v }, 'st')} /></More>}
       {(d.pinned || d.zone !== 'under') && <Check label={t('Zablokuj miejsce', 'Lock position')} hint={t('Nie przesuniesz go przypadkiem na rysunku.', 'It cannot be moved by accident on the drawing.')} value={d.fixed} set={v => dv(d.id, { fixed: v }, 'fx')} />}
       <button className="quiet" onClick={() => copy(d)}>{t('Duplikuj', 'Duplicate')}</button>
-    </Item>; })}</ul>
+    </>}</Item>; })}</ul>
     <AddDevice add={add} /></section>
     <Issues list={projectSafety(pr).filter(i => i.level !== 'info')} />
     <p className="note">{t('Wymiary wzorów są typowe. Zmierz swój sprzęt i popraw liczby.', 'Preset sizes are typical. Measure your gear and correct the numbers.')} {pack.plannerNotes[1] && t(pack.plannerNotes[1])}</p>
@@ -147,7 +147,7 @@ export function CablesStep() {
     {!pr.cables.length && <p className="note">{t('Nie ma jeszcze żadnego kabla.', 'There are no cables yet.')}</p>}
     <ChannelChoice />
     <WireBox />
-    <section><ul className="list" aria-label={t('Połączenia', 'Connections')}>{pr.cables.map(c => <Item key={c.id} dash={c.color} name={`${dn(c.from.device)} → ${dn(c.to.device)}`} info={(c.owned === null ? t('długość?', 'length?') : metres(c.owned)) + (c.solo === undefined ? '' : c.solo ? t(', własna', ', own') : t(', wspólna', ', shared'))} on={sel?.t === 'cable' && sel.id === c.id} pick={() => set({ sel: sel?.t === 'cable' && sel.id === c.id ? null : { t: 'cable', id: c.id }, tool: 'select' })} del={() => edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) }))}>
+    <section><ul className="list" aria-label={t('Połączenia', 'Connections')}>{pr.cables.map(c => <Item key={c.id} dash={c.color} name={`${dn(c.from.device)} → ${dn(c.to.device)}`} info={(c.owned === null ? t('długość?', 'length?') : metres(c.owned)) + (c.solo === undefined ? '' : c.solo ? t(', własna', ', own') : t(', wspólna', ', shared'))} on={sel?.t === 'cable' && sel.id === c.id} pick={() => set({ sel: sel?.t === 'cable' && sel.id === c.id ? null : { t: 'cable', id: c.id }, tool: 'select' })} del={() => edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) }))}>{() => <>
       <Txt label={t('Nazwa', 'Name')} value={c.name} set={v => cb(c.id, { name: v }, 'n')} />
       <LengthPick value={c.owned} set={(v, typed) => cb(c.id, { owned: v }, typed ? 'ol' : '')} />
       <Pick label={t('Jaki kabel', 'Cable type')} value={cableTemplate(c)?.id ?? ''} set={v => { const tp = CABLES.find(x => x.id === v); if (tp) cb(c.id, { kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, bendKnown: undefined, plugA: tp.plugA, plugB: tp.plugB, color: c.kind === tp.kind ? c.color : KIND_COLORS[tp.kind][0] }, 'tp'); }} options={[...(cableTemplate(c) ? [] : [['', t('Własne wymiary', 'Own dimensions')] as [string, string]]), ...CABLES.map((x): [string, string] => [x.id, x.name[lang]])]} />
@@ -158,7 +158,7 @@ export function CablesStep() {
         {(['plugA', 'plugB'] as const).map(k => <div key={k}><span className="lab">{k === 'plugA' ? t('Wtyczka na początku', 'Plug at the start') : t('Wtyczka na końcu', 'Plug at the end')}</span><Row n={3}><Num label={t('Szerokość', 'Width')} value={c[k].w} min={2} max={100} set={v => cb(c.id, { [k]: { ...c[k], w: v } }, k + 'w')} /><Num label={t('Wysokość', 'Height')} value={c[k].h} min={2} max={100} set={v => cb(c.id, { [k]: { ...c[k], h: v } }, k + 'h')} /><Num label={t('Długość', 'Length')} value={c[k].l} min={5} max={150} set={v => cb(c.id, { [k]: { ...c[k], l: v } }, k + 'l')} /></Row></div>)}</More>
       <More title={t('Punkty przejścia', 'Waypoints') + (c.via.length ? ` (${c.via.length})` : '')}><p className="note">{t('Kabel przejdzie przez wskazane pola w podanej kolejności.', 'The cable will pass through these cells in order.')}</p><div className="kinds"><button aria-pressed={tool === 'via'} onClick={() => set({ tool: tool === 'via' ? 'select' : 'via', view: 'bottom' })}>{tool === 'via' ? t('Zakończ wskazywanie', 'Finish picking') : t('Wskaż na rysunku', 'Pick on the drawing')}</button>{c.via.length > 0 && <button onClick={() => cb(c.id, { via: [] }, 'v0')}>{t('Usuń punkty', 'Clear points')}</button>}</div></More>
       {pr.locks.some(l => l.cables.includes(c.id)) && <div className="kinds"><button onClick={() => useStore.getState().clearLocks(c.id)}>{t('Odblokuj trasę', 'Unlock route')}</button></div>}
-    </Item>)}</ul>
+    </>}</Item>)}</ul>
       <div className="add"><button className="quiet strong" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? t('Zwiń formularz', 'Hide the form') : `+ ${t('Dodaj kabel', 'Add a cable')}`}</button><Reveal open={adding}><CableForm link={<button type="button" className="link" onClick={() => set({ tool: 'link', sel: null, view: useStore.getState().view === 'top' ? 'top' : 'bottom' })}>{t('Wskaż porty na rysunku', 'Pick ports on the drawing')}</button>} /></Reveal></div>
       {(tool === 'link' || !sol || stale) && <div className="legend">{KINDS(t).map(([k, n]) => <span key={k}><i style={{ background: PORT_COLORS[k] }} />{n}</span>)}{tool === 'link' && <button className="link" onClick={() => set({ tool: 'select' })}>{t('Zakończ łączenie', 'Finish connecting')}</button>}</div>}
     </section>

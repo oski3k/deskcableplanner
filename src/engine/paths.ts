@@ -39,8 +39,10 @@ export function smooth(p: P3[], step = 5): P3[] {
   for (let i = 1; i + 2 < ext.length; i++) {
     const [a, b, c, d] = [ext[i - 1], ext[i], ext[i + 1], ext[i + 2]], t1 = Math.sqrt(dist(a, b)) || 1, t2 = t1 + (Math.sqrt(dist(b, c)) || 1), t3 = t2 + (Math.sqrt(dist(c, d)) || 1), n = Math.max(1, Math.ceil(dist(b, c) / step));
     for (let k = 1; k <= n; k++) {
-      const t = t1 + (t2 - t1) * k / n, mix = (u: P3, v: P3, x: number, y: number) => u.map((q, m) => (q * (y - t) + v[m] * (t - x)) / (y - x)) as P3;
-      const A = mix(a, b, 0, t1), B = mix(b, c, t1, t2), C = mix(c, d, t2, t3); out.push(mix(mix(A, B, 0, t2), mix(B, C, t1, t3), t1, t2));
+      // Liczone na zwykłych liczbach, bo podczas przeciągania to tysiące punktów na klatkę.
+      const t = t1 + (t2 - t1) * k / n, o: [number, number, number] = [0, 0, 0];
+      for (let m = 0; m < 3; m++) { const A = (a[m] * (t1 - t) + b[m] * t) / t1, B = (b[m] * (t2 - t) + c[m] * (t - t1)) / (t2 - t1), C = (c[m] * (t3 - t) + d[m] * (t - t2)) / (t3 - t2), D = (A * (t2 - t) + B * t) / t2, E = (B * (t3 - t) + C * (t - t1)) / (t3 - t1); o[m] = (D * (t2 - t) + E * (t - t1)) / (t2 - t1); }
+      out.push(o);
     }
   }
   return out;

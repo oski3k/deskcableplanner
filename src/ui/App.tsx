@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BRAND } from '../config/brand';
 import { namesIn } from '../data/names';
@@ -10,10 +10,13 @@ import { getSystem } from '../systems';
 import { Pills } from './fields';
 import { useT } from './i18n';
 import { Icon, Mark } from './icons';
-import Plan from './Plan';
+import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
-import { AssemblyPanel, CableList, LayoutPanel, PartsPage } from './Result';
-import { CablesStep, DevicesStep, DeskStep } from './Steps';
+import * as R from './Result';
+import * as S from './Steps';
+
+// Każda część sama słucha tego, czego potrzebuje, więc zmiana w stanie nie rysuje od nowa całego okna.
+const Plan = memo(PlanBody), AssemblyPanel = memo(R.AssemblyPanel), CableList = memo(R.CableList), LayoutPanel = memo(R.LayoutPanel), PartsPage = memo(R.PartsPage), CablesStep = memo(S.CablesStep), DevicesStep = memo(S.DevicesStep), DeskStep = memo(S.DeskStep);
 
 const save = (name: string, body: string, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'projekt';

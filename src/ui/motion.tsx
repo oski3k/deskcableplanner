@@ -17,16 +17,20 @@ export function tween(ms: number, step: (k: number) => void, done?: () => void):
 /** Wskaźnik, który przejeżdża pod wybrany przycisk grupy (klasa `glide`). Położenie trafia do zmiennych CSS. */
 export function useGlide<T extends HTMLElement>() {
   const ref = useRef<T>(null);
+  const was = useRef<[Element | null | undefined, string]>([undefined, '']);
+  // Pomiar położenia zmusza przeglądarkę do przeliczenia strony, więc po zwykłym rysowaniu robimy go tylko, gdy wybór się zmienił.
+  const check = () => { const b = ref.current?.querySelector(':scope > [aria-pressed=true], :scope > [aria-selected=true]') ?? null, s = ref.current?.textContent ?? ''; if (was.current[0] === b && was.current[1] === s) return; was.current = [b, s]; place(); };
   const place = () => { const el = ref.current, b = el?.querySelector<HTMLElement>(':scope > [aria-pressed=true], :scope > [aria-selected=true]'); if (!el) return; el.style.setProperty('--gx', `${b?.offsetLeft ?? 0}px`); el.style.setProperty('--gw', `${b?.offsetWidth ?? 0}px`); };
-  useLayoutEffect(place);
+  useLayoutEffect(check);
   useEffect(() => { const el = ref.current!, ro = new ResizeObserver(place), id = requestAnimationFrame(() => el.classList.add('live')); ro.observe(el); void document.fonts?.ready.then(place); return () => { ro.disconnect(); cancelAnimationFrame(id); }; }, []);
   return ref;
 }
 
 /** Rozwijanie w pionie. Przy zamykaniu treść zostaje do końca ruchu, potem znika z drzewa. */
-export function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
+export type Lazy = ReactNode | (() => ReactNode);
+export function Reveal({ open, children }: { open: boolean; /** funkcja, gdy treści nie warto tworzyć, póki jest zwinięta */ children: Lazy }) {
   const [live, setLive] = useState(open), first = useRef(open);
   useEffect(() => { if (open) { setLive(true); return; } first.current = false; const h = setTimeout(() => setLive(false), calm() ? 0 : 190); return () => clearTimeout(h); }, [open]);
   if (!open && !live) return null;
-  return <div className={`reveal ${open ? (first.current ? '' : 'in') : 'out'}`} inert={!open}><div>{children}</div></div>;
+  return <div className={`reveal ${open ? (first.current ? '' : 'in') : 'out'}`} inert={!open}><div>{typeof children === 'function' ? children() : children}</div></div>;
 }

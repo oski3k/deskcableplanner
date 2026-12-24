@@ -40,6 +40,8 @@ function runOf(s: Solution, c: ChannelInst): Run | null {
 }
 const snap = (v: number) => Math.round(v / 5) * 5;
 const NONE = new Set<string>();
+/** Cały układ. Zawsze ten sam obiekt, żeby przejście między krokami nie budowało identycznego modelu od nowa. */
+const WHOLE: SceneOptions = {};
 
 /** Rysunek i model to ten sam obraz: od spodu, z góry i w 3D zmienia się tylko kamera. Napisy i wymiary leżą nad nim. */
 export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar?: boolean }) {
@@ -80,8 +82,8 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   /* ---- model ---- */
   useEffect(() => { let on = true, made: World | null = null; import('../three/world').then(m => { if (!on) return; made = new m.World(canvas.current!); setWorld(made); }).catch(() => { if (on) setFailed(true); }); return () => { on = false; made?.dispose(); }; }, []);
   useLayoutEffect(() => { if (world && sz) world.size(sz[0], sz[1], Math.min(2, devicePixelRatio || 1)); }, [world, sz]);
-  const opt = useMemo((): SceneOptions => { if (step === 'desk') return { gear: false, ...(mesh ? { board: okCells(g) } : {}) }; if (!live) return { board: okCells(g), at: sol }; if (!build) return {}; const past = steps.slice(0, n + 1); return { ids: new Set(past.flatMap(s => s.ids)), cables: new Set(past.flatMap(s => s.cables)) }; }, [step, mesh, live, build, g, steps, n]);
-  const shape = JSON.stringify([pr.desk, pr.obstacles.map(o => ({ ...o, name: '' })), pr.devices.map(d => ({ ...d, name: '', ports: d.ports.map(o => ({ ...o, name: '' })) })), pr.cables.map(o => [o.id, o.from, o.to, live ? o.color + o.diameter : ''])]), before = useRef<{ sol: Solution | null; n: number; opt: SceneOptions | null }>({ sol: null, n: -1, opt: null }), busy = drag?.k === 'move' || drag?.k === 'spin';
+  const opt = useMemo((): SceneOptions => { if (step === 'desk') return { gear: false, ...(mesh ? { board: okCells(g) } : {}) }; if (!live) return { board: okCells(g), at: sol }; if (!build) return WHOLE; const past = steps.slice(0, n + 1); return { ids: new Set(past.flatMap(s => s.ids)), cables: new Set(past.flatMap(s => s.cables)) }; }, [step, mesh, live, build, g, steps, n]);
+  const shape = useMemo(() => JSON.stringify([pr.desk, pr.obstacles.map(o => ({ ...o, name: '' })), pr.devices.map(d => ({ ...d, name: '', ports: d.ports.map(o => ({ ...o, name: '' })) })), pr.cables.map(o => [o.id, o.from, o.to, live ? o.color + o.diameter : ''])]), [pr.desk, pr.obstacles, pr.devices, pr.cables, live]), before = useRef<{ sol: Solution | null; n: number; opt: SceneOptions | null }>({ sol: null, n: -1, opt: null }), busy = drag?.k === 'move' || drag?.k === 'spin';
   useLayoutEffect(() => {
     if (!world || busy) return; const b = before.current, fresh = live && b.sol !== sol, next = build && cur && n === b.n + 1; before.current = { sol: live ? sol : b.sol, n: build ? n : -1, opt };
     world.build(pr, live ? sol : null, pack, opt, next ? new Set([...cur.ids, ...cur.cables]) : fresh && !build ? 'all' : null);

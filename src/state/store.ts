@@ -30,7 +30,9 @@ const write = (k: string, v: string) => { try { localStorage.setItem(`${K}:${k}`
 const saved = (() => { const s = read('project'); if (!s) return null; try { return readProject(JSON.parse(s)); } catch { return null; } })();
 
 /** Odcisk danych, które wpływają na układ. Odhaczanie, zmiana nazwy projektu, miejsce siedzenia i blokada sprzętu nie unieważniają wyniku. */
-export const signature = (p: Project) => JSON.stringify({ ...p, name: '', progress: null, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) });
+export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
+/** Projekt nigdy nie zmienia się w miejscu, więc odcisk liczymy raz na wersję, a nie przy każdym rysowaniu. */
+const signs = new WeakMap<Project, string>();
 let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
@@ -85,7 +87,11 @@ export const useStore = create<State>((set, get) => ({
 const pinned = (p: Project, s: Solution) => p.devices.map(d => { const q = d.zone === 'under' && !d.pinned ? s.devices.find(x => x.id === d.id) : null; return q ? { ...d, pinned: true, x: q.rect.x, y: q.rect.y, rot: q.rot } : d; });
 
 let last: Project | null = null;
-useStore.subscribe(s => { if (s.project !== last) { last = s.project; write('project', JSON.stringify(s.project)); } });
+let saving: ReturnType<typeof setTimeout> | 0 = 0;
+const flush = () => { if (saving) { clearTimeout(saving); saving = 0; write('project', JSON.stringify(last)); } };
+/** Zapis czeka na chwilę spokoju, żeby nie wstrzymywać przeciągania. Zamknięcie lub schowanie karty zapisuje od razu. */
+useStore.subscribe(s => { if (s.project !== last) { last = s.project; clearTimeout(saving); saving = setTimeout(flush, 250); } });
+if (typeof document !== 'undefined') { addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); }
 
 export const useSolution = () => useStore(s => s.result?.solutions[s.variant] ?? null);
 export const useStale = () => { const p = useStore(s => s.project), f = useStore(s => s.solvedFor); return f !== null && signature(p) !== f; };

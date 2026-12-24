@@ -11,7 +11,7 @@
 .pplan svg { font-family: var(--sans); }
 .tool-erase, .tool-restore, .tool-erase-rect, .tool-restore-rect, .tool-avoid, .tool-via { cursor: crosshair; }
 .hit, .hit *, .ground { fill: transparent; stroke: none; } .chan, .wire, .step-devices .hit, .step-desk .hit { cursor: pointer; } .step-devices .hit:active, .step-desk .hit:active { cursor: grabbing; }
-.wire path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .wire .grab, .rat .grab { stroke: transparent; stroke-width: 14px; fill: none; transition: stroke var(--t1); } .wire .grab { mix-blend-mode: soft-light; } .step-layout .wire:hover .grab { stroke: rgba(255, 255, 255, .8); }
+.wire path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .wire .grab, .rat .grab { stroke: transparent; stroke-width: 14px; fill: none; transition: stroke var(--t1); } .step-layout .wire:hover .grab { stroke: rgba(255, 255, 255, .8); mix-blend-mode: soft-light; }
 .step-layout .chan:hover path { fill: rgba(22, 22, 22, .1); } .step-devices .hit:hover rect, .step-devices .hit:hover path, .step-desk .hit:hover rect, .step-desk .hit:hover ellipse { fill: rgba(255, 255, 255, .16); }
 
 .chip rect { fill: #fff; } .chip.dark rect { fill: var(--ink); } .chip.dark text { fill: #fff; } .chip { pointer-events: none; }
