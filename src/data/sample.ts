@@ -34,7 +34,6 @@ export function sampleProject(): Project {
   const p = emptyProject(), D = 650, wall = D + 100;
   p.name = 'Przykładowe biurko';
   p.desk = { ...p.desk, width: 1770, depth: D, thickness: 50, wallGap: 100, sitStand: true, heightMin: 720, heightMax: 1180, seat: { x: 930, y: -250 } };
-  p.rules.preference = 'shortest'; // przy połączonej sieci kanały okrążały biurko przodem
   p.obstacles = [
     { id: 'o1', name: 'Noga lewa', kind: 'leg', x: 330, y: 60, w: 80, d: 400, h: 700, margin: 10 }, { id: 'o2', name: 'Noga prawa', kind: 'leg', x: 1360, y: 60, w: 80, d: 400, h: 700, margin: 10 },
     { id: 'o3', name: 'Belka ramy', kind: 'beam', x: 410, y: 300, w: 950, d: 50, h: 40, margin: 5 }];

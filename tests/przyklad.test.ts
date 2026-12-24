@@ -4,14 +4,17 @@ import { isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { footprint, portWorld, topLead } from '../src/engine/devices';
 import { norm, outline, placedSolids, segPoly } from '../src/engine/shape';
-import { solve } from '../src/engine/solve';
+import { netsOf, solve } from '../src/engine/solve';
+import type { Preference, Solution } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
 import { readProject } from '../src/state/io';
 import { getSystem } from '../src/systems';
 import { benchProject } from './biurko';
 
 describe('przykład na start', () => {
-  const p = sampleProject();
+  const p = sampleProject(), done = new Map<string, Solution[]>();
+  /** Układy przykładu, liczone raz na cel. */
+  const layouts = (preference: Preference = p.rules.preference) => { const l = done.get(preference) ?? solve({ ...p, rules: { ...p.rules, preference } }).solutions; done.set(preference, l); return l; };
   it('ma wymiary i długości podane przez autora, a reszty nie zgaduje', () => {
     expect([p.desk.width, p.desk.depth]).toEqual([1770, 650]);
     expect(p.cables.filter(c => c.owned !== null).map(c => [c.to.device, c.owned])).toEqual([['mon1', 3000], ['mon2', 2000]]);
@@ -35,7 +38,7 @@ describe('przykład na start', () => {
     const size = (id: string) => { const d = p.devices.find(q => q.id === id)!; return [d.w, d.d, d.h]; }; expect(size('spk1')).toEqual(size('spk2')); expect(size('spk1')[2]).toBeGreaterThan(size('spk1')[0]);
     const at = (id: string) => p.cables.filter(c => [c.from.device, c.to.device].includes(id)).map(c => [c.from.device, c.to.device].find(d => d !== id)).sort();
     expect(at('spk2')).toEqual(['pc', 'spk1', 'strip']); expect(at('spk1')).toEqual(['spk2']);
-    const l = solve(p).solutions[0].routes.find(r => r.id === 'k11')!.startFree, low = p.devices.filter(d => d.zone === 'top' && !d.arm && d.lift < 12 && !d.id.startsWith('spk'));
+    const l = layouts()[0].routes.find(r => r.id === 'k11')!.startFree, low = p.devices.filter(d => d.zone === 'top' && !d.arm && d.lift < 12 && !d.id.startsWith('spk'));
     for (const d of low) l.slice(1).forEach((b, i) => expect(segPoly(l[i][0], l[i][1], b[0], b[1], outline(d, { x: d.x, y: d.y, ...footprint(d) }, d.rot)), d.id).toBe(false));
   });
   it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
@@ -43,7 +46,16 @@ describe('przykład na start', () => {
     const o = benchProject(); expect([o, namesIn('en', o), { ...p, cables: p.cables.map(c => (c.id === 'k11' ? { ...c, way: 'auto' as const } : c)) }].map(isOldSample)).toEqual([true, true, true]);
     expect([p, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
+  it('układ jest zwarty: żaden kabel nie okrąża biurka, przód jest wolny, a zapas leży na szpulach', () => {
+    for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) {
+      const cells = [...new Set(s.channels.flatMap(c => c.cells.map(String)))].map(q => q.split(',').map(Number)); expect(cells.length * 25, s.id).toBeLessThan(2500);
+      expect(cells.filter(q => q[1] * 25 < p.desk.depth * 0.4), s.id).toEqual([]); for (const r of s.routes) expect(r.channelLength, `${s.id} ${r.id}`).toBeLessThan(1000);
+      expect(s.routes.find(r => r.id === 'k7')!.coil!.spools.length, s.id).toBeGreaterThan(0);
+    }
+    expect(netsOf(layouts('tidy')[0].channels)).toBeLessThan(netsOf(layouts('shortest')[0].channels));
+  });
+  it('mówi, że bez długości kabla nie dobierze szpuli', () => { expect(layouts()[0].issues.find(i => i.code === 'length-unknown')?.refs).toContain('k15'); });
   it('wszystkie kable mają drogę i układ przechodzi kontrolę', () => {
-    for (const s of solve(p).solutions) { expect(s.failed.map(f => f.cable)).toEqual([]); expect(s.issues.filter(i => i.level === 'error')).toEqual([]); expect(validate(p, s, getSystem(p.system))).toEqual([]); }
+    for (const s of layouts()) { expect(s.failed.map(f => f.cable)).toEqual([]); expect(s.issues.filter(i => i.level === 'error')).toEqual([]); expect(validate(p, s, getSystem(p.system))).toEqual([]); }
   });
 });

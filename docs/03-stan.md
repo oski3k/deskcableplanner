@@ -6,7 +6,7 @@ Stan na 2026-12-24.
 
 - Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
-- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód, poza kanałami, przy tylnej krawędzi. Oba stoją pionowo. Układ liczy się z ustawieniem „Najkrótsze kable”.
+- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód, poza kanałami, przy tylnej krawędzi. Oba stoją pionowo. Układ liczy się z ustawieniem „Połączona sieć”.
   Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
@@ -26,6 +26,9 @@ Stan na 2026-12-24.
   szuka kolizji, przerw, przepełnienia, zbyt ciasnych zakrętów i elementów za dużych na drukarkę.
 - Cel „Połączona sieć” (domyślny w nowych projektach): wspólny kanał z zakrętami L i C, trójnikami T i krzyżakami X zamiast osobnych
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
+- Układ jest zwarty w każdym celu: płaci się za każdy milimetr kanału, za nadłożoną drogę, za kanał w przedniej części blatu i za każde nowe miejsce,
+  w którym kable wychodzą z kanału. Kabel, który nadkłada ponad 400 mm, układany jest od nowa przed pozostałymi. Na przykładzie „Połączona sieć” ma dzięki temu
+  1350 mm kanału zamiast 5375 mm i 16 elementów zamiast 47. Zapas poza szpulą kosztuje tyle samo w każdym celu. Kable bez podanej długości nie dostają szpul i układ o tym mówi.
 - We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.

@@ -9,7 +9,7 @@ export interface RCable {
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;
   starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
-export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi bokiem względem portu */ side: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number }
+export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi bokiem względem portu */ side: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number }
 export interface Route { nodes: number[]; a: Cand; b: Cand; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
 /** Szpula, której potrzebuje kabel: długość boku i najgrubszy cudzy kabel, jaki może przejść pod zwojem. */
 export interface Want { n: number; room: number }
@@ -41,7 +41,7 @@ export class Net {
   private dist = new Float64Array(0); private prev = new Int32Array(0);
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
-    readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array) {
+    readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my)) {
     const n = mx * my;
     this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n);
     this.flown = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
@@ -161,7 +161,7 @@ export class Net {
     const { W, rmax, mask } = this, N = this.mx * this.my, F = 2 * rmax + 1, VV = c.via.length + 1, want = c.spools ?? [], LY = VV * (want.length + 1), S = N * 4 * F * LY;
     if (this.dist.length < S) { this.dist = new Float64Array(S); this.prev = new Int32Array(S); }
     const dist = this.dist, prev = this.prev; dist.fill(Infinity, 0, S);
-    const goal = new Map<number, number>(), endCost = c.ends.map(e => { let k = e.cost; for (const n of e.over) k += this.under(n, w); return k; }); c.ends.forEach((e, i) => { const o = goal.get(e.n); if (o === undefined || endCost[o] > endCost[i]) goal.set(e.n, i); });
+    const goal = new Map<number, number>(), endCost = c.ends.map(e => { let k = e.cost + this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; }); c.ends.forEach((e, i) => { const o = goal.get(e.n); if (o === undefined || endCost[o] > endCost[i]) goal.set(e.n, i); });
     const startOf = new Map<number, number>(); c.starts.forEach((e, i) => { const o = startOf.get(e.n); if (o === undefined || c.starts[o].cost > e.cost) startOf.set(e.n, i); });
     const heapK: number[] = [], heapV: number[] = [];
     const push = (k: number, v: number) => { let i = heapK.length; heapK.push(k); heapV.push(v); while (i) { const p = (i - 1) >> 1; if (heapK[p] < k || (heapK[p] === k && heapV[p] <= v)) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = k; heapV[i] = v; };
@@ -174,7 +174,7 @@ export class Net {
     const sideOpen = (n: number, m: number) => m === 5 ? this.isOpen(this.step(n, 1)) || this.isOpen(this.step(n, 3)) : this.isOpen(this.step(n, 0)) || this.isOpen(this.step(n, 2));
     /** Kara, gdy kabel po wyjściu z kanału musi zawrócić w stronę portu. */
     const awkward = (e: Cand, out: number) => { const [x, y] = e.dir, t = x * DX[out] + y * DY[out]; return x === 0 && y === 0 ? 0 : t < -0.3 ? 90 : t < 0.3 ? w.side : 0; };
-    const overs = (e: Cand) => { let k = 0; for (const n of e.over) k += this.under(n, w); return k; };
+    const overs = (e: Cand) => { let k = this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; };
     let best = limit, found = false, bestS = -1, bestZero = -1;
     // A*: najtańszy możliwy koszt do końca, policzony transformatą odległości; przy szpulach zakłada nowe kanały, bo dokładne szukanie trwa tam kilka razy dłużej
     const low = pitch * (w.len * (c.bonus ? 0.7 : 1) + (want.length ? w.fresh : 0)), h = new Float64Array(N).fill(Infinity), { mx, my } = this;
@@ -195,7 +195,7 @@ export class Net {
         if (!l.some(q => this.bonus(c.id, q))) k += 0; else k -= pitch * w.len * 0.3;
       } else {
         if (c.area > this.cap) return;
-        k += pitch * w.fresh;
+        k += pitch * w.fresh + this.toll[m];
         if (!mask[m]) for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.nodeCables.has(q)) k += w.near; }
         if (!mask[m] && this.flown[m]) k += w.over;
       }
@@ -222,7 +222,7 @@ export class Net {
       for (let i = 0, m = first; i < size; i++, m = this.step(m, o)) {
         if (isMid(i, size)) for (const d of [o, back]) if (mask[m] & (1 << d) && this.clear(m, d) < 1) return null;
         const e = this.step(m, back) < 0 ? undefined : this.edge(m, back); if (e !== undefined && (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return null;
-        k += pitch * (w.len + (e !== undefined && this.edgeCables.has(e) ? 0 : w.fresh)); run.push(m);
+        k += pitch * (w.len + (e !== undefined && this.edgeCables.has(e) ? 0 : w.fresh)) + this.toll[m]; run.push(m);
         for (let b = 1, q = this.step(m, s); b < deep; b++, q = this.step(q, s)) drum.push(q);
       }
       const q = { l: { run, drum, o, s, room }, k }; spots.set(key, q); return q;
@@ -307,6 +307,8 @@ export class Net {
   }
   /** Koszt luźnego odcinka nad węzłem: nad cudzym kanałem albo nad szpulą, która wystaje niżej. */
   private under(n: number, w: Weights) { return this.nodeCables.has(n) ? w.over : this.extra[n] ? w.over * 4 : 0; }
+  /** Wspólny wylot kilku kabli jest za darmo, każdy następny kosztuje. */
+  private gate(n: number, w: Weights) { return this.exits[n] ? 0 : w.gate; }
   /** Czy te kable przejdą prosto przez szpulę: jedną warstwą na dnie, pod zwojem. */
   passes(ids: string[], room: number) { const d = ids.map(i => this.cables.get(i)!.d); return d.every(q => q <= room) && d.reduce((a, q) => a + q, 0) <= this.pack.channel.innerWidth(1) - 1; }
   /** Stawia szpule na gotowej, zablokowanej trasie, jeśli ma dość długie proste odcinki tylko dla siebie. Wymaga sieci zbudowanej razem z tą trasą. */
