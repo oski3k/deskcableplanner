@@ -1,5 +1,5 @@
 import type { ChannelSpec, SystemPack } from '../systems/types';
-import type { BomRow, ChannelInst, DropInst, HolderInst, PlateInst, SpoolInst } from './types';
+import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, SpoolInst } from './types';
 import { T } from './util';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
@@ -11,8 +11,10 @@ export const spoolKey = (s: Pick<SpoolInst, 'spec'>) => `S:${s.spec.n}`;
 /** Z czego składa się jedno zejście: klucz pozycji i liczba sztuk. */
 export const dropParts = (q: DropInst, pack: SystemPack): [string, number][] => q.kind === 'sleeve' ? [[`Z:sleeve:${q.d}:${q.length}`, 1]] : [['Z:link', q.links], ['Z:top', 1], ['Z:foot', 1], ['Z:screw', pack.drop.chain.screws]];
 
+export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
+
 /** Lista powstaje z tych samych instancji, z których rysowany jest model 3D. */
-export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = []): BomRow[] {
+export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = []): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
   const one = T('Element', 'Part');
@@ -28,6 +30,7 @@ export function makeBom(pack: SystemPack, plates: PlateInst[], channels: Channel
     sleeve: q => ({ group: 'buy', info: pack.drop.sleeve(q.d, q.length), mass: 0, prints: [], thumb: { drop: 'sleeve' } }),
   };
   for (const q of drops) for (const [key, n] of dropParts(q, pack)) for (let i = 0; i < n; i++) add(key, q.id, () => what[key.split(':')[1]](q));
+  for (const b of bundles) add(bundleKey(b), b.id, () => ({ group: 'buy', info: pack.drop.braid(b.d, b.length), mass: 0, prints: [], thumb: { drop: 'braid' } }));
   const snaps = [...channels, ...holders, ...spools].reduce((s, c) => s + c.snaps.length, 0), screws = plates.reduce((s, p) => s + p.screws.length, 0);
   if (snaps) rows.set('snap', { key: 'snap', group: 'mounts', info: pack.snap.info, qty: snaps, ids: [], mass: pack.snap.mass, prints: [{ label: one, size: pack.snap.size }], thumb: { snap: true } });
   if (screws) rows.set('screw', { key: 'screw', group: 'buy', info: pack.screw.info, qty: screws, ids: [], mass: 0, prints: [], thumb: { screw: true } });

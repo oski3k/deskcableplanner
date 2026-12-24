@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { solve } from '../src/engine/solve';
 import { validate } from '../src/engine/validate';
 import { multiboard } from '../src/systems/multiboard';
-import { mixedProject, randomProject, strictProject } from './random';
+import { mixedProject, randomProject, strictProject, tiedProject } from './random';
 
 /** Każdy plik losowe-N sprawdza swój kawałek, dzięki czemu vitest liczy je równolegle. Razem 320 biurek. */
 export function randomDesks(from: number, count: number) {
@@ -36,5 +36,17 @@ export function mixedDesks(from: number, count: number) {
       const p = mixedProject(i), r = solve(p, undefined, 2); expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0);
       for (const s of r.solutions) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
     }
+  }, 240000);
+}
+
+/** Kable spięte w plecionki, także przy komputerze z sześcioma kablami. Kabel poza plecionką musi być nazwany. */
+export function tiedDesks(from: number, count: number) {
+  it(`spięte biurka ${from}–${from + count - 1}: wspólna droga każdej plecionki`, () => {
+    let tied = 0;
+    for (let i = from; i < from + count; i++) {
+      const p = tiedProject(i), r = solve(p, undefined, 2); expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0); tied += r.solutions[0].bundles.length;
+      for (const s of r.solutions) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
+    }
+    expect(tied).toBeGreaterThan(0);
   }, 240000);
 }

@@ -3,8 +3,9 @@ import { buildGrid, clamps, OK } from './grid';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
 import type { Cell, ChannelInst, HolderInst, Project, Rect, Solution } from './types';
-import { channelKey, dropParts, holderKey, plateKey, spoolKey } from './bom';
+import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from './bom';
 import { runsHot } from './boxes';
+import { liveBundles } from './bundles';
 import { COIL_FROM, woundBend } from './spools';
 import { outline, polyHit, rectPoly, rotOf, segPoly } from './shape';
 import { DX, DY, fits, segHits } from './util';
@@ -49,6 +50,22 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (area > (q.kind === 'chain' ? C.inner.w * C.inner.h * fillLimit(pr) : Math.PI * q.d ** 2 / 4) + 1e-6) err.push(`${q.id} przepełnione`);
     for (const a of q.cables) { for (const b of q.cables) if (a < b && !compatible(a, b)) err.push(`${a} i ${b} razem w ${q.id}`); const r = s.routes.find(o => o.id === a), x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2; if (r && !r.direct && ![...r.startFree, ...r.endFree].some(p => Math.hypot(p[0] - x, p[1] - y) < 1 && Math.abs(p[2] - q.foot) < 1)) err.push(`${a} omija ${q.id}`); }
   }
+  // plecionki: wspólna droga każdego kabla, jedno przejście, w którym pęk się mieści, i jasna lista tych, które zostały poza nią
+  const through = new Map<string, number>();
+  for (const b of s.bundles) {
+    const l = b.cables.map(i => cab.get(i)!), sum = l.reduce((a, c) => a + Math.PI * c.diameter ** 2 / 4, 0), run = b.path.reduce((a, p, i) => (i ? a + Math.hypot(...p.map((v, m) => v - b.path[i - 1][m])) : 0), 0), e = b.path[b.path.length - 1];
+    if (l.length < 2 || new Set(b.cables).size !== l.length) err.push(`${b.id}: za mało kabli`); if (sum > Math.PI * b.d ** 2 / 4) err.push(`${b.id} przepełnione`); if (b.length < run) err.push(`${b.id} za krótkie`);
+    for (const i of b.cables) {
+      const c = cab.get(i)!, r = s.routes.find(o => o.id === i), p = r && (c.from.device === b.device ? r.startFree : [...r.endFree].reverse()); if (c.from.device !== b.device && c.to.device !== b.device) err.push(`${i}: obcy kabel w ${b.id}`);
+      if (!p || r.direct || !b.path.every((q, n) => p[n + 1] && Math.hypot(...q.map((v, m) => v - p[n + 1][m])) < 1)) err.push(`${i} omija ${b.id}`);
+      for (const j of b.cables) if (i < j && pairRule(pr, i, j) === 'apart') err.push(`${i} i ${j} razem w ${b.id}`);
+    }
+    if (b.way === 'grommet') { const h = pr.desk.cutouts.find(o => o.id === b.hole); if (!h || b.d > Math.min(h.w, h.d) || Math.hypot(e[0] - h.x - h.w / 2, e[1] - h.y - h.d / 2) > 1) err.push(`${b.id} nie przechodzi przez przelotkę`); else { const a = (through.get(h.id) ?? 0) + b.d ** 2 * Math.PI / 4; through.set(h.id, a); if (a > (h.round ? Math.PI * Math.min(h.w, h.d) ** 2 / 4 : h.w * h.d)) err.push(`${h.id}: za ciasno na plecionki`); } }
+    else if (b.way === 'rear') { if (b.d > pr.desk.wallGap || e[1] < pr.desk.depth) err.push(`${b.id} nie mieści się za blatem`); }
+    else if (!b.cells.length) err.push(`${b.id} bez miejsca pod blatem`);
+    for (const c of b.cells) { if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`${b.id} poza siatką`); if (holderCells.has(k(c)) || dropCells.has(k(c))) err.push(`${b.id} na zajętym miejscu ${k(c)}`); dropCells.set(k(c), b.id); }
+  }
+  for (const b of liveBundles(pr)) for (const c of b.cables) if (!s.bundles.some(q => q.device === b.device && q.cables.includes(c.id)) && !s.issues.some(q => q.code === 'bundle-left' && q.refs?.includes(c.id))) err.push(`${c.id}: poza plecionką bez ostrzeżenia`);
   for (const c of s.channels) {
     const q = pack.channel.prints(c.spec);
     if (!fits(q.base, pr.printer) || !fits(q.lid, pr.printer)) err.push(`${c.id} nie mieści się na drukarce`);
@@ -153,7 +170,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     mates.forEach((m, i) => { const w = s.routes.find(x => x.coil === m)!, n = mates[i + 1]; if (n && m.z! + m.rows! * cab.get(w.id)!.diameter > n.z! + 0.01) err.push(`${key}: zwoje w tej samej warstwie`); }); for (const a of ids) for (const b of ids) if (a < b && !compatible(a, b)) err.push(`${a} i ${b} razem w ${key}`);
   }
   coils.forEach(({ id, b }, i) => {
-    for (const q of s.drops) if (hit(b, q.rect)) err.push(`${id}: zwój na zejściu ${q.id}`);
+    for (const q of [...s.drops, ...s.bundles]) if (q.rect && hit(b, q.rect)) err.push(`${id}: zwój na zejściu ${q.id}`);
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: zwój poza blatem`);
     for (const c of s.channels) if (c.cells.some(q => hit(b, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P }))) err.push(`${id}: zwój na kanale ${c.id}`);
     for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under' && (d.rot % 90 ? polyHit(rectPoly(b), tilted(d), 0.5) : hit(b, d.outer))) err.push(`${id}: zwój na urządzeniu ${d.id}`);
@@ -185,7 +202,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
 
   // lista = model
   const want = new Map<string, number>(); const inc = (q: string) => want.set(q, (want.get(q) ?? 0) + 1);
-  s.spools.forEach(q => inc(spoolKey(q))); s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q, pack).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
+  s.bundles.forEach(b => inc(bundleKey(b))); s.spools.forEach(q => inc(spoolKey(q))); s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q, pack).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
   const have = new Map(s.bom.filter(r => r.ids.length).map(r => [r.key, r.qty]));
   if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('lista części nie zgadza się z modelem');
   const snaps = [...s.channels, ...s.holders, ...s.spools].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);

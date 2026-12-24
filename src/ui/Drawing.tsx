@@ -1,7 +1,7 @@
 import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { placedNow, portWorld } from '../engine/devices';
 import { buildGrid, gridKey, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
-import { cableShapes } from '../engine/paths';
+import { bundleShape, cableShapes } from '../engine/paths';
 import { bounds, outline, toDesk, type Pt } from '../engine/shape';
 import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
@@ -79,6 +79,7 @@ export function Drawing(p: DrawingProps) {
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
   const parts = (l: P3[]) => { const s: { on: boolean; p: P3[] }[] = []; for (const a of l) { const on = show(a), z = s[s.length - 1]; if (z?.on === on) z.p.push(a); else s.push({ on, p: z ? [z.p[z.p.length - 1], a] : [a] }); } return s; };
   const paths = useMemo(() => new Map(wires.map(w => [w.id, parts(w.l).filter(x => x.on).map(x => line(x.p, q)).join('')])), [wires, q, D]);
+  const braids = useMemo(() => (photo ? [] : sol?.bundles ?? []).map(b => ({ b, l: parts(bundleShape(b)).filter(x => x.on).map(x => line(x.p, q)).join('') })), [sol, photo, q, D]);
   const pickd = p.other ? [...D.cutouts, ...pr.obstacles, ...pr.avoid].find(o => o.id === p.other) : null, dev = p.device ? devs.find(x => x.d.id === p.device) : null, target = dev && seen(dev.d.zone) ? dev.a.rect : pickd, isObstacle = !!pickd && pr.obstacles.some(o => o.id === pickd.id);
   const legs = pr.obstacles.filter(o => o.kind === 'leg').sort((a, b) => a.x - b.x), L = legs[0], R = legs[legs.length - 1], hole = [...D.cutouts].filter(c => c.round).sort((a, b) => a.x - b.x), yMid = H * 0.25, clearX = W * (q.bottom ? 0.36 : 0.64);
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;
@@ -93,6 +94,7 @@ export function Drawing(p: DrawingProps) {
     {q.bottom && pr.obstacles.map(o => <rect key={o.id} data-h={`obstacle:${o.id}`} className={photo ? 'hit' : 'obs'} {...q.r(o)}><title>{o.name}</title></rect>)}
     {q.bottom && [...chans, ...reels].map(({ c, fill, line: l }) => <g key={c.id} data-h={`part:${c.id}`} className={photo ? 'hit chan' : 'chan flat'}><path d={fill} />{!photo && <path className="line" d={l} />}</g>)}
     {(p.ink && p.cable ? [...wires].sort((a, b) => Number(a.id === p.cable) - Number(b.id === p.cable)) : wires).map(w => { const l = paths.get(w.id); return <g key={w.id} data-h={`cable:${w.id}`} className="wire">{!photo && <path d={l} stroke={w.c.color} strokeWidth={5} opacity={p.cable && p.cable !== w.id ? 0.25 : 1} />}{p.ink && p.cable === w.id && <><path d={l} stroke="#fff" strokeWidth={7 * k} /><path d={l} stroke={w.c.color} strokeWidth={3.6 * k} /></>}<path className="grab" d={l}><title>{w.c.name}</title></path></g>; })}
+    {braids.map(({ b, l }) => <path key={b.id} className="braid" d={l} strokeWidth={b.d} />)}
     {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{d.name}</title></g>)}
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
     {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
@@ -103,7 +105,7 @@ export function Drawing(p: DrawingProps) {
       {sol?.holders.filter(h => ids.has(h.id)).map(h => <rect key={h.id} className="frame dark" {...q.r(h.rect)} />)}
       {sol?.drops.filter(d => ids.has(d.id)).map(d => <rect key={d.id} className="frame dark" {...q.r(d.rect)} />)}
       {sol?.plates.filter(x => ids.has(x.id)).map(x => mark(x.id, q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p })))}
-      {(() => { const l = [...[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => ({ id: x.c.id, x: x.at[0], y: x.at[1] })), ...[...(sol?.holders ?? []), ...(sol?.drops ?? [])].filter(h => ids.has(h.id)).map(h => { const r = q.r(h.rect); return { id: h.id, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })].map(o => ({ ...o, dy: 0 })); l.forEach((o, i) => { while (l.slice(0, i).some(b => Math.abs(b.x - o.x) < 34 * k && Math.abs(b.y + b.dy - o.y - o.dy) < 21 * k)) o.dy += 21 * k; }); return l.map(o => <Chip key={o.id} x={o.x} y={o.y + o.dy} s={o.id} k={k} size={12} />); })()}
+      {(() => { const l = [...[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => ({ id: x.c.id, x: x.at[0], y: x.at[1] })), ...[...(sol?.holders ?? []), ...(sol?.drops ?? [])].filter(h => ids.has(h.id)).map(h => { const r = q.r(h.rect); return { id: h.id, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), ...(sol?.bundles ?? []).filter(b => ids.has(b.id)).map(b => { const e = b.path[b.path.length - 1], c = q.p(e[0], Math.min(e[1], H - 14 * k)); return { id: b.id, x: c[0], y: c[1] }; })].map(o => ({ ...o, dy: 0 })); l.forEach((o, i) => { while (l.slice(0, i).some(b => Math.abs(b.x - o.x) < 34 * k && Math.abs(b.y + b.dy - o.y - o.dy) < 21 * k)) o.dy += 21 * k; }); return l.map(o => <Chip key={o.id} x={o.x} y={o.y + o.dy} s={o.id} k={k} size={12} />); })()}
     </g>}
     {tag && !p.rats && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
     {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: x.d.name, wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}

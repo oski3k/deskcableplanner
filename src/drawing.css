@@ -41,3 +41,4 @@
 .full .viewer { padding: 0 40px 16px; } .full .viewbar { padding-left: 0; } .bleed .viewer { flex-direction: column-reverse; padding: 0 0 0 24px; } .bleed .viewbar { padding-left: 18px; } .bleed .viewbar { padding-right: 40px; } .bleed .free canvas { filter: none; }
 .phone .viewer { padding: 0; } .phone .viewbar { padding: 0 20px; gap: 10px; } .phone .viewbar > div:first-child { gap: 16px; } .phone .zoom { display: none; } .phone .hint { white-space: normal; width: 90%; text-align: center; }
 .busyline { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+.braid { fill: none; stroke: #3a3c40; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }

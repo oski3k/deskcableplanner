@@ -24,6 +24,11 @@ Stan na 2026-12-24.
 - Zejścia do podłogi i ściany (`src/engine/drops.ts`): kable, które wolno prowadzić razem, schodzą wspólnie. Przy biurku z regulacją, gdy wtyczki
   przechodzą przez ogniwo, jest to łańcuch, w pozostałych przypadkach osłona na rzep. Kabel za krótki na wspólne zejście zostaje poza nim i jest w uwagach.
 - Oba ustawienia włącza „Schowaj zapas i zejścia kabli” w siatce pod blatem (domyślnie tak). Po wyłączeniu wracają zwoje na opasce.
+- Plecionki (`src/engine/bundles.ts`): co najmniej dwa kable z jednego sprzętu można spiąć w oplot. Idą wtedy razem i mijają blat w jednym
+  miejscu: przez przelotkę, za tylną krawędzią albo prosto z podłogi pod blat. Rozchodzą się dopiero przy kanałach. Aplikacja proponuje to w kroku Kable
+  dla każdego sprzętu, z którego wychodzą co najmniej dwa kable, i nic nie spina sama. Pojedynczy kabel można wyjąć. To samo jest w Układzie
+  pod „Spięte kable”. Oplot jest na liście części, w modelu 3D, na rysunku, w instrukcji i na wydruku.
+- Kabel, który jest za krótki albo nie mieści się w przelotce, zostaje poza plecionką i układ o tym mówi.
 - Miejsce listwy, zasilacza i huba: dowolne, w jednym z 9 rejonów albo na stałe. Rejon jest dotrzymany w każdym wariancie, a gdy sprzęt
   się w nim nie mieści, staje najbliżej i pojawia się ostrzeżenie. W kroku Układ można go też przeciągnąć.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
@@ -90,6 +95,9 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
   najwyższego położenia biurka, więc na niższym mają luz.
 - Szpula: autor nie podaje wysokości ani pojemności. 27 mm wysokości, ścianka i rdzeń są ocenione z podglądu na stronie, a wypełnienie kablem
   (70%) i próg 200 W to nasza ostrożność. Zmierz wydruk i popraw `spool…` w `dims.ts`.
+- Oplot: zwykły, rozcinany wzdłuż, do kupienia. Średnice i zapas miejsca (kable zajmują najwyżej połowę przekroju) to założenia, nie dane producenta.
+  Kable zbierają się w pęk 45 mm za sprzętem.
+- W plecionce zasilanie może leżeć obok danych, bo to świadomy wybór użytkownika. Układ o tym uprzedza. Pary ustawione jako „osobno” zostają rozdzielone.
 - Łańcuch: „Cable Drag Chain for Adjustable Height Desk” z MakerWorld. Światło, obrys, rozstaw ogniw i liczba wkrętów pochodzą z opisu widocznego
   w wyszukiwarce, długość ogniwa i obrys podstaw to założenia. Pliku nie zmierzono, licencji nie sprawdzono, a pasowania do oczek siatki autor nie podaje.
   Inny gotowy wzór z mocowaniem do Multiboard: „Standing Desk Cable Chain with Mounting Brackets” (Printables, MakerWorld), jego wymiarów nie znamy.

@@ -16,7 +16,7 @@ import { useT } from './i18n';
 import { Icon } from './icons';
 import { Reveal, type Lazy } from './motion';
 import { CableForm, LengthPick, Outlets, PlaceBox, PowerBox, Turn } from './Place';
-import { CableChannel, ChannelChoice, WireBox } from './Wire';
+import { BundleBox, CableChannel, ChannelChoice, WireBox } from './Wire';
 
 const upd = <T extends { id: string }>(l: T[], id: string, q: Partial<T>) => l.map(o => (o.id === id ? { ...o, ...q } : o));
 export const Head = ({ title, children }: { title: string; children?: ReactNode }) => <div className="head"><h1>{title}</h1>{children && <p>{children}</p>}</div>;
@@ -147,6 +147,7 @@ export function CablesStep() {
     {!pr.cables.length && <p className="note">{t('Nie ma jeszcze żadnego kabla.', 'There are no cables yet.')}</p>}
     <ChannelChoice />
     <WireBox />
+    <BundleBox />
     <section><ul className="list" aria-label={t('Połączenia', 'Connections')}>{pr.cables.map(c => <Item key={c.id} dash={c.color} name={`${dn(c.from.device)} → ${dn(c.to.device)}`} info={(c.owned === null ? t('długość?', 'length?') : metres(c.owned)) + (c.solo === undefined ? '' : c.solo ? t(', własna', ', own') : t(', wspólna', ', shared'))} on={sel?.t === 'cable' && sel.id === c.id} pick={() => set({ sel: sel?.t === 'cable' && sel.id === c.id ? null : { t: 'cable', id: c.id }, tool: 'select' })} del={() => edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) }))}>{() => <>
       <Txt label={t('Nazwa', 'Name')} value={c.name} set={v => cb(c.id, { name: v }, 'n')} />
       <LengthPick value={c.owned} set={(v, typed) => cb(c.id, { owned: v }, typed ? 'ol' : '')} />

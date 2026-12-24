@@ -132,6 +132,20 @@ export function chainBaseGeometry(c: SystemPack['drop']['chain'], s: { x: number
 }
 /** Osłona na rzep: miękka rura z zakładką. */
 export const sleeveGeometry = (d: number, len: number): G => merge([loft(32, [[d / 2 + 1.6, 0], [d / 2 + 1.6, -len], [d / 2 - 0.4, -len], [d / 2 - 0.4, 0]], Math.PI / 32, true), box(-7, d / 2 + 0.6, -len, 14, 1.8, 0, 0.8, 0.3)]);
+/** Plecionka: rdzeń i pasma biegnące w obie strony, na przemian nad sobą i pod sobą. */
+export function braidGeometry(line: THREE.Curve<THREE.Vector3>, len: number, r: number, lite = false): G {
+  const n = Math.min(lite ? 160 : 420, Math.max(12, Math.round(len / (lite ? 7 : 3)))), f = line.computeFrenetFrames(n, false), at = Array.from({ length: n + 1 }, (_, i) => line.getPointAt(i / n)), many = 8, lay = r * 7;
+  class Strand extends THREE.Curve<THREE.Vector3> {
+    constructor(private k: number, private way: 1 | -1) { super(); }
+    override getPoint(t: number, v = new THREE.Vector3()) {
+      const x = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(x), u = x - i, turn = x / n * len / lay * 2 * Math.PI, a = this.way * turn + this.k * 2 * Math.PI / many, R = r * (0.95 + 0.05 * this.way * Math.cos(turn * many + this.k * Math.PI));
+      return v.copy(at[i]).lerp(at[i + 1], u).addScaledVector(f.normals[i], Math.cos(a) * R * (1 - u)).addScaledVector(f.normals[i + 1], Math.cos(a) * R * u).addScaledVector(f.binormals[i], Math.sin(a) * R * (1 - u)).addScaledVector(f.binormals[i + 1], Math.sin(a) * R * u);
+    }
+    override getPointAt(t: number, v?: THREE.Vector3) { return this.getPoint(t, v); }
+  }
+  const strands = ([1, -1] as const).flatMap(way => Array.from({ length: many }, (_, k) => new THREE.TubeGeometry(new Strand(k, way), n, r * 0.17, lite ? 3 : 5)));
+  return merge([new THREE.TubeGeometry(line, n, r * 0.93, lite ? 8 : 20), ...strands]);
+}
 /** Szpula: prosty kanał otwarty z obu stron i bęben z rdzeniem obok. Układ własny: x wzdłuż kanału, y w stronę bębna, początek w rogu pola początkowego. */
 export function spoolGeometry(s: SpoolSpec, pack: SystemPack): { base: G; lid: G } {
   const S = pack.spool!, P = pack.pitch, L = s.n * P, m = S.depth * P / 2, r = m, a0 = Math.asin((P - m) / r), arc = (cx: number, a: number, b: number): V2[] => Array.from({ length: 25 }, (_, i): V2 => { const t = a + (b - a) * i / 24; return [cx + r * Math.cos(t), m + r * Math.sin(t)]; });

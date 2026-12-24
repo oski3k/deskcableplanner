@@ -1,18 +1,18 @@
 import * as THREE from 'three';
-import { channelKey, dropParts, holderKey, plateKey, spoolKey } from '../engine/bom';
+import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
 import { floorZ } from '../engine/ends';
 import { monitorParts, toDesk } from '../engine/shape';
 import { buildGrid, notchRect } from '../engine/grid';
-import { cableShapes } from '../engine/paths';
+import { bundleShape, cableShapes } from '../engine/paths';
 import { spoolCorner } from '../engine/spools';
 import type { BomRow, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
 import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
-import { box, chainBaseGeometry, channelGeometry, linkGeometry, sleeveGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
+import { box, braidGeometry, chainBaseGeometry, channelGeometry, linkGeometry, sleeveGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
 
-const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef;
+const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef, BRAID = 0x3a3c40;
 /** Linia łamana jako krzywa dla rury kabla. Punkty są już gęste i wygładzone. */
 class Poly extends THREE.Curve<THREE.Vector3> {
   private l: number[] = [0];
@@ -29,7 +29,9 @@ function body<T extends THREE.Object3D>(key: unknown[], make: () => T): T {
   const k = JSON.stringify(key); let o = bodies.get(k); if (!o) { if (bodies.size > 200) bodies.clear(); o = make(); o.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh) m.geometry = weld(m.geometry); }); bodies.set(k, o); }
   const c = o.clone(true); c.traverse(q => { const m = q as THREE.Mesh, a = m.material as THREE.MeshStandardMaterial; if (m.isMesh) { m.geometry = share(m.geometry); m.material = plain(a.color.getHex(), a.roughness, a.metalness); } }); return c as T;
 }
-const tube = (id: string, line: Poly, p: P3[], n: number, r: number) => { let h = 0; for (const a of p) for (const v of a) h = (Math.imul(h, 16777619) ^ Math.round(v * 1e3)) | 0; return kept(`tube:${id}:${p.length}:${n}:${r}:${h}:${line.total}`, () => new THREE.TubeGeometry(line, n, r, 12)); };
+/** Zapamiętana bryła biegnąca wzdłuż linii: liczy się od nowa tylko wtedy, gdy zmieni się linia. */
+const along = (id: string, line: Poly, p: P3[], make: () => THREE.BufferGeometry) => { let h = 0; for (const a of p) for (const v of a) h = (Math.imul(h, 16777619) ^ Math.round(v * 1e3)) | 0; return kept(`${id}:${p.length}:${h}:${line.total}`, make); };
+const tube = (id: string, line: Poly, p: P3[], n: number, r: number) => along(`tube:${id}:${n}:${r}`, line, p, () => new THREE.TubeGeometry(line, n, r, 12));
 
 /** Co pokazać. Bez opcji: cały układ. `ids` i `cables` ograniczają części (kroki montażu), `board` rysuje samą siatkę, `gear: false` pomija sprzęt. */
 export interface SceneOptions { ids?: Set<string>; cables?: Set<string>; board?: Cell[]; gear?: boolean; /** układ, z którego bierzemy miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Solution | null }
@@ -89,6 +91,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     }
     for (const h of s.holders) if (on(h.id)) { const hold = (part: 'body' | 'cover') => get(['holder', h.rect, h.closed, h.spec, h.pair, part], () => holderGeometry(h.rect, h.closed, h.spec, h.pair, pack, part)), m = new THREE.Mesh(hold('body'), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); if (h.spec.shut) { const c = new THREE.Mesh(hold('cover'), fdm(WHITE, 0.55)); c.position.z = -th; add(c, { kind: 'cover', id: h.id }); } }
     for (const q of s.drops) if (on(q.id)) add(dropObject(q, pack), { kind: 'drop', id: q.id, keys: dropParts(q, pack) });
+    for (const b of s.bundles) if (on(b.id)) { const p = bundleShape(b), line = new Poly(p), braid = (lite: boolean) => along(`braid:${b.id}:${b.d}:${lite}`, line, p, () => braidGeometry(line, line.total, b.d / 2, lite)); add(new THREE.Mesh(braid(false), cord(BRAID, 0.88)), { kind: 'bundle', id: b.id, key: bundleKey(b), cables: b.cables, lite: braid(true) }); }
   }
   if (o.gear !== false) for (const d of pr.devices) {
     // Sprzęt na podłodze zasłaniałby blat w widoku od spodu, dlatego rysunek pokazuje tylko jego obrys.
@@ -126,7 +129,7 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
     const ring: THREE.Matrix4[] = [], node: THREE.Matrix4[] = []; for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.ny; j++) { ring.push(M(i + 0.5, j + 0.5)); if (i && j) node.push(M(i, j)); }
     const xs = Array.from({ length: p.nx - 1 }, (_, i) => i + 1), ys = Array.from({ length: p.ny - 1 }, (_, i) => i + 1); inst(ringGeometry(pack), ring); inst(nodeGeometry(pack), node); inst(edgeGeometry(1, pack), xs.map(x => M(x, 0))); inst(edgeGeometry(3, pack), xs.map(x => M(x, p.ny))); inst(edgeGeometry(0, pack), ys.map(y => M(0, y))); inst(edgeGeometry(2, pack), ys.map(y => M(p.nx, y)));
   } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); if (s.shut) put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack, 'cover'), fdm(WHITE, 0.55)); }
-  else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
+  else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
   else if (t.screw) { const q = screwGeometry(pack.screw.length, true); put(q.head, steel()); put(q.slot, dark()); }
   g.traverse(q => { q.castShadow = q.receiveShadow = true; });

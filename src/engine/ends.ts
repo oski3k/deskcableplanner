@@ -38,6 +38,13 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
   const zc = channelZ(pack), out: Raw[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
   const free = clearLine(pr, [...pl.placed.values()].flatMap(q => { const d = pr.devices.find(o => o.id === q.id)!; return d.zone === 'under' && d.id !== dv.id ? [{ d, at: q }] : []; }));
 
+  // spięte kable idą jedną drogą, a rozchodzą się dopiero pod blatem
+  const tie = pl.bundles?.find(b => b.device === e.device && b.cables.includes(c.id));
+  if (tie) {
+    const m = tie.path[tie.path.length - 1], p0: P3 = dv.zone === 'top' ? topLead(pr, dv, w)[0] : [w.x, w.y, floorZ(pr) + w.z], run = polyLen([p0, ...tie.path]);
+    for (let n = 0; n < N; n++) { if (!avail[n]) continue; const [x, y] = lat.mid(n), f = Math.hypot(x - m[0], y - m[1]); if (f <= tie.reach && free(m[0], m[1], x, y)) out.push({ n, cost: run + f * LOOSE, path: [p0, ...tie.path, [x, y, zc]] }); }
+    if (out.length) return { cands: out.sort((a, b) => a.cost - b.cost || a.n - b.n) };
+  }
   if (dv.zone === 'under') {
     for (let n = 0; n < N; n++) {
       if (!avail[n]) continue;

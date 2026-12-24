@@ -36,7 +36,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     T('Najpierw wydrukuj zestaw próbny: dwie małe płytki, dwa snapy i krótki kanał. Sprawdź, czy wszystko się łączy.', 'Print the test set first: two small plates, two snaps and a short channel. Check that everything fits together.'),
     T('Odłącz wszystko od prądu. Zdejmij rzeczy z blatu, a jeśli możesz, połóż biurko blatem w dół.', 'Unplug everything. Clear the desk and, if you can, lay it upside down.'),
     T('Rysunki pokazują biurko od spodu: przednia krawędź jest na dole, a lewa strona biurka po prawej stronie rysunku.', 'The drawings show the desk from below: the front edge is at the bottom and the left side of the desk is on the right of the drawing.'),
-    T('Podpisz wydruki numerami z listy: P to płytki, K kanały, U uchwyty, S szpule.', 'Label the prints with the numbers from the list: P plates, K channels, U holders, S spools.')] });
+    T('Podpisz wydruki numerami z listy: P to płytki, K kanały, U uchwyty, S szpule. W to plecionka z oplotu.', 'Label the prints with the numbers from the list: P plates, K channels, U holders, S spools. W is a braided sleeve.')] });
   const coils = s.routes.filter(q => q.coil && !q.coil.spool).length;
   if (coils) out[0].lines.push(T(`Przygotuj ${form(coils, 'opaskę rzepową', 'opaski rzepowe', 'opasek rzepowych')} na nadmiar kabli.`, `Have ${coils} hook-and-loop ${coils === 1 ? 'strap' : 'straps'} ready for the spare cable.`));
   let first = true;
@@ -97,6 +97,15 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
       T(`Wkręć ${form(n, 'snap', 'snapy', 'snapów')} w narożne otwory połówek, nałóż je z obu stron na zwój i wciśnij całość w siatkę, aż kliknie.`, `Screw ${n} snaps into the corner holes of the halves, slip them over the coil from both sides and press the assembly into the grid until it clicks.`),
       join(T('Środek: ', 'Centre: '), where(pr, (Math.min(r.x, q.x) + Math.max(r.x + r.w, q.x + q.w)) / 2, (Math.min(r.y, q.y) + Math.max(r.y + r.d, q.y + q.d)) / 2), T('.', '.')),
       ...(open ? [T('Spód zostaje otwarty, bo ten przewód pod obciążeniem się grzeje. Nie zakrywaj go.', 'The bottom stays open because this lead warms up under load. Do not cover it.')] : [])] });
+  }
+  for (const b of s.bundles) {
+    const e = b.path[b.path.length - 1], name = dev.get(b.device)!.name, hole = pr.desk.cutouts.find(q => q.id === b.hole)?.name;
+    out.push({ id: `bundle-${b.id}`, phase: 'hide', ids: [b.id], cables: [], title: T(`Spleć kable w ${b.id}: ${name}`, `Braid the cables in ${b.id}: ${name}`), lines: [
+      T(`W środku: ${b.cables.map(cname).join(', ')}.`, `Inside: ${b.cables.map(cname).join(', ')}.`),
+      T(`Utnij rozcinany oplot ⌀${b.d} mm na ${mm(b.length)}. Załóż go z boku, zaczynając tuż za sprzętem, żeby wtyczki zostały na wierzchu.`, `Cut the split ⌀${b.d} mm sleeve to ${mm(b.length)}. Slip it on from the side, starting just behind the device, so the plugs stay outside.`),
+      b.way === 'grommet' ? T(`Cały pęk przechodzi przez jedną przelotkę: „${hole}”.`, `The whole bundle goes through one grommet: “${hole}”.`) : join(b.way === 'rear' ? T('Cały pęk schodzi za tylną krawędzią w jednym miejscu: ', 'The whole bundle drops behind the rear edge in one place: ') : T('Cały pęk dochodzi z podłogi pod blat w jednym miejscu: ', 'The whole bundle rises from the floor to the desk in one place: '), where(pr, e[0], Math.min(e[1], pr.desk.depth)), T('.', '.')),
+      T('Oplot kończy się pod blatem, tam gdzie kable rozchodzą się do kanałów. Końce zepnij opaskami, żeby się nie strzępiły.', 'The sleeve ends under the desk where the cables split into the channels. Strap both ends so they do not fray.'),
+      ...(pr.desk.sitStand && b.way !== 'grommet' ? [T('Zostaw łuk luzu, żeby biurko mogło się podnosić.', 'Leave a loose bend so the desk can rise.')] : [])] });
   }
   for (const q of s.drops) {
     const at = where(pr, q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), names = q.cables.map(cname).join(', '), up = mm(q.foot - floorZ(pr));

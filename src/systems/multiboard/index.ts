@@ -173,6 +173,10 @@ export const multiboard: SystemPack = {
       name: { pl: 'Osłona kabli zapinana na rzep', en: 'Hook-and-loop cable sleeve' }, size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
       where: { pl: 'Sklep z elektroniką lub budowlany', en: 'Electronics or hardware store' }, print: { pl: 'Element do kupienia. Rozpina się wzdłuż, więc wtyczek nie trzeba przewlekać.', en: 'Buy this. It opens lengthwise, so no plug has to be threaded.' },
     }),
+    braid: (d, length): PartInfo => ({
+      name: { pl: 'Oplot na kable, rozcinany wzdłuż', en: 'Split braided cable sleeve' }, size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
+      where: { pl: 'Sklep z elektroniką lub budowlany', en: 'Electronics or hardware store' }, print: { pl: 'Element do kupienia. Weź rozcinany (samozwijający się), żeby założyć go z boku, bez przewlekania wtyczek. Średnica jest dobrana z zapasem.', en: 'Buy this. Choose a split, self-closing sleeve: it goes on from the side, so no plug has to be threaded. The diameter includes some room to spare.' },
+    }),
   },
   spool: {
     sizes: [{ n: 3 }, { n: 6 }], depth: D.spoolDepth.v, channel: 12, height: D.spoolHeight.v, inner: D.spoolHeight.v - D.floor.v - D.ceiling.v, wall: D.spoolWall.v, core: D.spoolCore.v, fill: D.spoolFill.v,
