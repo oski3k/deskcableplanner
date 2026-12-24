@@ -48,7 +48,7 @@ export class World {
     if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
     const top = s > 0.02 ? D.t + 20 + s * 1500 : D.t + 30, back = free > 0.5 && s < 0.5 ? D.d + 30 : 1e5, low = free > 0.5 ? -170 : -1e5, cut = CUT.uTop.value !== top || CUT.uBack.value !== back; CUT.uTop.value = top; CUT.uBack.value = back; CUT.uLow.value = low;
     this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, s); o.visible = s > 0.03; } if (u.zone === 'wall') o.visible = free < 0.5; });
-    const r = p.h / 2 * Math.hypot(1, cam.aspect) * 1.1 + 80; st.close = r < st.radius * 0.8 ? { at: p.t.clone().setZ(0), r } : null;
+    const r = p.h / 2 * Math.hypot(1, cam.aspect) * 1.1 + 80; st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null; st.close = r < st.radius * 0.8 ? { at: p.t.clone().setZ(0), r } : null;
     st.draw(turned || cut);
   }
   private fromControls() { const { cam } = this.stage; this.apply({ q: cam.quaternion.clone(), t: this.ctl.target.clone(), h: 2 * cam.position.distanceTo(this.ctl.target) * Math.tan(cam.fov * Math.PI / 360), fov: cam.fov }, true); this.onOrbit(); }

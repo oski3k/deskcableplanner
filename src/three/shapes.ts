@@ -7,6 +7,25 @@ import type { ChannelSpec, HolderSpec, SpoolSpec, SystemPack } from '../systems/
 /** Kształty poglądowe wyłącznie z wymiarów pakietu. Są nasze, nie pochodzą z plików ani kodu autorów części. */
 export type V2 = [number, number];
 type G = THREE.BufferGeometry;
+/** Skleja wierzchołki o tym samym położeniu i kierunku. Wygląd ten sam, a karta liczy dwa do trzech razy mniej punktów. */
+export function weld(g: G): G {
+  if (g.index) return g; const P = g.getAttribute('position').array, N = g.getAttribute('normal').array, n = P.length / 3; let size = 16; while (size < n * 2) size *= 2;
+  const slot = new Int32Array(size).fill(-1), idx = new Uint32Array(n), p = new Float32Array(P.length), q = new Float32Array(P.length); let m = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 3; let h = Math.imul(Math.round(P[o] * 1e3), 73856093) ^ Math.imul(Math.round(P[o + 1] * 1e3), 19349663) ^ Math.imul(Math.round(P[o + 2] * 1e3), 83492791) ^ Math.imul(Math.round(N[o] * 50), 39916801) ^ Math.imul(Math.round(N[o + 1] * 50), 479001599) ^ Math.imul(Math.round(N[o + 2] * 50), 87178291); h = (h ^ (h >>> 15)) & (size - 1);
+    for (;; h = (h + 1) & (size - 1)) { const j = slot[h]; if (j < 0) { slot[h] = m; for (let k = 0; k < 3; k++) { p[m * 3 + k] = P[o + k]; q[m * 3 + k] = N[o + k]; } idx[i] = m++; break; } let same = true; for (let k = 0; k < 3 && same; k++) same = Math.abs(p[j * 3 + k] - P[o + k]) < 1e-3 && Math.abs(q[j * 3 + k] - N[o + k]) < 0.02; if (same) { idx[i] = j; break; } }
+  }
+  const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(p.slice(0, m * 3), 3)); b.setAttribute('normal', new THREE.BufferAttribute(q.slice(0, m * 3), 3)); b.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return b;
+}
+const store = new Map<string, G>();
+/** Raz policzony kształt służy przy następnych przebudowach. Każdy model dostaje własną lekką kopię, która dzieli dane z zapamiętanym. */
+export function kept(key: string, make: () => G): G {
+  let g = store.get(key); if (!g) { if (store.size > 600) store.clear(); store.set(key, g = weld(make())); }
+  return share(g);
+}
+export function share(g: G): G {
+  const c = new THREE.BufferGeometry(); c.setIndex(g.index); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.getAttribute(k)); return c;
+}
 const tri = (p: number[]): G => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); b.computeVertexNormals(); return b; };
 const bare = (x: G) => { const y = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(y.attributes)) if (k !== 'position' && k !== 'normal') y.deleteAttribute(k); return y; };
 export const merge = (a: G[]): G => mergeGeometries(a.map(bare));
@@ -33,6 +52,10 @@ export const ringGeometry = (pack: SystemPack) => fit(loft(8, [[12.5, 0], [12.5,
 export const nodeGeometry = (pack: SystemPack) => fit(merge([ext(shape([[HD, 0], [0, HD], [-HD, 0], [0, -HD]], [[0, 0, 3.75]]), T, 0, 0, 10), loft(16, [[3.75, T], [3.3, T + 0.55], [3.3, T + 1.1], [3.02, T + 1.6], [3.3, T + 2.1], [3.3, T + 5.8], [3.75, 0]])]), pack);
 /** Brzeg płytki między dwoma polami: trójkąt po stronie d. */
 export const edgeGeometry = (d: number, pack: SystemPack) => { const u: V2 = [DX[d], DY[d]], v: V2 = [-u[1], u[0]]; return fit(ext(shape([[v[0] * HD, v[1] * HD], [-v[0] * HD, -v[1] * HD], [u[0] * HD, u[1] * HD]]), T, 0), pack); };
+/** Uproszczone wersje części, których są setki. Widać je tylko w ruchu na słabszym sprzęcie, w cieniach i z daleka. */
+export const ringLite = (pack: SystemPack) => fit(loft(8, [[12.5, T], [11.6, T], [11.1, T + 1], [11.1, 0]], Math.PI / 8), pack);
+export const nodeLite = (pack: SystemPack) => { const s = shape([[HD, 0], [0, HD], [-HD, 0], [0, -HD]], [[0, 0, 3.3]]), cap = new THREE.ShapeGeometry(s, 4).translate(0, 0, T); return fit(merge([cap, loft(8, [[3.1, T], [3.1, 0]])]), pack); };
+export const snapLite = (pack: SystemPack, end: number) => { const k = pack.pitch / 25; return loft(8, [[11, 0], [11, -6.4], [8.6, -6.4], [8.6, -9.4], [7.5, -9.4], [7.5, -end], [2.6, -end], [2.6, -end + 3.4], [0.01, -end + 3.4]]).scale(k, k, pack.plate.thickness / 6.4); };
 /** Wkręt z łbem krzyżowym. z=0 to powierzchnia płytki, trzpień idzie w górę. */
 export function screwGeometry(len: number, thread = false): { head: G; slot: G } {
   const r = 3.7, a = 0.75, b = 2.1, c = new THREE.Shape(); c.absarc(0, 0, r, 0, Math.PI * 2, false); c.holes.push(new THREE.Path(([[a, b], [a, a], [b, a], [b, -a], [a, -a], [a, -b], [-a, -b], [-a, -a], [-b, -a], [-b, a], [-a, a], [-a, b]] as V2[]).map(q => new THREE.Vector2(...q))));
