@@ -9,7 +9,7 @@ export interface RCable {
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;
   starts: Cand[]; ends: Cand[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
-export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi z kanału bokiem względem portu, zamiast przez kolanko */ side: number; /** wylot patrzy w przeciwną stronę niż port, więc kabel musiałby zawrócić */ back: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number }
+export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi z kanału bokiem względem portu, zamiast przez kolanko */ side: number; /** wylot patrzy w przeciwną stronę niż port, więc kabel musiałby zawrócić */ back: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number; /** wspólny kanał z kablem z innej strony biurka, za milimetr */ mix?: number }
 export interface Route { nodes: number[]; a: Cand; b: Cand; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
 /** Szpula, której potrzebuje kabel: długość boku i najgrubszy cudzy kabel, jaki może przejść pod zwojem. */
 export interface Want { n: number; room: number }
@@ -49,7 +49,7 @@ export class Net {
   private dist = new Float64Array(0); private prev = new Int32Array(0);
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
-    readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my)) {
+    readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
     const n = mx * my;
     this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n);
     this.flown = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
@@ -195,7 +195,7 @@ export class Net {
     const can = (n: number) => this.avail[n] === 1 && !this.extra[n] && !ban.has(n) && (!this.wound[n] || this.passes([...this.nodeCables.get(n)!.filter(q => q !== this.winder.get(n)!.id), c.id], this.winder.get(n)!.room)) && !(c.avoid && c.avoid[n]);
     const open = new Uint8Array(N); for (let n = 0; n < N; n++) if (can(n)) open[n] = 1;
     const usable = (n: number) => n >= 0 && open[n] === 1;
-    const pitch = W * this.pack.pitch;
+    const pitch = W * this.pack.pitch, mix = pitch * (w.mix ?? 0);
     const sideOpen = (n: number, m: number) => m === 5 ? this.isOpen(this.step(n, 1)) || this.isOpen(this.step(n, 3)) : this.isOpen(this.step(n, 0)) || this.isOpen(this.step(n, 2));
     const overs = (e: Cand) => { let k = this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; };
     let best = limit, found = false, bestS = -1, bestZero = -1;
@@ -216,6 +216,7 @@ export class Net {
       if (l) {
         if (!okAll(l) || (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return;
         if (!l.some(q => this.bonus(c.id, q))) k += 0; else k -= pitch * w.len * 0.3;
+        if (mix && l.some(q => this.foreign(c.id, q))) k += mix;
       } else {
         if (c.area > this.cap) return;
         k += pitch * w.fresh + this.toll[m];
@@ -245,7 +246,7 @@ export class Net {
       for (let i = 0, m = first; i < size; i++, m = this.step(m, o)) {
         if (isMid(i, size)) for (const d of [o, back]) if (mask[m] & (1 << d) && this.clear(m, d) < 1) return null;
         const e = this.step(m, back) < 0 ? undefined : this.edge(m, back); if (e !== undefined && (this.edgeArea.get(e) ?? 0) + c.area > this.cap) return null;
-        k += pitch * (w.len + (e !== undefined && this.edgeCables.has(e) ? 0 : w.fresh)) + this.toll[m]; run.push(m);
+        k += pitch * (w.len + (e !== undefined && this.edgeCables.has(e) ? 0 : w.fresh)) + this.toll[m]; if (mix && e !== undefined && this.edgeCables.get(e)?.some(q => this.foreign(c.id, q))) k += mix; run.push(m);
         for (let b = 1, q = this.step(m, s); b < deep; b++, q = this.step(q, s)) drum.push(q);
       }
       const q = { l: { run, drum, o, s, room }, k }; spots.set(key, q); return q;

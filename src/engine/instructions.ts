@@ -64,7 +64,6 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
       lines.push(T(`Wkręć ${form(n, 'snap', 'snapy', 'snapów')} w tył uchwytu (${hs.map(h => h.id).join(', ')}).`, `Screw ${n} ${n === 1 ? 'snap' : 'snaps'} into the back of the holder (${hs.map(h => h.id).join(', ')}).`));
       lines.push(hs.length > 1 ? T('Załóż obie połówki na końce urządzenia i wciśnij całość w siatkę, aż kliknie.', 'Slip both halves over the ends of the device and press the assembly into the grid until it clicks.') : T('Wciśnij uchwyt w siatkę, aż kliknie, i wsuń urządzenie.', 'Press the holder into the grid until it clicks and slide the device in.'));
     } else lines.push(T('Zamocuj po swojemu, dokładnie w tym miejscu.', 'Mount it your own way, exactly in this place.'));
-    if (q.strip || q.weight >= 1000) lines.push(T('Dodaj drugie zabezpieczenie przykręcone wprost do blatu: opaskę albo kątownik.', 'Add a second safeguard screwed straight into the desk: a strap or a bracket.'));
     if (q.airGap) lines.push(T(`Zostaw wokół ${mm(q.airGap)} wolnego miejsca na chłodzenie.`, `Leave ${mm(q.airGap)} of free space around it for cooling.`));
     out.push({ id: `dev-${d.id}`, phase: 'devices', ids, cables: [], title: T(`Zamocuj: ${q.name}`, `Mount: ${q.name}`), lines });
   }

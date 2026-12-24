@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { namesIn } from '../src/data/names';
 import { device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
+import { bundleable } from '../src/engine/bundles';
 import { footprint, portWorld, topLead } from '../src/engine/devices';
 import { norm, placedSolids, segPoly } from '../src/engine/shape';
 import { netsOf, solve } from '../src/engine/solve';
@@ -64,17 +65,23 @@ describe('przykład na start', () => {
   it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('rozpoznaje zapamiętany stary przykład, a cudzych projektów nie rusza', () => {
     const o = benchProject(); expect([o, namesIn('en', o), { ...p, devices: p.devices.map(d => (d.id === 'strip' ? { ...d, x: 1060, y: 575 } : d)) }, { ...p, devices: [...p.devices.map(d => (d.id === 'strip' ? { ...d, x: 950, y: 550 } : d)), device('mouse', 'd16', 'Mysz', 640, 265)] }].map(isOldSample)).toEqual([true, true, true, true]);
+    expect(isOldSample({ ...p, bundles: [], rules: { ...p.rules, mode: 'auto' } })).toBe(true);
     expect([p, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
   it('układ jest zwarty: żaden kabel nie okrąża biurka, przód jest wolny, a zapas leży na szpulach', () => {
     for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) {
-      const cells = [...new Set(s.channels.flatMap(c => c.cells.map(String)))].map(q => q.split(',').map(Number)); expect(cells.length * 25, s.id).toBeLessThan(5500);
+      const cells = [...new Set(s.channels.flatMap(c => c.cells.map(String)))].map(q => q.split(',').map(Number)); /* osobne kanały dla stron biurka są razem trochę dłuższe niż wspólne */ expect(cells.length * 25, s.id).toBeLessThan(6000);
       const leg = p.obstacles.find(o => o.id === 'o2')!; expect(cells.filter(q => q[1] * 25 < p.desk.depth * 0.4 && q[0] * 25 < leg.x + leg.w), s.id).toEqual([]);
       // przewód między głośnikami sam z siebie idzie przez całe biurko, więc liczymy mu tylko nadłożoną drogę
       for (const r of s.routes) { const a = r.startFree[0], b = r.endFree[r.endFree.length - 1]; expect(r.channelLength, `${s.id} ${r.id}`).toBeLessThan(r.id === 'k11' ? Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + 400 : p.desk.width); }
-      expect(s.routes.find(r => r.id === 'k7')!.coil!.spools.length, s.id).toBeGreaterThan(0);
+      // spięty kabel lewego monitora idzie dłuższą drogą; szpula jest potrzebna dopiero przy 300 mm nadmiaru
+      const k7 = s.routes.find(r => r.id === 'k7')!; if (3000 - k7.needed >= 300) expect(k7.coil!.spools.length, s.id).toBeGreaterThan(0);
     }
     expect(netsOf(layouts('tidy')[0].channels)).toBeLessThanOrEqual(netsOf(layouts('shortest')[0].channels));
+  });
+  it('oba monitory i stacja mają po jednej plecionce ze wszystkimi kablami, które idą pod blat', () => {
+    expect(p.rules.mode).toBe('smart'); expect(p.bundles.map(b => b.device)).toEqual(['mon1', 'mon2', 'dock']); for (const b of p.bundles) expect(bundleable(p, b.device).map(c => c.id)).toEqual(b.cables);
+    const s = layouts()[0], tied = (l: { device: string; cables: string[] }[]) => l.map(b => `${b.device}: ${b.cables}`).sort(); expect(tied(s.bundles)).toEqual(tied(p.bundles)); expect(s.issues.filter(i => i.code === 'bundle-left')).toEqual([]);
   });
   it('mówi, że bez długości kabla nie dobierze szpuli', () => { expect(layouts()[0].issues.find(i => i.code === 'length-unknown')?.refs).toContain('k15'); });
   it('wszystkie kable mają drogę i układ przechodzi kontrolę', () => {
