@@ -13,17 +13,18 @@ Stan na 2026-12-24.
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
   Gdy nie sięga kanałem, próbuje krótszej drogi poza kanałem. Gdy i to nie wystarcza, układ ma błąd z brakującą długością i radą, co kupić
-  albo z którym kablem zamienić. Nadmiar od 300 mm trafia na szpulę, do pudełka albo kosza, a gdy się nie da, w luźny zwój pod blatem. Gdy nie ma miejsca i na zwój, aplikacja to mówi.
-- Szpule: Underware Cable Spool 3×3 i 3×6 (JoshPrints, MakerWorld). Aplikacja dobiera rozmiar, stawia szpulę w linii kanału, na jego wylocie
-  albo obok, dodaje ją do listy części, modelu 3D, rysunku, instrukcji i wydruku. Na szpulę nie trafiają: przewód listwy, przewody do sprzętu
-  powyżej 200 W lub o nieznanej mocy, kable za sztywne i za długi nadmiar. Gdy zostaje przez to luźny zwój, powód jest w uwagach.
-- Pudełka i kosze (`src/engine/boxes.ts`): dwie połówki Underware Item Holder ustawione do siebie, z wycięciem na kabel. Zamknięte pudełko mieści
-  kilka zwojów, jeśli te kable wolno prowadzić razem. Przewód, który może się grzać (zasila listwę, sprzęt powyżej 200 W albo o nieznanej mocy),
-  dostaje osobny kosz otwarty od dołu. Układ próbuje trzech kolejności (szpule najpierw, kosze najpierw, same pudełka) i bierze tę,
-  po której najmniej kabla zostaje na wierzchu.
+  albo z którym kablem zamienić. Nadmiar od 300 mm trafia na szpule, a gdy się nie da, w luźny zwój pod blatem. Gdy nie ma miejsca i na zwój, aplikacja to mówi.
+- Szpule: Underware Cable Spool 3×3 i 3×6 (JoshPrints, MakerWorld). Szpula stoi na trasie: kabel wchodzi prostym bokiem, nawija się i idzie dalej
+  kanałem. Każda szpula zawija jeden kabel. Inne kable, które wolno prowadzić razem, mogą przez nią najwyżej przejść prosto, więc dwie szpule obok
+  siebie obsługują dwa kable. Duży nadmiar dzieli się na 2–4 szpule. Dopiero gdy na trasie nie ma miejsca, szpula staje obok, na wylocie kanału.
+  Luźny zwój zostaje dla kabli za sztywnych, zbyt grzejących się i z nadmiarem większym niż cztery szpule. Powód jest w uwagach.
+- Przewody zasilające też idą na szpule, ale ich długość na szpuli ogranicza szacunek ciepła: moc sprzętu (dla listwy jej limit), opór żyły według
+  IEC 60228 i najwyżej 15°C ogrzania ścianki. Aplikacja ostrzega o tym i radzi krótszy przewód. Dla niskiego napięcia zostaje próg 200 W.
+- Kable są przykryte od wtyczki do wtyczki: odcinek na widoku kosztuje przy wyborze układu wielokrotnie więcej niż ten sam odcinek w kanale. Sąsiednie
+  urządzenia też łączy kanał, a wprost idą tylko wtedy, gdy się nie mieści. Kable są przez to dłuższe (o około 15% na losowych biurkach), a zakrętów jest więcej.
 - Zejścia do podłogi i ściany (`src/engine/drops.ts`): kable, które wolno prowadzić razem, schodzą wspólnie. Przy biurku z regulacją, gdy wtyczki
   przechodzą przez ogniwo, jest to łańcuch, w pozostałych przypadkach osłona na rzep. Kabel za krótki na wspólne zejście zostaje poza nim i jest w uwagach.
-- Oba ustawienia włącza „Schowaj zapas i zejścia kabli” w siatce pod blatem (domyślnie tak). Po wyłączeniu wracają zwoje na opasce.
+- Szpule, kanały między sąsiadami i zejścia włącza „Schowaj zapas i zejścia kabli” w siatce pod blatem (domyślnie tak). Po wyłączeniu wracają zwoje na opasce.
 - Plecionki (`src/engine/bundles.ts`): co najmniej dwa kable z jednego sprzętu można spiąć w oplot. Idą wtedy razem i mijają blat w jednym
   miejscu: przez przelotkę, za tylną krawędzią albo prosto z podłogi pod blat. Rozchodzą się dopiero przy kanałach. Aplikacja proponuje to w kroku Kable
   dla każdego sprzętu, z którego wychodzą co najmniej dwa kable, i nic nie spina sama. Pojedynczy kabel można wyjąć. To samo jest w Układzie
@@ -94,14 +95,15 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Wysokości portów nad blatem i podłogą wynikają z wysokości i miejsca sprzętu, nie z pomiaru. Kable do podłogi i ściany są liczone dla
   najwyższego położenia biurka, więc na niższym mają luz.
 - Szpula: autor nie podaje wysokości ani pojemności. 27 mm wysokości, ścianka i rdzeń są ocenione z podglądu na stronie, a wypełnienie kablem
-  (70%) i próg 200 W to nasza ostrożność. Zmierz wydruk i popraw `spool…` w `dims.ts`.
+  (70%), próg 200 W, 15°C ogrzania i oddawanie ciepła (10 W/m²K) to nasza ostrożność, nie pomiar.
+  Zakładamy też, że podstawa szpuli łączy się z kanałem każdej wysokości, a pokrywy mogą tworzyć schodek. Zmierz wydruk i popraw `spool…` w `dims.ts`.
 - Oplot: zwykły, rozcinany wzdłuż, do kupienia. Średnice i zapas miejsca (kable zajmują najwyżej połowę przekroju) to założenia, nie dane producenta.
   Kable zbierają się w pęk 45 mm za sprzętem.
 - W plecionce zasilanie może leżeć obok danych, bo to świadomy wybór użytkownika. Układ o tym uprzedza. Pary ustawione jako „osobno” zostają rozdzielone.
 - Łańcuch: „Cable Drag Chain for Adjustable Height Desk” z MakerWorld. Światło, obrys, rozstaw ogniw i liczba wkrętów pochodzą z opisu widocznego
   w wyszukiwarce, długość ogniwa i obrys podstaw to założenia. Pliku nie zmierzono, licencji nie sprawdzono, a pasowania do oczek siatki autor nie podaje.
   Inny gotowy wzór z mocowaniem do Multiboard: „Standing Desk Cable Chain with Mounting Brackets” (Printables, MakerWorld), jego wymiarów nie znamy.
-- Gdy nie wpiszesz promienia zgięcia, kabel na szpuli może zgiąć się do 4 średnic. Zalecenia producentów bardzo się różnią, więc aplikacja o tym mówi.
+- Gdy nie wpiszesz promienia zgięcia, kabel na szpuli może zgiąć się do 4 średnic, a przewód zasilający do 3 średnic od wewnątrz (HD 516, ułożenie na stałe). Zalecenia producentów bardzo się różnią, więc aplikacja o tym mówi.
 - Luźny zwój jest rysowany jako okrąg z promieniem nie mniejszym niż dopuszczalne zgięcie kabla. Opaska jest poglądowa i nie ma jej na liście wydruków.
 - „Najlepszy znaleziony układ” to najlepszy z wielu prób, nie dowód, że lepszego nie ma.
 
@@ -117,7 +119,8 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 ## Do szlifu
 
 - Kabla na blacie, od krawędzi do monitora, aplikacja nie chowa. Pomaga ustawienie portów tyłem do krawędzi albo przelotka.
-- Między wylotem kanału, sprzętem i pudełkiem zostają krótkie luźne odcinki.
+- Między wtyczką a wylotem kanału zostaje kilka centymetrów kabla: samo złącze i łuk. Przy listwie gniazda są gęściej niż trójniki, więc dwa kable dzielą jeden wylot.
+- Układanie przykładu trwa 7–11 s zamiast około 6 s, bo wyszukiwarka tras szuka też miejsca na szpule.
 - Kabel po blacie i do gniazdka idzie najkrótszą drogą przy krawędzi, bez omijania rzeczy na blacie. Jego długość ma zapas.
 - Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.

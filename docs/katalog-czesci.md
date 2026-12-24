@@ -340,6 +340,7 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 | Ścianka | 2 | założony | Underware Cable Spool | Ścianka jak w kanale. |
 | Rdzeń, promień | 5 | założony | Underware Cable Spool | Promień trzpienia, ze zdjęcia. |
 | Wypełnienie kablem | 0,7 | założony | GridRoute | Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści. |
+| Dopuszczalne ogrzanie [°C] | 15 | założony | GridRoute | O ile stopni może się ogrzać ścianka szpuli przy pełnym obciążeniu. PLA mięknie około 55°C. |
 | Masa [g] | 35 | z dokumentacji | Underware Cable Spool | Z profilu druku autora. |
 
 ### Underware Cable Spool [3x6]
@@ -360,6 +361,7 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 | Ścianka | 2 | założony | Underware Cable Spool | Ścianka jak w kanale. |
 | Rdzeń, promień | 5 | założony | Underware Cable Spool | Promień trzpienia, ze zdjęcia. |
 | Wypełnienie kablem | 0,7 | założony | GridRoute | Ręcznie nawinięty kabel nie wypełnia szpuli w całości. Autor nie podaje, ile kabla mieści. |
+| Dopuszczalne ogrzanie [°C] | 15 | założony | GridRoute | O ile stopni może się ogrzać ścianka szpuli przy pełnym obciążeniu. PLA mięknie około 55°C. |
 | Masa [g] | 74 | z dokumentacji | Underware Cable Spool [3x6] | Z profilu druku autora. |
 
 ### MultiBuild Cable Management
@@ -384,7 +386,7 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - Pojemność: Jedno urządzenie
 - Mocowanie: Threaded Snap co 25 mm, wyśrodkowane na tylnej ściance
 - Druk: Pionowo, dnem na stole
-- Uwaga: Długie urządzenia trzymają dwie takie same połówki. Dwie połówki z zamkniętym przodem i wycięciem na kabel tworzą pudełko na zapas kabli.
+- Uwaga: Długie urządzenia trzymają dwie takie same połówki.
 
 | Wymiar | Wartość | Pewność | Źródło | Uwaga |
 |---|---|---|---|---|
@@ -457,3 +459,5 @@ Pewność: **zmierzony** na prawdziwym elemencie, **z dokumentacji** autora lub 
 - [Cable Drag Chain for Adjustable Height Desk](https://makerworld.com/en/models/430223): user_78182441 (MakerWorld), sprawdź na stronie modelu / check the model page
 - [Underware Cable Spool](https://makerworld.com/en/models/1419947-underware-cable-spool): JoshPrints, MakerWorld Exclusive License
 - [Underware Cable Spool [3x6]](https://makerworld.com/en/models/1539678-underware-cable-spool-3x6): JoshPrints, MakerWorld Exclusive License
+- [Radius of curvature for flexible cables (HD 516)](https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf): Nexans, dane techniczne / technical data
+- [IEC 60228, class 5 conductors](https://www.bayka.de/en/service/technical-information/conductor-resistance): IEC, dane techniczne / technical data

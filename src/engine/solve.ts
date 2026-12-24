@@ -28,7 +28,7 @@ export const PREF_TITLE = {
   filament: T('Najmniej filamentu', 'Least filament'), easy: T('Najłatwiejszy montaż', 'Easiest assembly'),
 };
 /** Gdy kabel użytkownika jest za krótki na zwykłą trasę, liczy się już tylko prawdziwa długość. */
-const TIGHT: Weights = { len: 1, fresh: 0.02, bend: 2, joint: 2, cut: 1, cross: 8, near: 0, side: 18, over: 10 };
+const TIGHT: Weights = { len: 1, fresh: 0.02, bend: 1, joint: 1, cut: 1, cross: 2, near: 0, side: 3, over: 2 };
 const SEEDS = 8, PASSES = 3;
 /** O tyle droższą trasę bierzemy, żeby kabel przeszedł przez szpulę zamiast leżeć w zwoju. */
 const DETOUR = 1200;
