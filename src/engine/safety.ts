@@ -9,9 +9,6 @@ import { lengthIssues } from './lengths';
 import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project } from './types';
 import { mm, T } from './util';
 
-/** Od tej masy prosimy o dodatkowe zabezpieczenie. To nasza ostrożność, nie nośność z dokumentacji. */
-export const HEAVY_G = 1000;
-
 export function projectSafety(pr: Project): Issue[] {
   const out: Issue[] = [], dev = new Map(pr.devices.map(d => [d.id, d])), n = notchRect(pr);
   const off = (r: { x: number; y: number; w: number; d: number }) => { const x = r.x + r.w / 2, y = r.y + r.d / 2; return x < 0 || y < 0 || x > pr.desk.width || y > pr.desk.depth || !!n && x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.d; };
@@ -44,9 +41,6 @@ export function projectSafety(pr: Project): Issue[] {
     else if (d.stripMax && l > d.stripMax * 0.8) out.push({ level: 'warn', code: 'load-high', refs: [d.id], text: T(`„${d.name}” pracuje blisko limitu: ${l} z ${d.stripMax} W.`, `“${d.name}” runs close to its limit: ${l} of ${d.stripMax} W.`) });
     if (!d.stripMax) out.push({ level: 'warn', code: 'no-limit', refs: [d.id], text: T(`Nie podano limitu mocy „${d.name}”, więc obciążenia nie da się sprawdzić.`, `No power limit is set for “${d.name}”, so its load cannot be checked.`), fix: T('Przepisz moc z etykiety listwy.', 'Copy the rating from the strip label.') });
     if (l === 0 && usedPorts(pr, d.id).size > 1) out.push({ level: 'info', code: 'no-watts', refs: [d.id], text: T(`Urządzenia w „${d.name}” nie mają podanego poboru mocy.`, `Devices on “${d.name}” have no power draw set.`) });
-  }
-  for (const d of pr.devices) if (d.zone === 'under') {
-    if (d.strip || d.weight >= HEAVY_G) out.push({ level: 'warn', code: 'heavy', refs: [d.id], text: T(`„${d.name}” (${(d.weight / 1000).toFixed(1).replace('.', ',')} kg) wisi pod blatem. Autorzy części nie podają nośności w dół.`, `“${d.name}” (${(d.weight / 1000).toFixed(1)} kg) hangs under the desk. The part authors publish no downward load rating.`), fix: T('Dodaj zabezpieczenie przykręcone wprost do blatu, np. opaskę lub kątownik, i sprawdź mocowanie po dobie.', 'Add a backup screwed straight into the desk, such as a strap or bracket, and check it after a day.') });
   }
   return out;
 }

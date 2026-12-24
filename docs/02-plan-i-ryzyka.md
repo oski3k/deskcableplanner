@@ -37,7 +37,7 @@ To heurystyka, więc aplikacja mówi „najlepszy znaleziony układ”.
 | Ryzyko | Co robimy |
 |---|---|
 | Pasowania nie sprawdzono fizycznie | zestaw próbny przed drukiem całości |
-| Brak danych o nośności w dół | brak liczb, ostrzeżenia |
+| Brak danych o nośności w dół | brak liczb i nie obiecujemy udźwigu |
 | Kanał ma nominalnie 25,03 mm na 25 mm siatki | równoległe kanały są karane kosztem |
 | MultiBuild wyda własne kanały | nowy pakiet danych |
 | Licencja NC Underware | pytania do autorów przed publikacją |

@@ -146,7 +146,7 @@ export function DevicesStep() {
     <AddDevice add={add} />
     {own.length > 0 ? <section><h2>{t('Twój sprzęt', 'Your devices')} <span>{own.length}</span></h2><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>
       : <p className="note">{t('Wolisz najpierw zobaczyć gotowy projekt?', 'Would you rather see a finished project first?')} <button className="link" onClick={() => { openSample(); set({ step: 'layout', view: 'bottom' }); solve(); }}>{t('Otwórz przykład', 'Open the example')}</button></p>}
-    <Issues list={projectSafety(pr).filter(i => i.level !== 'info' && /* o ciężarze pod blatem mówi Układ i Montaż */ i.code !== 'heavy')} />
+    <Issues list={projectSafety(pr).filter(i => i.level !== 'info')} />
     <section><h2>{t('Blat i prąd', 'Desk and power')}</h2><DeskSize /><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</section>
     {own.length > 0 && <p className="note">{t('Wymiary sprzętu są typowe. Kliknij urządzenie, żeby wpisać swoje.', 'Device sizes are typical. Click a device to enter yours.')} {pack.plannerNotes[1] && t(pack.plannerNotes[1])}</p>}
   </>;
