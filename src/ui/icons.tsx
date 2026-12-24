@@ -10,5 +10,5 @@ const D = {
 } as const;
 export type IconName = keyof typeof D;
 export const Icon = ({ n, size = 18 }: { n: IconName; size?: number }) => <svg className={`ico ico-${n}`} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d={D[n]} pathLength={n === 'ok' ? 1 : undefined} /></svg>;
-/** Znak: ośmiokątny otwór płytki z kablem w środku. */
-export const Mark = () => <svg className="logo" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M7 1h8l6 6v8l-6 6H7l-6-6V7z" /><circle cx="11" cy="11" r="2.6" /></svg>;
+/** Znak: ośmiokątny otwór płytki jako kabel w kształcie G, zakończony wtyczką. Ten sam rysunek, z białą obwódką, jest ikoną karty w index.html. */
+export const Mark = () => <svg className="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M25.5 7.5 21 3H11l-8 8v10l8 8h10l8-8v-5h-9" /><path className="pin" d="M12.8 13.7H9.8M12.8 18.3H9.8" /><path className="plug" d="M13.6 11.2h2.6a4.8 4.8 0 0 1 0 9.6h-2.6a.8 .8 0 0 1-.8-.8v-8a.8 .8 0 0 1 .8-.8z" /></svg>;
