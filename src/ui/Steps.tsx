@@ -154,7 +154,7 @@ export function DevicesStep() {
     <DeskSize />
     <AddDevice add={add} />
     {own.length > 0 && <section><h2>{t('Twój sprzęt', 'Your devices')} <span>{own.length}</span></h2><ul className="list" aria-label={t('Urządzenia', 'Devices')}>{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>}
-    <Issues list={projectSafety(pr).filter(i => i.level !== 'info' && /* o ciężarze pod blatem mówi Układ i Montaż */ i.code !== 'heavy')} />
+    <Issues list={projectSafety(pr).filter(i => i.level !== 'info')} />
     <div className="mores"><More title={t('Kształt i grubość blatu', 'Desk shape and thickness')}><DeskShape /></More>
       <More title={strip ? t('Prąd: z listwy', 'Power: from a strip') : t('Prąd: prosto z gniazdka', 'Power: straight from the wall')} on={power} toggle={setPower}><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</More></div>
     {own.length > 0 && <p className="note">{t('Wymiary sprzętu są typowe. Kliknij urządzenie, żeby wpisać swoje.', 'Device sizes are typical. Click a device to enter yours.')} {pack.plannerNotes[1] && t(pack.plannerNotes[1])}</p>}

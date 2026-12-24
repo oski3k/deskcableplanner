@@ -33,7 +33,7 @@ MultiBuild pisze, że tylko część starych elementów działa z nowymi płytka
   ([Plate mounting](https://multibuild.io/knowledge-hub/plate-mounting-1007)).
 - Snapy „weight bearing” trzymają w jednym kierunku i są pomyślane na ścianę. Do pracy w dół nie są właściwe.
 - Kanały Underware trzyma Threaded Snap Connector, z odstępem 3 mm od płytki.
-- **Nikt nie podaje nośności w dół.** Aplikacja jej nie wymyśla i ostrzega przy listwach oraz cięższych urządzeniach.
+- **Nikt nie podaje nośności w dół.** Aplikacja jej nie wymyśla; o wieszaniu sprzętu pod blatem nie ostrzega.
 
 ## Prowadzenie kabli
 
