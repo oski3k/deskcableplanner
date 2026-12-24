@@ -53,7 +53,6 @@ export function sampleProject(): Project {
     device('dock', 'dock', 'Stacja dokująca', 1290, 470, { w: 210, d: 160, h: 40, watts: 67, ports: [port('ac', 'Zasilanie', 'power', 'in', 'back', 85), port('usb', 'USB', 'data', 'in', 'back', 30), port('host', 'Do laptopa', 'data', 'out', 'right', 80)] }),
     device('laptop', 'lap', 'Laptop', 1250, 130, { w: 312, d: 221, h: 16, weight: 1600, watts: 0 }),
     device('hub', 'hub', 'Hub USB', 0, 0), device('mic', 'mic', 'Mikrofon', 1640, 60),
-    device('custom', 'lift', 'Sterownik biurka', 450, 400, { zone: 'under', mount: 'own', w: 230, d: 90, h: 40, weight: 800, watts: 200, ports: [port('ac', 'Zasilanie', 'power', 'in', 'right', 45)] }),
   ];
   // głośniki i laptop patrzą na osobę, a lewy monitor dotyka rogiem środkowego, który stoi równo z tylną krawędzią
   p.devices = p.devices.map(d => (['spk1', 'spk2', 'lap'].includes(d.id) ? { ...d, ...turned(d, facing(p, d)) } : d));
@@ -69,16 +68,16 @@ export function sampleProject(): Project {
     cable('usbc', 'k12', 'Ładowarka stacji', 'strip.out5', 'dock.ac', { kind: 'power', color: '#ea8a4a', plugA: { w: 50, h: 28, l: 63 } }),
     cable('usbc', 'k13', 'USB-C do laptopa', 'dock.host', 'lap.usbc', { way: 'free' }), cable('usba', 'k14', 'USB stacji', 'pc.usb2', 'dock.usb'),
     cable('usba', 'k15', 'USB huba', 'pc.usb3', 'hub.up'), cable('usba', 'k16', 'Zasilanie lampki', 'hub.p1', 'bar.usb'), cable('usba', 'k17', 'Mikrofon', 'pc.usb1', 'mic.usb'),
-    cable('lan', 'k18', 'Internet', 'wifi.lan', 'pc.lan'), cable('flat', 'k19', 'Zasilanie sterownika', 'strip.out6', 'lift.ac'),
+    cable('lan', 'k18', 'Internet', 'wifi.lan', 'pc.lan'),
   ];
   return p;
 }
 /** Numer wersji przykładu. Podnieś po każdej zmianie, a poprzedni wygląd dopisz do `isOldSample`. */
-export const SAMPLE = '3';
-/** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650 ze stojakiem na słuchawki. */
+export const SAMPLE = '4';
+/** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650 ze sterownikiem pod blatem (najpierw także ze stojakiem na słuchawki). */
 export const isOldSample = (p: Project) => {
   const ids = p.devices.map(d => d.id).join(), size = `${p.desk.width}x${p.desk.depth}`; if (!['Przykładowe biurko', 'Example desk'].includes(p.name)) return false;
-  return (size === '1600x750' && ids === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (size === '1770x650' && ids === 'strip,wall,wifi,mon1,mon2,bar,psu1,psu2,pc,spk1,spk2,dock,lap,hub,mic,ear,lift' && p.cables.length === 20);
+  return (size === '1600x750' && ids === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (size === '1770x650' && [['mic,ear,lift', 20], ['mic,lift', 19]].some(([end, n]) => ids === `strip,wall,wifi,mon1,mon2,bar,psu1,psu2,pc,spk1,spk2,dock,lap,hub,${end}` && p.cables.length === n));
 };
 /** Najmniejszy pełny przebieg: jedna listwa i trzy kable. */
 export function smallProject(): Project {
