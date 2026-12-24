@@ -1,6 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import { clearLine, portWorld, topLead, type Placement } from './devices';
-import { channelZ, plugFits } from './ends';
+import { SKEW, channelZ, plugFits } from './ends';
 import { OK, type Grid } from './grid';
 import { floorZ } from './heights';
 import { toDesk } from './shape';
@@ -92,7 +92,8 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
         const yb = D.depth + Math.min(D.wallGap / 2, 10);
         if (d <= D.wallGap && q.every(m => [m.c.plugA, m.c.plugB].some(p => Math.min(p.w, p.h) + 2 <= D.wallGap))) for (let i = 0; i < mx; i++) {
           const x = g.ox + (i + 0.5) * size; if (rear.some(o => Math.abs(o.x - x) < (o.d + d) / 2 + g.p)) continue;
-          add({ way: 'rear', hole: null, reach: REACH + yb - D.depth + g.rest.back, rect: null, cells: [] }, [[x, yb, t + 5], [x, yb, zc]]);
+          // dalej w bok pęk idzie za krawędzią, poniżej wierzchu, tak samo jak pojedynczy kabel
+          const xe = Math.abs(x - s[0]) > SKEW ? s[0] : x; add({ way: 'rear', hole: null, reach: REACH + yb - D.depth + g.rest.back, rect: null, cells: [] }, [[xe, yb, t + 5], [xe, yb, zc], ...(xe === x ? [] : [[x, yb, zc] as P3])]);
         }
       } else for (let j = 0; j + SPAN <= g.ny; j++) for (let i = 0; i + SPAN <= g.nx; i++) {
         const cells: Cell[] = []; for (let k = 0; k < SPAN * SPAN; k++) cells.push([i + k % SPAN, j + ((k / SPAN) | 0)]); if (!cells.every(([a, b]) => cell(a, b))) continue;

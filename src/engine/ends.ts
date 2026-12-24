@@ -28,7 +28,7 @@ const SIDE = 150, SIDE_REACH = 400, SIDE_GAP = 10;
 /** Dopłata za milimetr drogi po blacie do tylnej krawędzi, gdy bliżej jest boczna. */
 const FAR = 4;
 /** Najwyżej tyle milimetrów kabel odchyla się w bok na samym blacie. Dłuższy odcinek biegnie za krawędzią, poniżej wierzchu, więc nie leży na biurku. */
-const SKEW = 60;
+export const SKEW = 60;
 /** Od tylu punktów kosztu zejście za tylną krawędzią uznajemy za zasłonięte przez sprzęt pod blatem. */
 const SHUT = 700;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
