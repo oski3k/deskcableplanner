@@ -114,7 +114,12 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
   W ruchu obraz jest wtedy wyraźnie bardziej miękki, a model odświeża się około 10–30 razy na sekundę.
 - Geometria części, shadery i obrysy kabli są zapamiętywane, a zwinięte karty nie są budowane. Projekt zapisuje się 250 ms po ostatniej zmianie
   oraz od razu przy zamknięciu lub schowaniu karty.
-- Zostały pojedyncze dłuższe klatki (około 50–210 ms) przy zmianie kroku, pokrywach i przeciąganiu sprzętu na wolnym komputerze.
+- Czas klatki mierzy zegar samej karty (`EXT_disjoint_timer_query_webgl2`), a gdy go brak, strona. Zegar strony zawyżał wynik na szybkich
+  monitorach, więc klatki były pomijane, a sprawna karta trafiała czasem do trybu dla słabych.
+- Kółko myszy zmienia tylko cel, a kadr dojeżdża do niego klatka po klatce (`chase` w `motion.tsx`), w 2D i w 3D.
+- Chwycony rysunek 2D przesuwa się jako gotowa warstwa. Nowy `viewBox` dostaje po puszczeniu, a `Drawing` i jego części niezależne od skali są zapamiętane.
+- Przeciągany sprzęt widać od razu, a projekt i panel z boku dostają zmianę co 120 ms i przy puszczeniu (`stir` i `settle` w `Plan.tsx`).
+- Zostały pojedyncze dłuższe klatki (około 50–210 ms) przy zmianie kroku i pokrywach na wolnym komputerze.
 
 ## Założenia
 
