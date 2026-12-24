@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { autowire } from '../data/autowire';
 import { addDevice, cableTemplate, connect, guessCable } from '../data/connect';
 import { cablesOf, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
@@ -10,6 +10,7 @@ import type { Text } from '../systems/types';
 import { Check, More, Num, Pick, Row, Seg, Slide, Txt } from './fields';
 import { plural, useT } from './i18n';
 import { Icon } from './icons';
+import { calm } from './motion';
 import { LengthPick, Notes } from './Place';
 import { Dash, Head, Item, upd } from './Steps';
 import { BundleBox, CableChannel, ChannelChoice } from './Wire';
@@ -28,23 +29,31 @@ const ready = (p: Project, lang: 'pl' | 'en', to: string) => { if (!to.startsWit
 
 /** Jeden kabel widziany od strony urządzenia: jaki, dokąd i jak długi. Reszta jest pod „Szczegóły”. */
 function CableRow({ c, d }: { c: Cable; d: Device }) {
-  const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), { edit, set } = useStore.getState(), ends = useEnds(), [bad, setBad] = useState<Text | null>(null), [said, setSaid] = useState<Text[]>([]), [want, setWant] = useState(''), tp = cableTemplate(c)?.id ?? '', to = otherEnd(c, d.id), on = sel?.t === 'cable' && sel.id === c.id;
+  const { t, lang } = useT(), pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), { edit, set } = useStore.getState(), ends = useEnds(), [bad, setBad] = useState<Text | null>(null), [said, setSaid] = useState<Text[]>([]), [want, setWant] = useState(''), tp = cableTemplate(c)?.id ?? '', to = otherEnd(c, d.id), on = sel?.t === 'cable' && sel.id === c.id, ref = useRef<HTMLLIElement>(null), own = useRef(false), [more, setMore] = useState(false), via = on && tool === 'via';
+  // Wybrany kabel ma być widoczny. Przewijamy dopiero po rozwinięciu i zwinięciu kart, bo wcześniej położenie jeszcze się zmienia. Kliknięty na liście już widać, więc lista stoi, chyba że otwarto szczegóły.
+  useEffect(() => {
+    const here = own.current; own.current = false; if (!on || (here && !more)) return; let off = false;
+    const go = async () => { const el = ref.current, box = el?.closest('.scrolls, .ph-panel'); if (!el || !box) return; await Promise.allSettled([...box.querySelectorAll('.reveal')].flatMap(x => x.getAnimations()).map(a => a.finished)); if (!off) el.scrollIntoView({ block: el.offsetHeight + 24 > box.clientHeight ? 'start' : 'nearest', behavior: calm() ? 'auto' : 'smooth' }); };
+    const h = setTimeout(() => void go(), 260); return () => { off = true; clearTimeout(h); };
+  }, [on, more]);
+  // Wybór idzie przed obsługą przycisków w środku, żeby usuwanie i punkty przejścia mogły go potem zmienić.
+  const choose = () => { own.current = true; if (!on) set({ sel: { t: 'cable', id: c.id }, tool: 'select' }); };
   const cb = (q: Partial<Cable>, tag: string) => edit(p => ({ ...p, cables: upd(p.cables, c.id, q) }), tag && c.id + tag), other = pr.devices.find(o => o.id === to);
   const change = (q: { to?: string; cable?: string }) => { const a = ready(pr, lang, q.to ?? to), r = rewire(a.p, lang, c.id, d.id, { to: a.to, cable: q.cable }); if (!r.ok) { setBad(r.text); setSaid([]); return; } edit(() => r.project); setBad(null); setWant(''); setSaid(r.notes); };
   // z prądu na sygnał i odwrotnie: dotychczasowy cel może nie pasować, wtedy pytamy o nowy
   const type = (v: string) => { setBad(null); setSaid([]); if (v === tp) setWant(''); else if (targets(pr, d, kindOf(v) === 'power').some(o => o.id === to)) change({ cable: v }); else setWant(v); };
   const portOf = (o: Device) => (c.from.device === o.id ? 'from' : 'to'), pin = (o: Device) => <Pick label={t(`Port: ${o.name}`, `Port: ${o.name}`)} value={c[portOf(o)].port} set={v => cb({ [portOf(o)]: { device: o.id, port: v } }, 'p')} options={o.ports.map((x): [string, string] => [x.id, x.name])} />;
-  return <li className="cab-row"><div className="cab-h"><Dash c={c.color} />
+  return <li ref={ref} className={`cab-row${on ? ' on' : ''}`} aria-current={on || undefined} onClickCapture={choose}><div className="cab-h"><Dash c={c.color} />
     <Pick bare label={t('Jaki kabel', 'Which cable')} value={want || tp} set={v => { if (v) type(v); }} options={[...(tp ? [] : [['', t('Własne wymiary', 'Own dimensions')] as [string, string]]), ...CABLES.map((x): [string, string] => [x.id, x.name[lang]])]} />
     <button className="icon" aria-label={t(`Usuń kabel: ${c.name}`, `Delete cable: ${c.name}`)} title={t('Usuń kabel', 'Delete cable')} onClick={() => { edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) })); set({ sel: { t: 'device', id: d.id } }); }}><Icon n="trash" /></button></div>
     <div className="cab-to"><Pick label={t('Dokąd', 'Where to')} value={want ? '' : to} set={v => { if (v) change({ to: v, cable: want || undefined }); }} options={want ? [['', t('Wybierz', 'Choose')], ...ends(d, kindOf(want))] : ends(d, c.kind, to)} /><LengthPick value={c.owned} set={(v, typed) => cb({ owned: v }, typed ? 'ol' : '')} /></div>
     {bad && <p className="wrong" role="alert">{t(bad)}</p>}<Notes list={said} />
-    <More title={t('Szczegóły', 'Details')} on={on} toggle={v => set({ sel: v ? { t: 'cable', id: c.id } : { t: 'device', id: d.id }, tool: 'select' })}>
+    <More title={t('Szczegóły', 'Details')} on={more} toggle={setMore}>
       <Txt label={t('Nazwa', 'Name')} value={c.name} set={v => cb({ name: v }, 'n')} />
       <Row>{pin(d)}{other && pin(other)}</Row>
       {[c.from, c.to].every(e => pr.devices.find(o => o.id === e.device)?.zone !== 'under') && <Seg label={t('Którędy', 'Which way')} value={c.way} set={v => cb({ way: v }, 'way')} options={[['auto', t('Pod blatem', 'Under the desk')], ['free', t('Poza kanałami', 'Outside the channels')]]} />}
       {c.way !== 'free' && <CableChannel c={c} />}
-      <div><span className="lab">{t('Punkty przejścia', 'Waypoints') + (c.via.length ? ` (${c.via.length})` : '')}</span><div className="kinds"><button aria-pressed={tool === 'via'} onClick={() => set(tool === 'via' ? { tool: 'select', view: 'top' } : { tool: 'via', view: 'bottom' })}>{tool === 'via' ? t('Zakończ wskazywanie', 'Finish picking') : t('Wskaż na rysunku', 'Pick on the drawing')}</button>{c.via.length > 0 && <button onClick={() => cb({ via: [] }, 'v0')}>{t('Usuń punkty', 'Clear points')}</button>}</div></div>
+      <div><span className="lab">{t('Punkty przejścia', 'Waypoints') + (c.via.length ? ` (${c.via.length})` : '')}</span><div className="kinds"><button aria-pressed={via} onClick={() => set(via ? { tool: 'select', view: 'top' } : { tool: 'via', view: 'bottom' })}>{via ? t('Zakończ wskazywanie', 'Finish picking') : t('Wskaż na rysunku', 'Pick on the drawing')}</button>{c.via.length > 0 && <button onClick={() => cb({ via: [] }, 'v0')}>{t('Usuń punkty', 'Clear points')}</button>}</div></div>
       {pr.locks.some(l => l.cables.includes(c.id)) && <div className="kinds"><button onClick={() => useStore.getState().clearLocks(c.id)}>{t('Odblokuj trasę', 'Unlock route')}</button></div>}
     </More></li>;
 }

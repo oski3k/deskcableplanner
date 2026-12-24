@@ -26,7 +26,7 @@ export const Dash = ({ c }: { c: string }) => <i className="dash" style={{ backg
 /** Pozycja listy: jedna linia, a po wybraniu rozwinięcie między dwiema czarnymi kreskami. */
 export function Item({ name, info, on, pick, del, dash, bad, children }: { name: string; info?: string; on: boolean; pick: () => void; del?: () => void; dash?: string; bad?: boolean; children?: Lazy }) {
   const { t } = useT(), ref = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (!on) return; const h = setTimeout(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }), 260); return () => clearTimeout(h); }, [on]);
+  useEffect(() => { if (!on) return; const h = setTimeout(() => { /* wybrany wiersz w środku przewija się sam */ if (!ref.current?.querySelector('[aria-current]')) ref.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 260); return () => clearTimeout(h); }, [on]);
   return <li ref={ref} className={`item${on ? ' on' : ''}`}><button className="line" aria-expanded={on} onClick={pick}>{dash && <Dash c={dash} />}<span className="nm">{name || '–'}</span>{info && <span className={`in${bad ? ' bad' : ''}${/\d/.test(info) ? '' : ' txt'}`}>{info}</span>}</button><Reveal open={on}>{() => <div className="item-b">{typeof children === 'function' ? children() : children}{del && <button className="quiet del" onClick={del}>{t('Usuń', 'Delete')}</button>}</div>}</Reveal></li>;
 }
 /** Pierwsze zdanie jest tytułem, reszta i rada są pod spodem. */
