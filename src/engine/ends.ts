@@ -1,5 +1,5 @@
 import type { SystemPack } from '../systems/types';
-import { clearLine, entry, plugRect, portWorld, topLead, type Placement } from './devices';
+import { clearLine, entry, plugRect, portWorld, topBlocked, topLead, type Placement } from './devices';
 import type { Grid } from './grid';
 import { floorZ } from './heights';
 import type { Cand } from './router';
@@ -19,7 +19,18 @@ export { floorZ };
 export const plugFits = (p: Plug, c: Cutout) => c.round ? Math.hypot(p.w, p.h) <= Math.min(c.w, c.d) : (p.w <= c.w && p.h <= c.d) || (p.h <= c.w && p.w <= c.d);
 /** Milimetr kabla luzem pod blatem albo widoczny na biurku kosztuje więcej niż w kanale. */
 const LOOSE = 10, VISIBLE = 3.2;
+/** Kabel wychodzi na blat dopiero przy sprzęcie: droga po wierzchu w bok kosztuje więcej niż nowy kanał z osobnym wylotem. Zostaje dozwolona, gdy pod blatem nie ma przejścia. */
+export const TOPSIDE = 14;
+/** O tyle dalej niż tylna krawędź przelotka nadal jest dobrym miejscem na zejście. */
+const NEAR_HOLE = 200;
+/** Wyjście boczną krawędzią: stały koszt, bo widać je bardziej niż z tyłu, najdłuższa droga po blacie do tej krawędzi i odstęp kabla od niej. */
+const SIDE = 150, SIDE_REACH = 400, SIDE_GAP = 10;
+/** Dopłata za milimetr drogi po blacie do tylnej krawędzi, gdy bliżej jest boczna. */
+const FAR = 4;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
+
+/** Czy kabel przechodzi przez boczną krawędź blatu. */
+export const sideExit = (pr: Project, r: Pick<CableRoute, 'direct' | 'startFree' | 'endFree'>) => !r.direct && [r.startFree, r.endFree].some(l => l.some((p, i) => i > 0 && (p[0] < 0 || p[0] > pr.desk.width) && p[2] < 0 && l.some(q => q[2] > 0 && q[0] === p[0] && q[1] === p[1])));
 
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }
 
@@ -60,20 +71,30 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
     for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
       any = true;
       if (!either(p => plugFits(p, q))) { tooSmall = true; continue; }
-      const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], run = Math.hypot(m[0] - sx, m[1] - sy);
+      const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], run = Math.hypot(m[0] - sx, m[1] - sy), top = Math.max(0, run - Math.max(0, pr.desk.depth - sy) - NEAR_HOLE);
       for (let n = 0; n < N; n++) {
         if (!avail[n]) continue;
         const [x, y] = lat.mid(n), f = Math.hypot(x - m[0], y - m[1]);
         if (f > Math.max(q.w, q.d) / 2 + 110 || !free(m[0], m[1], x, y)) continue;
-        out.push({ n, cost: along + run * VISIBLE + t + f * LOOSE, path: [...head, [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
+        out.push({ n, cost: along + run * VISIBLE + top * TOPSIDE + t + f * LOOSE, top, path: [...head, [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
       }
     }
+    // sprzęt stojący z przodu przy boku: kabel wychodzi spod blatu boczną krawędzią tuż przy nim, zamiast wracać po wierzchu od tyłu
+    const back = Math.max(0, pr.desk.depth - sy), bare = topBlocked(pr, pl.placed, [dv.id]); let beside = false;
+    if (!dv.arm) for (const right of [false, true]) {
+      const edge = right ? pr.desk.width : 0, run = Math.abs(edge - sx), xb = edge + (right ? SIDE_GAP : -SIDE_GAP); if (run >= back || run > SIDE_REACH) continue;
+      for (let j = 0; j < lat.my; j++) for (let k = 0; k < 4 && k < lat.mx; k++) {
+        const n = j * lat.mx + (right ? lat.mx - 1 - k : k); if (!avail[n]) continue;
+        const [x, y] = lat.mid(n), off = Math.abs(y - sy); if (off > NEAR_HOLE || !free(edge, y, x, y)) break; if (bare(sx, sy, edge, y)) break;
+        beside = true; out.push({ n, cost: along + run * 1.2 + off * TOPSIDE + t + SIDE + Math.abs(edge - x) * LOOSE, top: off, path: [...head, [xb, y, t + 5], [xb, y, zc], [x, y, zc]] });
+      }
+    }
+    const far = beside ? Math.max(0, back - NEAR_HOLE) * FAR : 0;
     if (either(p => rearOk(p, pr.desk.wallGap))) for (let i = 0; i < lat.mx; i++) for (let j = lat.my - 1, k = 0; j >= 0 && k < 4; j--, k++) {
       const n = j * lat.mx + i; if (!avail[n]) continue;
       const [x, y] = lat.mid(n), D = pr.desk.depth, yb = D + Math.min(pr.desk.wallGap / 2, 10);
       if (!free(x, D, x, y)) break;
-      out.push({ n, cost: along + Math.max(0, D - sy) * 1.2 + Math.abs(x - sx) * VISIBLE + t + (D - y) * LOOSE, path: [...head, [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
-      break;
+      out.push({ n, cost: along + back * 1.2 + far + Math.abs(x - sx) * TOPSIDE + t + (D - y) * LOOSE, top: Math.abs(x - sx), path: [...head, [x, yb, t + 5], [x, yb, zc], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? T(`Wtyczka kabla „${c.name}” nie przejdzie przez żadną przelotkę, a za blatem jest za mało miejsca (${mm(pr.desk.wallGap)}).`, `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).`) : any ? T(`Przy przelotce nie ma wolnej siatki dla kabla „${c.name}”.`, `There is no free grid near the grommet for “${c.name}”.`) : T(`Kabel „${c.name}” nie ma jak zejść z blatu: brakuje przelotki, a szczelina za biurkiem ma ${mm(pr.desk.wallGap)}.`, `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`), fix: T(`Dodaj przelotkę albo odsuń biurko od ściany o co najmniej ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)}.`, `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.`) } };
   } else {

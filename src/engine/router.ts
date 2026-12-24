@@ -3,7 +3,7 @@ import type { P3 } from './types';
 import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
-export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[] }
+export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number }
 export interface RCable {
   id: string; d: number; area: number; minBend: number;
   /** 0: wystarczy L; r > 0: potrzebny łuk C o tym promieniu */ needR: number;

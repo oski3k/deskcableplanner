@@ -1,5 +1,6 @@
 import type { SystemPack, Text } from '../systems/types';
 import { buildGrid } from './grid';
+import { sideExit } from './ends';
 import { floorZ } from './heights';
 import type { Coil, PlateInst, Project, Rect, Solution, SpoolInst } from './types';
 import { mm, T } from './util';
@@ -91,6 +92,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     out.push({ id: `cable-${c.id}`, phase: 'cables', ids: [...new Set([...parts, ...(r.coil?.spools ?? []).map(q => q.id)])], cables: [c.id], title: T(`Połóż kabel „${c.name}”`, `Lay the cable “${c.name}”`), lines: [
       T(`Od: ${A}. Do: ${B}.`, `From: ${A}. To: ${B}.`),
       r.direct ? r.why === 'near' ? T('Urządzenia są obok siebie, więc ten kabel idzie wprost, bez kanału.', 'The devices sit side by side, so this cable runs directly, without a channel.') : over(pr, c) ? T('Ten kabel nie wchodzi pod blat. Poprowadź go po blacie, a potem za tylną krawędzią.', 'This cable does not go under the desk. Run it on the desktop and then behind the rear edge.') : T('Ten kabel nie wchodzi pod blat. Poprowadź go wprost między urządzeniami.', 'This cable does not go under the desk. Run it straight between the devices.') : T(`Połóż go w podstawach: ${parts.join(' → ')}.`, `Lay it in the bases: ${parts.join(' → ')}.`),
+      ...(sideExit(pr, r) ? [T('Wyprowadź go na blat boczną krawędzią, tuż przy sprzęcie.', 'Bring it onto the desktop over the side edge, right next to the device.')] : []),
       T(`Potrzebna długość z zapasem: ${mm(r.needed)}. Zostaw ${mm(pr.rules.slack)} luzu przy każdej wtyczce i nie zginaj ciaśniej niż ${mm(c.minBend)}${r.coil?.spools.length && r.coil.r < c.minBend ? ` (na szpuli wyjdzie ${mm(r.coil.r)})` : ''}.`, `Length needed including slack: ${mm(r.needed)}. Leave ${mm(pr.rules.slack)} loose at each plug and do not bend tighter than ${mm(c.minBend)}${r.coil?.spools.length && r.coil.r < c.minBend ? ` (on the spool it will be ${mm(r.coil.r)})` : ''}.`),
       ...(r.coil ? [coilLine(pr, r.coil, c.kind === 'power', dev.get((r.coil.end === 'a' ? c.from : c.to).device)!.name)] : [])] });
   }

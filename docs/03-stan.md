@@ -6,7 +6,7 @@ Stan na 2026-12-24.
 
 - Kolejność: Sprzęt, Kable, Biurko, Układ, Części, Montaż. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od pustego biurka z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest pod linkiem. Aplikacja pamięta krok.
-- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód, poza kanałami, przy tylnej krawędzi. Oba stoją pionowo. Układ liczy się z ustawieniem „Połączona sieć”.
+- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód pod blatem. Komputer stoi 85 mm od boku, żeby kabel mikrofonu przeszedł obok niego pod blatem do przodu. Listwa kończy się przed nogą, ma przewód od strony gniazdka i gniazda w kolejności sprzętu, a zasilacze stoją przy belce. W innym ustawieniu kable zagradzały sobie drogę i część szła po blacie. To miejsca dobrane pod układ, nie odczytane ze zdjęć. Oba stoją pionowo. Układ liczy się z ustawieniem „Połączona sieć”.
   Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
@@ -28,7 +28,12 @@ Stan na 2026-12-24.
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
 - Układ jest zwarty w każdym celu: płaci się za każdy milimetr kanału, za nadłożoną drogę, za kanał w przedniej części blatu i za każde nowe miejsce,
   w którym kable wychodzą z kanału. Kabel, który nadkłada ponad 400 mm, układany jest od nowa przed pozostałymi. Na przykładzie „Połączona sieć” ma dzięki temu
-  1350 mm kanału zamiast 5375 mm i 16 elementów zamiast 47. Zapas poza szpulą kosztuje tyle samo w każdym celu. Kable bez podanej długości nie dostają szpul i układ o tym mówi.
+  około 4400 mm kanału, a na wierzchu zostają tylko krótkie odcinki przy sprzęcie. Zapas poza szpulą kosztuje tyle samo w każdym celu. Kable bez podanej długości nie dostają szpul i układ o tym mówi.
+- Kabel wychodzi na blat dopiero przy sprzęcie (`TOPSIDE` w `ends.ts`): droga w bok po wierzchu kosztuje więcej niż nowy kanał, a wariant z dużo dłuższą taką drogą nie jest
+  pokazywany. Gdy pod blatem naprawdę nie ma przejścia, układ wymienia takie kable w uwagach (`on-desk`).
+- Sprzęt z przodu przy boku blatu (do 400 mm od boku i bliżej niż do tyłu) dostaje kabel przez boczną krawędź (`SIDE` w `ends.ts`). Układ i instrukcja o tym mówią (`side-exit`), bo nie wiemy, czy z boku nie ma ściany.
+  Kanał za nogą, od strony boku, nie liczy się jako miejsce na kolana.
+- Kable, które wyszły na blat albo nadkładają drogi, są układane od nowa przed pozostałymi, do pięciu razy (`UNTANGLE` w `solve.ts`). Wariant z kablem na blacie albo z kanałem przy kolanach odpada, gdy znamy układ bez nich, więc bywa, że zostaje jeden wariant.
 - We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
@@ -110,7 +115,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Najwyżej 3 pola między snapami. To nasza ostrożność, bo autorzy nie podają odstępu.
 - Największa płytka to 12 pól. Limitu generatora nie sprawdzono.
 - Masa filamentu to szacunek z wymiarów, bez podpór i odpadów.
-- Wymiary urządzeń, średnice kabli i promienie zgięcia we wzorach to typowe wartości. Popraw je na swoje.
+- Wymiary urządzeń, średnice kabli i promienie zgięcia we wzorach to typowe wartości. Wymiary sprzętu popraw na swoje. Średnicy, promienia i wtyczek kabla nie wpisuje się w aplikacji: wynikają z wybranego rodzaju, a wartości z dawnych projektów zostają.
 - Kabel „na styk” to taki, który ma długość drogi, ale nie ma pełnego zapasu przy obu wtyczkach (domyślnie po 100 mm).
 - Wysokości portów nad blatem i podłogą wynikają z wysokości i miejsca sprzętu, nie z pomiaru. Kable do podłogi i ściany są liczone dla
   najwyższego położenia biurka, więc na niższym mają luz.
@@ -123,7 +128,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Łańcuch: „Cable Drag Chain for Adjustable Height Desk” z MakerWorld. Światło, obrys, rozstaw ogniw i liczba wkrętów pochodzą z opisu widocznego
   w wyszukiwarce, długość ogniwa i obrys podstaw to założenia. Pliku nie zmierzono, licencji nie sprawdzono, a pasowania do oczek siatki autor nie podaje.
   Inny gotowy wzór z mocowaniem do Multiboard: „Standing Desk Cable Chain with Mounting Brackets” (Printables, MakerWorld), jego wymiarów nie znamy.
-- Gdy nie wpiszesz promienia zgięcia, kabel na szpuli może zgiąć się do 4 średnic, a przewód zasilający do 3 średnic od wewnątrz (HD 516, ułożenie na stałe). Zalecenia producentów bardzo się różnią, więc aplikacja o tym mówi.
+- Kabel na szpuli może zgiąć się do 4 średnic, a przewód zasilający do 3 średnic od wewnątrz (HD 516, ułożenie na stałe). Zalecenia producentów bardzo się różnią, więc aplikacja o tym mówi.
 - Luźny zwój jest rysowany jako okrąg z promieniem nie mniejszym niż dopuszczalne zgięcie kabla. Opaska jest poglądowa i nie ma jej na liście wydruków.
 - „Najlepszy znaleziony układ” to najlepszy z wielu prób, nie dowód, że lepszego nie ma.
 
@@ -140,7 +145,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 - Kabla na blacie, od krawędzi do monitora, aplikacja nie chowa. Pomaga ustawienie portów tyłem do krawędzi albo przelotka.
 - Między wtyczką a wylotem kanału zostaje kilka centymetrów kabla: samo złącze i łuk. Przy listwie gniazda są gęściej niż trójniki, więc dwa kable dzielą jeden wylot.
-- Układanie przykładu trwa 7–11 s zamiast około 6 s, bo wyszukiwarka tras szuka też miejsca na szpule.
+- Układanie przykładu trwa kilkanaście sekund, bo wyszukiwarka tras szuka też miejsca na szpule i wejść do kanału głębiej niż w pierwszym rzędzie.
 - Kabel po blacie i do gniazdka idzie najkrótszą drogą przy krawędzi, bez omijania rzeczy na blacie. Jego długość ma zapas.
 - Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
