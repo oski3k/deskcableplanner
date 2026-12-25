@@ -12,6 +12,7 @@ import { useUnits } from './units';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
+import { partsCsv } from './shopping';
 import * as R from './Result';
 import * as S from './Steps';
 // Każda część sama słucha tego, czego potrzebuje, więc zmiana w stanie nie rysuje od nowa całego okna.
@@ -29,11 +30,11 @@ function About({ close }: { close: () => void }) {
     <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
 function Menu({ print, about }: { print: () => void; about: () => void }) {
-  const { unit } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
+  const { unit, metres } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
   useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) { e.stopImmediatePropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }; addEventListener('pointerdown', f); addEventListener('keydown', esc, true); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', esc, true); }; }, []);
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
   const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
-  const csv = (s: Solution) => { const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`; save(`${slug(pr.name)}-parts.csv`, '\ufeff' + [['Part', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers', 'Settings', 'Where', 'Author', 'Licence'], ...s.bom.map(r => [r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids.join(' '), r.info.settings.map(x => x.join('=')).join('; '), r.info.where, r.info.author, r.info.licence])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); };
+  const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres), 'text/csv');
   const open = async (f?: File) => { if (!f) return; try { const p = readProject(JSON.parse(await f.text())); load(p); goTo(p.cables.length ? 'layout' : 'devices'); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
   return <details className="menu" ref={ref}><summary>Project</summary><div className="pop">
     <button onClick={act(() => { load(freshProject()); goTo('devices'); })}>New desk</button><button onClick={act(() => { openSample(); goTo('layout'); })}>Open the example</button><hr />
