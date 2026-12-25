@@ -71,6 +71,8 @@ export interface Progress { printed: number; mounted: number }
 export interface Project {
   version: 2; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
   avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
+  /** odcisk układu, który wybrała osoba (`layoutPrint`); brak: najlepszy znaleziony */ chosen?: string;
+  /** układ i siatka, przy których ostatnio coś odhaczono */ built?: { layout: string; lean: boolean };
 }
 
 export interface Issue {

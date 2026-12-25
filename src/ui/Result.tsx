@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gaps } from '../data/gaps';
 import { placedNow } from '../engine/devices';
+import { isOldStep, isStep, layoutPrint, mountKey, stepKeys } from '../engine/imprint';
 import { instructions, type Step } from '../engine/instructions';
 import type { BomRow, Issue, Project, Solution } from '../engine/types';
-import { useSolution, useStale, useStore, withGrid, type View } from '../state/store';
+import { backToBuilt, useSolution, useStale, useStore, useWayBack, withGrid, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
 import { More } from './fields';
@@ -32,8 +33,8 @@ function Waiting({ title }: { title: string }) {
   return <Head title={title}>{!pr.cables.length ? 'There are no cables to route yet. Add one in the Cables step.' : !result ? 'Everything is ready to route the cables.' : 'The project has changed, so the previous layout and part list are out of date.'}</Head>;
 }
 function Variants() {
-  const { result, variant, project: pr } = useStore(), lean = pr.rules.minimalGrid, set = useStore(s => s.set), list = result!.solutions;
-  return <div className="variants" role="radiogroup" aria-label="Variants">{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => set({ variant: i, sel: null, stepId: null })}><i aria-hidden="true" /><span>{s.title}</span><b>{kg(withGrid(s, lean).metrics.filament)}</b></button>)}</div>;
+  const { result, variant, project: pr } = useStore(), lean = pr.rules.minimalGrid, choose = useStore(s => s.choose), list = result!.solutions;
+  return <div className="variants" role="radiogroup" aria-label="Variants">{list.map((s, i) => <button key={s.id} role="radio" aria-checked={i === variant} onClick={() => choose(i)}><i aria-hidden="true" /><span>{s.title}</span><b>{kg(withGrid(s, lean).metrics.filament)}</b></button>)}</div>;
 }
 /** Dwie siatki tego samego układu: tylko tam, gdzie coś trzyma, albo na całym blacie. Trasy się nie zmieniają, więc wynik widać od razu. */
 function Simplify({ sol }: { sol: Solution }) {
@@ -112,9 +113,9 @@ export function PartsPage() {
   return <div className="page">
     <Head title={`Print ${prints} parts and ${snaps} connectors`}>{`To buy: ${screws} screws${cords ? ` and ${cords} ${cords === 1 ? 'cable' : 'cables'}` : ''}, listed below.`}{done > 0 && ` Printed: ${done} of ${total}.`}</Head>
     <Shop pr={pr} sol={sol} cur={cur} />
-    {SECTIONS.map(([gs, name]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); if (!l.length) return null; return <section key={name}><h2>{name}{!gs.includes('mounts') && <span>{l.reduce((a, r) => a + r.qty, 0)} {gs.includes('spools') ? 'pcs' : 'pcs, same scale'}</span>}</h2><ul className="tiles">{l.flatMap(r => { const i = r.info, nm = i.name, p = pr.progress[r.key] ?? { printed: 0, mounted: 0 }, on = cur === r.key, ids = [...new Set(r.ids)], sub = [rest(r, nm), kg(r.mass * r.qty)].filter(Boolean).join(', '), edit = r.thumb.plate?.custom ? sol.plates.find(q => q.id === r.ids[0]) : null;
+    {SECTIONS.map(([gs, name]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); if (!l.length) return null; return <section key={name}><h2>{name}{!gs.includes('mounts') && <span>{l.reduce((a, r) => a + r.qty, 0)} {gs.includes('spools') ? 'pcs' : 'pcs, same scale'}</span>}</h2><ul className="tiles">{l.flatMap(r => { const i = r.info, nm = i.name, p = pr.progress[r.key] ?? { printed: 0 }, on = cur === r.key, ids = [...new Set(r.ids)], sub = [rest(r, nm), kg(r.mass * r.qty)].filter(Boolean).join(', '), edit = r.thumb.plate?.custom ? sol.plates.find(q => q.id === r.ids[0]) : null;
       return [<li key={r.key} className={`tile${on ? ' on' : ''}`}><button aria-expanded={on} onClick={() => set({ sel: on ? null : { t: 'parts', ids: r.ids, key: r.key } })}><Thumb row={r} pack={pack} /><b className="qty">{p.printed >= r.qty && <Icon n="ok" size={16} />}{r.qty}×</b>{ids.length > 0 && <span className="ids">{ids.join(', ')}</span>}<span className="nm">{nm}</span><span className="sub">{sub}</span><span className="open">{i.settings.length ? 'Settings and checklist' : 'Details and checklist'}<Icon n="down" size={16} /></span></button></li>,
-        on && <li key={`${r.key}+`} className="detail"><div className="d-l"><h3>{nm}</h3>{ids.length > 0 && <p className="mono">{ids.join(', ')}</p>}<Count label="Printed" n={p.printed} of={r.qty} set={n => mark(r.key, 'printed', n)} /><Count label="Mounted" n={p.mounted} of={r.qty} set={n => mark(r.key, 'mounted', n)} /><button className="quiet strong" onClick={() => set({ step: 'layout', view: 'bottom' })}>Show on the drawing</button></div>
+        on && <li key={`${r.key}+`} className="detail"><div className="d-l"><h3>{nm}</h3>{ids.length > 0 && <p className="mono">{ids.join(', ')}</p>}<Count label="Printed" n={p.printed} of={r.qty} set={n => mark(r.key, 'printed', n)} /><Count label="Mounted" n={pr.progress[mountKey(pr, sol, pack, r)]?.mounted ?? 0} of={r.qty} set={n => mark(mountKey(pr, sol, pack, r), 'mounted', n)} /><button className="quiet strong" onClick={() => set({ step: 'layout', view: 'bottom' })}>Show on the drawing</button></div>
           {i.settings.length > 0 && <div><h4>Generator settings</h4><dl className="facts mono-k">{settingsOf(r, sol).map(([a, b]) => <Fact key={a} k={a} v={b} />)}</dl>{edit && <PlateDraw p={edit} />}</div>}
           <div className="d-r"><h4>Where to find it</h4><p>{i.where}</p><h4>Printing</h4><p>{i.print}</p>{i.author && <><h4>Author and licence</h4><p>{i.author}. {i.licence}.</p></>}{r.mass > 0 && <><h4>Mass of one</h4><p>about {r.mass < 10 ? r.mass.toFixed(1) : Math.round(r.mass)} g</p></>}<h4>Dimension certainty</h4><p>{i.certainty === 'measured' ? 'Measured.' : i.certainty === 'documented' ? 'From documentation or source code, not checked on a print.' : 'Assumed.'}</p></div></li>]; })}</ul></section>; })}
     <p className="legal">Unofficial tool, not affiliated with MultiBuild.</p>
@@ -131,13 +132,19 @@ export function needed(s: Step, sol: Solution): { r: BomRow; n: number; /** któ
 const label = (r: BomRow) => { const p = r.thumb.plate, c = r.thumb.channel; return p ? `${p.nx}×${p.ny}` : c ? r.info.size.replace(/ H\d+$/, '') : r.thumb.spool ? `spool ${r.info.size}` : r.thumb.snap ? 'connector' : r.thumb.screw ? `screw ${r.info.size}` : r.thumb.drop ? r.info.name.replace(/^Hook-and-loop /, '') : 'holder'; };
 export const Needs = ({ s, sol, pack }: { s: Step; sol: Solution; pack: SystemPack }) => { const l = needed(s, sol); return l.length ? <ul className="needs" aria-label="Parts needed">{l.map(({ r, n, ids }) => <li key={r.key}><Thumb row={r} pack={pack} /><span><b>{n}×</b> {label(r)}{ids.length > 0 && <strong>{ids.join(', ')}</strong>}</span></li>)}</ul> : null; };
 export function useAssembly() {
-  const { project: pr, stepId } = useStore(), sol = useSolution(), { set, mark } = useStore.getState(), steps = useMemo(() => (sol ? instructions(pr, sol, getSystem(pr.system)) : []), [sol, pr.desk, pr.devices, pr.cables]), key = (id: string) => `krok:${id}`, ok = (s: Step) => !!pr.progress[key(s.id)]?.mounted, n = Math.max(0, steps.findIndex(s => s.id === stepId));
+  const { project: pr, stepId } = useStore(), sol = useSolution(), { set, mark } = useStore.getState(), steps = useMemo(() => (sol ? instructions(pr, sol, getSystem(pr.system)) : []), [sol, pr.desk, pr.devices, pr.cables]), keys = useMemo(() => (sol ? stepKeys(pr, sol, getSystem(pr.system), steps) : []), [steps]), key = (s: Step) => keys[steps.indexOf(s)], ok = (s: Step) => !!pr.progress[key(s)]?.mounted, n = Math.max(0, steps.findIndex(s => s.id === stepId));
   const go = (i: number) => { const s = steps[i]; if (s) set({ stepId: s.id, sel: null, ...(useStore.getState().view === 'top' ? { view: 'bottom' as const } : {}) }); };
-  return { pr, sol, steps, ok, n, go, done: () => { mark(key(steps[n].id), 'mounted', 1); go(n + 1); }, undo: (s: Step) => mark(key(s.id), 'mounted', ok(s) ? 0 : 1) };
+  return { pr, sol, steps, keys, ok, n, go, done: () => { mark(key(steps[n]), 'mounted', 1); go(n + 1); }, undo: (s: Step) => mark(key(s), 'mounted', ok(s) ? 0 : 1) };
 }
 export const Segments = () => { const { steps, ok, n, go } = useAssembly(); return <div className="segs" role="group" aria-label="Assembly steps">{steps.map((s, i) => <button key={s.id} className={ok(s) || i < n ? 'ok' : ''} aria-current={i === n ? 'step' : undefined} aria-label={`Step ${i + 1}: ` + s.title} title={`${i + 1}. ${s.title}`} onClick={() => go(i)} />)}</div>; };
+/** Odhaczenia, których na ekranie nie widać, bo dotyczyły innego układu. Znika z pierwszym krokiem odhaczonym w tym. */
+function Unticked({ pr, sol, keys }: { pr: Project; sol: Solution; keys: string[] }) {
+  const cur = useStore(s => s.result?.solutions[s.variant]), way = useWayBack(), b = pr.built, gone = (f: (k: string) => boolean) => Object.entries(pr.progress).some(([k, v]) => v.mounted > 0 && f(k) && !keys.includes(k));
+  if (b && cur && (b.layout !== layoutPrint(cur) || b.lean !== sol.lean) && gone(isStep)) return <p className="note" role="status">You ticked steps for a different layout. Steps that changed are not ticked here.{way && <> <button className="link" onClick={backToBuilt}>Go back to that layout</button></>}</p>;
+  return gone(isOldStep) ? <p className="note" role="status">Your earlier ticks are not shown, because an older version of the app did not save which layout they were for. Tick the steps you have done again.</p> : null;
+}
 export function AssemblyPanel({ part }: { part?: 'top' | 'text' | 'nav' }) {
-  const { msg } = useUnits(), { pr, sol, steps, ok, n, go, done, undo } = useAssembly(), { running } = useStore(), stale = useStale(), s = steps[n], all = part === undefined, ph = PHASES, pack = getSystem(pr.system), [list, setList] = useState(false);
+  const { msg } = useUnits(), { pr, sol, steps, keys, ok, n, go, done, undo } = useAssembly(), { running } = useStore(), stale = useStale(), s = steps[n], all = part === undefined, ph = PHASES, pack = getSystem(pr.system), [list, setList] = useState(false);
   // Po powrocie zaczynamy od pierwszego nieskończonego kroku.
   useEffect(() => { if (!useStore.getState().stepId && steps.length) { const i = steps.findIndex(x => !ok(x)); go(i < 0 ? steps.length - 1 : i); } }, [steps]);
   // następny krok zaczyna się od tytułu, także gdy przycisk był niżej niż ekran
@@ -146,7 +153,7 @@ export function AssemblyPanel({ part }: { part?: 'top' | 'text' | 'nav' }) {
   const finished = steps.every(ok), nav = <div className="step-nav"><button className="second" disabled={n === 0} onClick={() => go(n - 1)}>Back</button>{!(finished && n === steps.length - 1) && <button className="primary" onClick={done}>{n === steps.length - 1 ? 'Finish' : 'Done'}</button>}</div>;
   return <>
     {(all || part === 'top') && <><div className="step-top"><span className="mono">{`Step ${n + 1} of ${steps.length}`}</span><Segments /></div><h1 className="step-h" key={s.id}>{s.title}</h1></>}
-    {(all || part === 'text') && <div className="step-b" key={`b${s.id}`} ref={box}>{part === 'text' && s.ids.length > 12 && <p className="soft">Pinch the drawing to zoom in. Numbers that do not fit will appear.</p>}<Needs s={s} sol={sol} pack={pack} />{s.lines.map((l, i) => <p key={i}>{msg(l)}</p>)}{finished && n === steps.length - 1 && <p className="fin"><Icon n="ok" size={18} />All steps done.</p>}</div>}
+    {(all || part === 'text') && <div className="step-b" key={`b${s.id}`} ref={box}>{part === 'text' && s.ids.length > 12 && <p className="soft">Pinch the drawing to zoom in. Numbers that do not fit will appear.</p>}<Unticked pr={pr} sol={sol} keys={keys} /><Needs s={s} sol={sol} pack={pack} />{s.lines.map((l, i) => <p key={i}>{msg(l)}</p>)}{finished && n === steps.length - 1 && <p className="fin"><Icon n="ok" size={18} />All steps done.</p>}</div>}
     {(all || part === 'nav') && nav}
     {all && <div className="more-steps"><button className="quiet" aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Hide the step list' : 'All steps'}</button><Reveal open={list}><ol className="steps">{steps.map((x, i) => <li key={x.id} value={i + 1}>{(i === 0 || steps[i - 1].phase !== x.phase) && <h3>{ph[x.phase]}</h3>}<div className={i === n ? 'on' : ''}><input type="checkbox" aria-label={`Step ${i + 1} done`} checked={ok(x)} onChange={() => undo(x)} /><button onClick={() => go(i)}><span className="mono">{i + 1}</span>{x.title}</button></div></li>)}</ol></Reveal></div>}
   </>;

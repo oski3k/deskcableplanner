@@ -92,6 +92,8 @@ Stan na 2026-12-25.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
 - Strony w liście i instrukcji są takie same w widoku z góry i od spodu.
 - Zapis, wczytanie i link odtwarzają projekt bez zmian. Cofnięcie do poprzedniego projektu oddaje też jego odhaczone kroki, a usunięcie kabla lub sprzętu usuwa blokady, pary i plecionki, które go dotyczyły.
+- Projekt pamięta wybrany wariant i układ, przy którym coś odhaczono (`chosen`, `built`: odciski z `src/engine/imprint.ts`, w pamięci, pliku i linku, w linku bez `built`). Odhaczony krok i zamontowana część liczą się tylko dla tej samej treści i miejsca, a liczniki wydruku zostają przy rodzaju części.
+- Osiem ostatnich układów czeka w IndexedDB (`src/state/cache.ts`), więc odświeżenie nie liczy od nowa. Klucz zawiera odcisk kodu silnika z chwili budowania. Plik projektu nie niesie układu: w innej wersji silnika może wyjść inny i aplikacja wtedy to mówi.
 - Gniazdka i sprzęt na ścianie trzymają się ściany po zmianie głębokości blatu lub odstępu, także w starszych zapisach (`onWall` w `connect.ts`).
 - Po zmianie kroku fokus klawiatury trafia na tytuł nowego ekranu, Esc zamyka menu, a Cofnij działa też w polach liczb.
 - Repozytorium, jego historia i zbudowana aplikacja nie zawierają cudzych modeli.

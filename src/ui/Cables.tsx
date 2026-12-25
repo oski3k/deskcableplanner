@@ -4,6 +4,7 @@ import { addDevice, cableTemplate, connect, guessCable, guessPorts } from '../da
 import { gaps } from '../data/gaps';
 import { cablesOf, fitting, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
 import { CABLES, DEVICES } from '../data/presets';
+import { portIn } from '../engine/outlets';
 import type { Cable, CableKind, Device, Project } from '../engine/types';
 import { useSolution, useStale, useStore } from '../state/store';
 import { getSystem } from '../systems';
@@ -41,7 +42,7 @@ function CableRow({ c, d }: { c: Cable; d: Device }) {
   const change = (q: { to?: string; cable?: string }) => { const a = ready(pr, q.to ?? to), r = rewire(a.p, c.id, d.id, { to: a.to, cable: q.cable }); if (!r.ok) { setBad(r.text); setSaid([]); return; } edit(() => r.project); setBad(null); setWant(''); setSaid(r.notes); };
   // z prądu na sygnał i odwrotnie: dotychczasowy cel może nie pasować, wtedy pytamy o nowy
   const type = (v: string) => { setBad(null); setSaid([]); if (v === tp) setWant(''); else if (targets(pr, d, kindOf(v) === 'power').some(o => o.id === to)) change({ cable: v }); else setWant(v); };
-  const sol = useSolution(), stale = useStale(), now = (e: 'from' | 'to') => (e === 'from' && !stale && sol?.ports?.[c.id]) || c[e].port;
+  const sol = useSolution(), stale = useStale(), now = (e: 'from' | 'to') => (e === 'from' && !stale && sol && portIn(sol, c.id)) || c[e].port;
   const portOf = (o: Device) => (c.from.device === o.id ? 'from' : 'to'), pin = (o: Device) => <Pick label={`Port: ${o.name}`} value={now(portOf(o))} set={v => cb({ [portOf(o)]: { device: o.id, port: v, kept: true } }, 'p')} options={o.ports.map((x): [string, string] => [x.id, x.name])} />;
   return <li ref={ref} className={`cab-row${on ? ' on' : ''}`} aria-current={on || undefined}>
     <button className="line" aria-expanded={on} onClick={pick}><Dash c={c.color} /><span className="nm">{CABLES.find(x => x.id === tp)?.name ?? c.name} → {other?.name}</span><span className="in">{c.owned === null ? 'auto' : metres(c.owned)}</span></button>
