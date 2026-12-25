@@ -12,8 +12,9 @@ const strip = (p: Project, x: number, y: number): Project => ({ ...p, devices: p
 
 describe('kable idą pod blatem, a nie po nim', () => {
   it('przewód głośników za krótki na drogę pod blatem idzie po tylnej krawędzi, nie po wierzchu', () => {
-    const p = own(sampleProject(), 'k11', 2000), s = solve(p, undefined, 2).solutions[0], r = s.routes.find(q => q.id === 'k11')!, t = p.desk.thickness;
-    expect(s.ok).toBe(true); expect(validate(p, s, multiboard)).toEqual([]); expect(r.length).toBeLessThanOrEqual(2000);
+    // po tylnej krawędzi to 2002 mm, pod blatem 2161; krótszy kabel nie sięga krawędzią i musi iść po wierzchu
+    const p = own(sampleProject(), 'k11', 2100), s = solve(p, undefined, 2).solutions[0], r = s.routes.find(q => q.id === 'k11')!, t = p.desk.thickness;
+    expect(s.ok).toBe(true); expect(validate(p, s, multiboard)).toEqual([]); expect(r.length).toBeLessThanOrEqual(2100);
     const all = [...r.startFree, ...r.endFree]; all.forEach((q, i) => { if (i && Math.abs(q[0] - all[i - 1][0]) > 100) expect(Math.max(q[2], all[i - 1][2])).toBeLessThan(t); });
   });
   it('listwa przy tylnej krawędzi nie wypycha kabli na blat', () => {
