@@ -6,7 +6,7 @@ import type { Cand } from './router';
 import { beside } from './drops';
 import { freePath } from './lengths';
 import type { Cable, CableRoute, Cutout, End, Issue, P3, Plug, Project } from './types';
-import { mm, polyLen, T } from './util';
+import { mm, polyLen } from './util';
 
 export interface Lattice { mx: number; my: number; W: number; mid(n: number): [number, number] }
 export const lattice = (g: Grid, W: number): Lattice => {
@@ -58,8 +58,8 @@ type Raw = Omit<Cand, 'dir' | 'over'>;
 function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Raw[]; issue?: Issue } {
   const dv = pr.devices.find(d => d.id === e.device), port = dv?.ports.find(p => p.id === e.port), at = dv && pl.placed.get(dv.id);
   const refs = [c.id, e.device];
-  if (!dv || !port) return { cands: [], issue: { level: 'error', code: 'no-port', refs, text: T(`Kabel „${c.name}” nie ma wybranego urządzenia lub portu.`, `Cable “${c.name}” has no device or port selected.`), fix: T('Wskaż oba końce kabla.', 'Choose both cable ends.') } };
-  if (!at) return { cands: [], issue: { level: 'error', code: 'no-device', refs, text: T(`„${dv.name}” nie ma miejsca pod biurkiem, więc „${c.name}” nie ma dokąd iść.`, `“${dv.name}” has no place under the desk, so “${c.name}” has nowhere to go.`) } };
+  if (!dv || !port) return { cands: [], issue: { level: 'error', code: 'no-port', refs, text: `Cable “${c.name}” has no device or port selected.`, fix: 'Choose both cable ends.' } };
+  if (!at) return { cands: [], issue: { level: 'error', code: 'no-device', refs, text: `“${dv.name}” has no place under the desk, so “${c.name}” has nowhere to go.` } };
   const w = portWorld(dv, port, at.rect, at.rot), plug = c.from === e || (c.from.device === e.device && c.from.port === e.port) ? c.plugA : c.plugB;
   const zc = channelZ(pack), out: Raw[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
   const free = clearLine(pr, [...pl.placed.values()].flatMap(q => { const d = pr.devices.find(o => o.id === q.id)!; return d.zone === 'under' && d.id !== dv.id ? [{ d, at: q }] : []; }));
@@ -78,7 +78,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
       out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, u: w.u, tip: { p: [tip[0], tip[1], w.z], u: [w.u[0], w.u[1], 0], r: c.minBend }, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
         : { n, cost: Math.hypot(x - w.x, y - w.y) * LOOSE + plug.l, tip: { p: [w.x, w.y, w.z - low], u: [0, 0, -1], r: c.minBend }, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - low], [x, y, zc]] });
     }
-    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Przy porcie „${port.name}” urządzenia „${dv.name}” nie ma wolnego pola siatki na początek kanału (wtyczka potrzebuje ${mm(plug.l)}).`, `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`), fix: T('Odsuń urządzenie od przeszkód, obróć je albo przywróć siatkę obok portu.', 'Move the device away from obstacles, rotate it, or restore the grid next to the port.') } };
+    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`, fix: 'Move the device away from obstacles, rotate it, or restore the grid next to the port.' } };
   } else if (dv.zone === 'top') {
     const head = topLead(pr, dv, w), [sx, sy] = head[head.length - 1], along = dv.arm ? polyLen(head) : 0;
     const t = pr.desk.thickness, either = (f: (p: Plug) => boolean) => f(c.plugA) || f(c.plugB);
@@ -114,7 +114,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
       const [x, y] = lat.mid(n), off = Math.abs(x - sx), xe = off > SKEW ? sb : x;
       out.push({ n, cost: along + back * 1.2 + far + off * TOPSIDE + t + (D - y) * LOOSE, top: off, path: [...head, [xe, yb, t + 5], [xe, yb, zc], ...(xe === x ? [] : [[x, yb, zc] as P3]), [x, y, zc]] });
     }
-    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? T(`Wtyczka kabla „${c.name}” nie przejdzie przez żadną przelotkę, a za blatem jest za mało miejsca (${mm(pr.desk.wallGap)}).`, `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).`) : any ? T(`Przy przelotce nie ma wolnej siatki dla kabla „${c.name}”.`, `There is no free grid near the grommet for “${c.name}”.`) : T(`Kabel „${c.name}” nie ma jak zejść z blatu: brakuje przelotki, a szczelina za biurkiem ma ${mm(pr.desk.wallGap)}.`, `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`), fix: T(`Dodaj przelotkę albo odsuń biurko od ściany o co najmniej ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)}.`, `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.`) } };
+    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-pass', refs, text: tooSmall ? `The plug of “${c.name}” does not fit any grommet, and the gap behind the desk is too small (${mm(pr.desk.wallGap)}).` : any ? `There is no free grid near the grommet for “${c.name}”.` : `“${c.name}” cannot get below the desktop: there is no grommet and the gap behind the desk is ${mm(pr.desk.wallGap)}.`, fix: `Add a grommet or move the desk at least ${mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2)} away from the wall.` } };
   } else {
     const fz = floorZ(pr) + (dv.zone === 'wall' ? dv.z : 0) + w.z, drop = Math.abs(fz - zc);
     const dr = pl.drops?.find(q => q.cables.includes(c.id));
@@ -133,7 +133,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
         out.push({ n, cost: Math.abs(x - w.x) * LOOSE + Math.abs(y - w.y) * 2 + drop * 0.3, path: [[w.x, w.y, fz], [w.x, w.y, zc], [x, y, zc]] });
       } else out.push({ n, cost: h * 2.2 + drop * 0.3, path: [[w.x, w.y, fz], [x, y, fz], [x, y, zc]] });
     }
-    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Pod blatem nie ma wolnego pola, z którego „${c.name}” mógłby zejść do „${dv.name}”.`, `There is no free cell under the desk from which “${c.name}” could drop to “${dv.name}”.`), fix: T('Przywróć siatkę przy tylnej krawędzi.', 'Restore the grid near the back edge.') } };
+    if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: `There is no free cell under the desk from which “${c.name}” could drop to “${dv.name}”.`, fix: 'Restore the grid near the back edge.' } };
   }
   return { cands: out.sort((a, b) => a.cost - b.cost || a.n - b.n) };
 }

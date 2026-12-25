@@ -22,7 +22,7 @@ Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawia
 - Wygląd: tylko jasny motyw, minimalistyczny i realistyczny, bez zieleni; wydruk biały. Kolory i czasy ruchu są zmiennymi w `styles.css`, rysunek i widok w `drawing.css`. Jeden czarny przycisk główny na ekran, pola dotyku co najmniej 44 px na telefonie.
 - Ruch: jedna krzywa i pomocniki w `src/ui/motion.tsx`. Nowa animacja musi działać też przy ograniczonym ruchu (`calm()`).
 - Współrzędne wszędzie jak z góry: x w prawo, y od przodu do tyłu, z=0 spód blatu, w dół ujemne. Widok od spodu odbija tylko rysunek.
-- Teksty: `t('pl', 'en')` obok miejsca użycia, komunikaty silnika przez `msg()`.
+- Teksty: aplikacja jest tylko po angielsku, zwykły tekst stoi obok miejsca użycia. Wymiary i komunikaty silnika przez `useUnits()` (`len`, `msg`). Komentarze w kodzie zostają po polsku. `src/data/names.ts` tłumaczy nazwy w projektach zapisanych w wersji 1.
 
 ## Praca
 - Po zmianie: `npm run typecheck`, `npm test`, a przy interfejsie obejrzyj zrzuty (komputer, tablet, telefon, PDF).

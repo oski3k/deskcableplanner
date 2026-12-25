@@ -18,7 +18,7 @@ const all = (p: Project) => tieOffers(p).reduce((q, o) => tie(q, o.device.id, o.
 /** Komputer z sześcioma kablami: prąd, dwa obrazy i trzy do huba pod blatem. */
 function withPc(zone: 'top' | 'floor'): Project {
   let p = benchProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap' && d.id !== 'dock'), cables: p.cables.filter(c => ![c.from.device, c.to.device].some(d => d === 'lap' || d === 'dock')) };
-  p = autowire(addDevice(p, 'pl', 'pc-floor').project, 'pl').project; const pc = p.devices.find(d => d.template === 'pc-floor')!, used = new Set(p.cables.flatMap(c => [c.from, c.to]).filter(e => e.device === pc.id).map(e => e.port));
+  p = autowire(addDevice(p, 'pc-floor').project).project; const pc = p.devices.find(d => d.template === 'pc-floor')!, used = new Set(p.cables.flatMap(c => [c.from, c.to]).filter(e => e.device === pc.id).map(e => e.port));
   if (zone === 'top') Object.assign(pc, { zone, x: 760, y: 200, w: 180, d: 200, h: 180, ports: pc.ports.map((o, i) => ({ ...o, side: 'back', offset: 15 + i * 18 })) });
   p.devices.push(device('hub', 'hx', 'Hub X', 0, 0)); const free = pc.ports.filter(o => !used.has(o.id) && o.kind !== 'power'), need = 6 - bundleable(p, pc.id).length;
   for (let i = 0; i < need; i++) p.cables.push(cable('usba', `u${i}`, `USB ${i}`, `${pc.id}.${free[i % free.length].id}`, i ? `hx.p${i}` : 'hx.up'));

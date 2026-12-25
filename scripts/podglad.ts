@@ -27,7 +27,7 @@ const p = sampleProject(), t = Date.now(), r = solve(p, undefined, n ? Number(n)
 r.solutions.forEach((s, k) => {
   if (!process.argv.includes('bez')) writeFileSync(file.replace(/\.svg$/, `-${k + 1}.svg`), sketch(p, s));
   const l = mouths(g, s.routes, s.channels, s.width);
-  console.log(`== ${s.id} ${s.title.pl} W${s.width}, ok=${s.ok}, kontrola ${validate(p, s, pack).join('; ') || 'czysta'}, kanał ${s.channels.reduce((q, c) => q + c.cells.length, 0)} pól, części ${s.channels.length}, kable ${R(s.metrics.cableLength)} mm, ${Date.now() - t} ms`);
+  console.log(`== ${s.id} ${s.title} W${s.width}, ok=${s.ok}, kontrola ${validate(p, s, pack).join('; ') || 'czysta'}, kanał ${s.channels.reduce((q, c) => q + c.cells.length, 0)} pól, części ${s.channels.length}, kable ${R(s.metrics.cableLength)} mm, ${Date.now() - t} ms`);
   for (const q of s.routes) { const c = p.cables.find(o => o.id === q.id)!, m = l.filter(o => o.cable === q.id).map(o => `${o.end}: ${o.turn === null ? '-' : R(o.turn) + '°'}${o.over ? ` nad ${o.over}` : ''}`).join(', '); console.log(`  ${q.id.padEnd(4)}${c.name.padEnd(27)} ${q.direct ? `poza kanałem (${q.why})` : `kanał ${R(q.channelLength)}, zakręty ${q.bends}`}, razem ${R(q.length)}${c.owned ? ` z ${c.owned}` : ''}; ${m}`); }
-  for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'behind-edge', 'hanging', 'side-exit', 'cut', 'bundle-left', 'length-unknown'].includes(i.code)) console.log(`  [${i.level}] ${i.code} ${i.refs?.join(',') ?? ''}: ${i.text.pl.slice(0, 140)}`);
+  for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'behind-edge', 'hanging', 'side-exit', 'cut', 'bundle-left', 'length-unknown'].includes(i.code)) console.log(`  [${i.level}] ${i.code} ${i.refs?.join(',') ?? ''}: ${i.text.slice(0, 140)}`);
 });

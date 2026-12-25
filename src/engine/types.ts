@@ -1,4 +1,4 @@
-import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, SpoolSpec, Size3, Text } from '../systems/types';
+import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, SpoolSpec, Size3 } from '../systems/types';
 
 /**
  * Układ współrzędnych (zawsze, w całych danych): widok Z GÓRY, oczami osoby siedzącej przy biurku.
@@ -69,12 +69,12 @@ export interface Printer { id: string; name: string; x: number; y: number; z: nu
 export interface Lock { id: string; kind: 'cable' | 'run'; cables: string[]; cells: Cell[]; w: number }
 export interface Progress { printed: number; mounted: number }
 export interface Project {
-  version: 1; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
+  version: 2; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
   avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
 }
 
 export interface Issue {
-  level: 'error' | 'warn' | 'info'; code: string; text: Text; fix?: Text; refs?: string[];
+  level: 'error' | 'warn' | 'info'; code: string; text: string; fix?: string; refs?: string[];
 }
 
 export interface PlacedDevice { id: string; rect: Rect; rot: number; /** obrys uchwytu */ outer: Rect; holder: HolderPlan | null }
@@ -108,10 +108,10 @@ export interface CableRoute {
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: Text; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; screw?: true };
+  /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; screw?: true };
 }
 export interface Solution {
-  id: string; title: Text; preference: Preference; width: number; ok: boolean;
+  id: string; title: string; preference: Preference; width: number; ok: boolean;
   /** czy płytki są tylko tam, gdzie coś trzymają */ lean: boolean; /** ten sam układ z drugą siatką: pełną albo oszczędną */ twin: Solution | null;
   devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[]; bundles: BundleInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];

@@ -23,8 +23,8 @@ const codes = (s: Solution) => s.issues.map(i => i.code);
 describe('szpula na nadmiar kabla', () => {
   it('zastępuje luźny zwój: jest na liście, ma łączniki, krok montażu i pokrywę', () => {
     const p = one('usbc', 3000), s = best(p), q = s.spools[0], r = s.routes[0]; expect(s.spools).toHaveLength(1); expect(q).toMatchObject({ id: 'S1', cable: 'k' }); expect(r.coil).toMatchObject({ why: null, spare: 3000 - r.needed }); expect(r.coil!.spools.map(w => w.id)).toEqual(['S1']);
-    const row = s.bom.find(b => b.group === 'spools')!; expect(row).toMatchObject({ qty: 1, ids: ['S1'] }); expect(row.info.name.pl).toMatch(/^Underware Cable Spool/); expect(row.info.author).toBe('JoshPrints'); expect(row.prints.map(x => x.label.pl)).toEqual(['Podstawa', 'Pokrywa']);
-    const st = instructions(p, s, pack); expect(st.find(x => x.id === 'spools')!.ids).toEqual(['S1']); expect(st.find(x => x.cables[0] === 'k')!.lines.some(l => l.pl.includes('na szpulę S1'))).toBe(true); expect(st.find(x => x.id === 'lids')!.ids).toContain('S1'); expect(st[0].lines.some(l => l.pl.includes('opask'))).toBe(false);
+    const row = s.bom.find(b => b.group === 'spools')!; expect(row).toMatchObject({ qty: 1, ids: ['S1'] }); expect(row.info.name).toMatch(/^Underware Cable Spool/); expect(row.info.author).toBe('JoshPrints'); expect(row.prints.map(x => x.label)).toEqual(['Base', 'Lid']);
+    const st = instructions(p, s, pack); expect(st.find(x => x.id === 'spools')!.ids).toEqual(['S1']); expect(st.find(x => x.cables[0] === 'k')!.lines.some(l => l.includes('onto spool S1'))).toBe(true); expect(st.find(x => x.id === 'lids')!.ids).toContain('S1'); expect(st[0].lines.some(l => l.includes('strap'))).toBe(false);
   });
   it('kabel w modelu robi pętle w obrysie szpuli', () => {
     const p = one('usbc', 3000), s = best(p), g = buildGrid(p, pack), b = spoolRect(g, s.spools[0]), l = cableShapes(p, s, g, pack).get('k')!, inside = l.filter(v => v[0] > b.x && v[0] < b.x + b.w && v[1] > b.y && v[1] < b.y + b.d);

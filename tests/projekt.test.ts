@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mojeBiurko } from '../src/data/mojeBiurko';
-import { namesIn } from '../src/data/names';
 import { smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
 import { projectSafety } from '../src/engine/safety';
@@ -50,7 +49,12 @@ describe('ostrzeżenia', () => {
     expect(over(203)).toBe(false); expect(over(201)).toBe(true); // 2×45 + 12 + 100 = 202 W
   });
 });
-it('nazwy przykładu mają komplet tłumaczeń', () => {
-  const en = namesIn('en', benchProject()), all = [en.name, ...en.desk.cutouts, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)].map(q => (typeof q === 'string' ? q : q.name));
+it('projekt sprzed zmiany języka dostaje angielskie nazwy, a własne nazwy zostają', () => {
+  const old = { ...benchProject(), version: 1 }, en = readProject(old), all = [en.name, ...en.desk.cutouts, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)].map(q => (typeof q === 'string' ? q : q.name));
   expect(all.filter(n => /[ąćęłńóśźż]|Listwa|Gniazd|Zasil|Noga|Obraz|Belka|Lampka/i.test(n))).toEqual([]);
+  // nazwy z formularza: numer na końcu i kabel złożony z nazw końców
+  old.devices[0].name = 'Listwa zasilająca 2'; old.devices[2].name = 'Monitor Kasi'; old.cables[1].name = 'Listwa zasilająca 2 → Monitor Kasi, Zasilający IEC C13';
+  const own = readProject(old); expect([own.devices[0].name, own.devices[2].name, own.cables[1].name]).toEqual(['Power strip 2', 'Monitor Kasi', 'Power strip 2 → Monitor Kasi, Mains IEC C13']);
+  // tłumaczenie jest jednorazowe: później polską nazwę mógł wpisać tylko użytkownik
+  own.devices[0].name = 'Listwa'; expect(readProject(JSON.parse(JSON.stringify(own))).devices[0].name).toBe('Listwa');
 });

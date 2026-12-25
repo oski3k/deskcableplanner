@@ -7,7 +7,6 @@ import { bounds, outline, toDesk, type Pt } from '../engine/shape';
 import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import type { Proj } from './projection';
-
 export const PORT_COLORS = { power: '#d8381c', data: '#1467cf', video: '#6a3fd0', audio: '#b98a00' };
 export interface DrawingProps {
   pr: Project; pack: SystemPack; sol: Solution | null; /** układ, z którego bierzemy tylko miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Solution | null; q: Proj;
@@ -21,7 +20,7 @@ export interface DrawingProps {
   /** układ nie nadąża za projektem, więc sprzęt stoi tam, gdzie go przesunięto */ loose?: boolean;
   desk?: boolean; mesh?: boolean; ports?: boolean; rats?: boolean; names?: boolean; marks?: boolean; ghosts?: boolean; ruler?: boolean;
   /** wybrany sprzęt można obracać uchwytem */ spin?: boolean; /** kąt pokazywany w trakcie obracania */ angle?: string | null; /** części sprzętu, które na siebie wchodzą */ bad?: Pt[][]; /** gdzie siedzi osoba przy biurku */ seat?: { x: number; y: number } | null;
-  inch?: boolean; t: (a: string, b: string) => string; len: (mm: number) => string; children?: ReactNode;
+  inch?: boolean; len: (mm: number) => string; children?: ReactNode;
 }
 const f1 = (v: number) => v.toFixed(1);
 export const line = (p: readonly (readonly [number, number, ...number[]])[], q: Proj) => p.map((a, i) => { const s = q.p(a[0], a[1]); return `${i ? 'L' : 'M'}${f1(s[0])} ${f1(s[1])}`; }).join('');
@@ -30,7 +29,6 @@ const cellRect = (g: Grid, i: number, j: number, w = 1): Rect => ({ x: g.ox + i 
 const blob = (cells: readonly Cell[], g: Grid, q: Proj) => cells.map(([i, j]) => { const r = q.r(cellRect(g, i, j)); return `M${f1(r.x)} ${f1(r.y)}h${f1(r.width)}v${f1(r.height)}h${f1(-r.width)}z`; }).join('');
 /** Obrys grupy pól: krawędzie, których pole nie dzieli z sąsiadem. */
 const edges = (cells: readonly Cell[], g: Grid, q: Proj) => { const h = new Set(cells.map(String)), X = (i: number) => g.ox + i * g.p, Y = (j: number) => g.oy + j * g.p; let s = ''; for (const [i, j] of cells) { if (!h.has(`${i - 1},${j}`)) s += line([[X(i), Y(j)], [X(i), Y(j + 1)]], q); if (!h.has(`${i + 1},${j}`)) s += line([[X(i + 1), Y(j)], [X(i + 1), Y(j + 1)]], q); if (!h.has(`${i},${j - 1}`)) s += line([[X(i), Y(j)], [X(i + 1), Y(j)]], q); if (!h.has(`${i},${j + 1}`)) s += line([[X(i), Y(j + 1)], [X(i + 1), Y(j + 1)]], q); } return s; };
-
 const Cells = memo(function Cells({ g, q, sol, mesh }: { g: Grid; q: Proj; sol: Solution | null; mesh: boolean }) {
   const d = useMemo(() => { const ok: Cell[] = [], off: Cell[] = [], has = sol ? new Set(sol.cells.map(String)) : null; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const v = g.s[j * g.nx + i]; if (v === OK && (!has || has.has(`${i},${j}`))) ok.push([i, j]); else if (v === REMOVED || (v === OBSTACLE && !mesh)) off.push([i, j]); } return { ok: blob(ok, g, q), off: blob(off, g, q) }; }, [g, q, sol, mesh]);
   return <>{!mesh && <path className="cell" d={d.ok} />}<path className="cell-off" d={d.off} /></>;
@@ -46,7 +44,6 @@ function Dim({ a, b, s, q, k, at = 0.5 }: { a: [number, number]; b: [number, num
   return <g className="dim"><path d={`M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}M${f1(x0 - nx)} ${f1(y0 - ny)}l${f1(2 * nx)} ${f1(2 * ny)}M${f1(x1 - nx)} ${f1(y1 - ny)}l${f1(2 * nx)} ${f1(2 * ny)}`} /><Chip x={cx + (tight && !flat ? w / 2 + 8 * k : 0)} y={cy - (tight && flat ? 17 * k : 0)} s={s} k={k} size={size} /></g>;
 }
 const Corners = ({ r, k }: { r: { x: number; y: number; width: number; height: number }; k: number }) => { const g = 5 * k, c = Math.min(16 * k, r.width / 2 + g, r.height / 2 + g), x0 = r.x - g, y0 = r.y - g, x1 = r.x + r.width + g, y1 = r.y + r.height + g, d = `M${x0} ${y0 + c}V${y0}H${x0 + c}M${x1 - c} ${y0}H${x1}V${y0 + c}M${x1} ${y1 - c}V${y1}H${x1 - c}M${x0 + c} ${y1}H${x0}V${y1 - c}`; return <g className="corners"><path d={d} /><path d={d} /></g>; };
-
 /** Podpisy nad blatem z cienką kreską do urządzenia, rozsunięte tak, żeby się nie nakładały. Gniazdko w ścianie ma podpis obok siebie, a gdy przecięłaby go kreska, nad sobą. */
 function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean; at: [number, number]; r: { x: number; y: number; width: number; height: number } }[]; q: Proj; k: number }) {
   if (q.turn) return null; const f = 13 * k, len = (n: string) => n.length * f * 0.56, wide = (n: string) => len(n) + 14 * k, l = list.filter(o => !o.wall).map(o => ({ ...o, w: wide(o.name), x: o.at[0] })).sort((a, b) => a.x - b.x);
@@ -60,15 +57,14 @@ function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean
   const hit = walls.some(o => l.some(b => b.x + b.w / 2 > Math.min(o.x, o.r.x) - 8 * k && b.x - b.w / 2 < o.x + wide(o.name))), knee = hit ? Math.min(-13 * k, ...walls.map(o => Math.min(o.y - f * 0.7, o.r.y) - 3 * k)) : -13 * k, y = hit ? knee - 24 * k : -26 * k;
   return <g className="names">{l.map(o => <g key={o.id}><path d={`M${f1(o.at[0])} ${f1(o.at[1])}V${f1(knee)}L${f1(o.x)} ${f1(y + 10 * k)}`} /><circle cx={o.at[0]} cy={o.at[1]} r={3 * k} /><text x={o.x} y={y} fontSize={f}>{o.name}</text></g>)}{walls.map(o => <text key={o.id} className="end" x={o.x} y={o.y} fontSize={f}>{o.name}</text>)}</g>;
 }
-function Ruler({ q, k, pr, pack, inch, t }: { q: Proj; k: number; pr: Project; pack: SystemPack; inch: boolean; t: DrawingProps['t'] }) {
+function Ruler({ q, k, pr, pack, inch }: { q: Proj; k: number; pr: Project; pack: SystemPack; inch: boolean }) {
   const u = inch ? 25.4 : 1, D = pr.desk, sizes = inch ? [2, 5, 10, 20, 50] : [50, 100, 200, 500, 1000], big = (sizes.find(v => v * u / k >= 58) ?? sizes[sizes.length - 1]) * u, mid = big / 2, small = inch ? u : pack.pitch, f = 11.5 * k, y0 = q.H + 9 * k, x0 = q.W + 9 * k, W = D.width, H = D.depth, is = (v: number, m: number) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
   const list = (L: number, m: number) => Array.from({ length: Math.floor(L / m + 1e-6) + 1 }, (_, i) => i * m), fine = small / k >= 3.6 ? small : mid; let d = '';
   for (const v of list(W, fine)) d += `M${f1(q.p(v, 0)[0])} ${f1(y0)}v${f1((is(v, mid) ? 8 : 4) * k)}`; for (const v of list(H, fine)) d += `M${f1(x0)} ${f1(q.p(0, v)[1])}h${f1((is(v, mid) ? 8 : 4) * k)}`;
-  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? t('prawa strona', 'right side') : t('lewa strona', 'left side'), right = q.bottom ? t('lewa strona', 'left side') : t('prawa strona', 'right side');
+  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? 'right side' : 'left side', right = q.bottom ? 'left side' : 'right side';
   return <g className="ruler" fontSize={f}><path d={d} />{list(W, big).map(v => <text key={v} className="num" x={q.p(v, 0)[0]} y={y0 + 18 * k}>{num(v)}</text>)}{list(H, big).map(v => <text key={v} className="num end" x={x0 + 14 * k} y={q.p(0, v)[1]}>{num(v)}</text>)}
-    <text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>{t('przód, tu siedzisz', 'front, you sit here')}</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></g>;
+    <text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>front, you sit here</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></g>;
 }
-
 /** Obrys sprzętu po obrocie. */
 const Body = ({ d, a, q, r }: { d: Device; a: PlacedDevice; q: Proj; r: number }) => (a.rot % 90 ? <path d={line(outline(d, a.rect, a.rot), q) + 'z'} /> : <rect {...q.r(a.rect)} rx={r} />);
 /** Wybrany sprzęt: znacznik przodu i uchwyt obrotu za plecami. */
@@ -76,10 +72,9 @@ function Turn({ d, a, q, k, label, handle }: { d: Device; a: PlacedDevice; q: Pr
   const at = (x: number, y: number) => q.p(...toDesk(d, a.rect, a.rot, x, y)), s = Math.min(9 * k, d.w * 0.2), f = [at(d.w / 2 - s, 5 * k + s), at(d.w / 2, 5 * k), at(d.w / 2 + s, 5 * k + s)], b = at(d.w / 2, d.d), h = at(d.w / 2, d.d + 34 * k), l = at(d.w / 2, d.d + 66 * k), n = f.map(p => p.map(f1).join(' ')).join('L');
   return <g className="turn"><path className="front case" d={`M${n}`} /><path className="front" d={`M${n}`} />{handle && <><path className="stem" d={`M${b.map(f1).join(' ')}L${h.map(f1).join(' ')}`} /><g data-h={`spin:${d.id}`} className="spin" transform={`translate(${f1(h[0])} ${f1(h[1])}) scale(${k})`}><circle className="grab" r={22} /><circle className="knob" r={13} /><path d="M5.6 -2.6A6.2 6.2 0 1 0 6.1 1.4M6.4 -6.2v3.9h-3.9" /></g></>}{label && <Chip x={l[0]} y={l[1]} s={label} k={k} dark mono={false} />}</g>;
 }
-
 /** Przesunięcie kadru zmienia tylko viewBox, więc sam rysunek nie powstaje wtedy od nowa. */
 export const Drawing = memo(function Drawing(p: DrawingProps) {
-  const { pr, pack, sol, q, k, t, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
+  const { pr, pack, sol, q, k, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
   // Układ ma własne miejsca sprzętu, więc przeciąganie nie zmienia przebiegu kabli.
   const kit = JSON.stringify(pr.devices.map(d => ({ ...d, name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false })));
   const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.desk, kit, pack, p.only]);
@@ -113,7 +108,6 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{d.name}</title></g>)}
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
     {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
-
     {p.marks && <g className="marks-g">
       {sol?.plates.filter(x => ids.has(x.id)).map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), i = 1.5 * k; return <g key={x.id}><rect className="frame" x={r.x + i} y={r.y + i} width={r.width - 2 * i} height={r.height - 2 * i} rx={3 * k} />{x.screws.map(([a, b]) => { const c = q.p(g.ox + a * g.p, g.oy + b * g.p); return <circle key={`${a},${b}`} className="ring" cx={c[0]} cy={c[1]} r={(q.turn ? 4 : 6) * k} />; })}</g>; })}
       {[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => <path key={x.c.id} className="frame dark" d={x.line} />)}
@@ -124,7 +118,6 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     </g>}
     {tag && !p.rats && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
     {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: x.d.name, wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
-
     {p.desk && !target && <g className="dims">
       <Dim q={q} k={k} a={[0, H * 0.07]} b={[W, H * 0.07]} s={len(W)} /><Dim q={q} k={k} a={[clearX, 0]} b={[clearX, H]} s={len(H)} at={q.turn ? 0.3 : 0.36} />
       {q.bottom && L && <Dim q={q} k={k} a={[0, L.y + L.d * 0.7]} b={[L.x, L.y + L.d * 0.7]} s={len(L.x)} />}
@@ -132,7 +125,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
       {hole.length > 1 && <Dim q={q} k={k} a={[hole[0].x + hole[0].w / 2, hole[0].y - 28 * k]} b={[hole[hole.length - 1].x + hole[hole.length - 1].w / 2, hole[0].y - 28 * k]} s={len(hole[hole.length - 1].x + hole[hole.length - 1].w / 2 - hole[0].x - hole[0].w / 2)} />}
       {hole.map(c => { const s = q.p(c.x + c.w / 2, c.y + c.d / 2); return c.w / k > (p.inch ? 44 : 34) && <text key={c.id} className="num on-dark" x={s[0]} y={s[1]} fontSize={11.5 * k}>{`⌀ ${p.inch ? len(c.w).replace(' in', '″') : Math.round(c.w)}`}</text>; })}
     </g>}
-    {p.seat && (() => { const [x, y] = q.p(p.seat.x, p.seat.y); return <g data-h="seat" className="seat"><circle className="grab" cx={x} cy={y} r={24 * k} /><g transform={`translate(${f1(x)} ${f1(y)}) scale(${k})`}><path d="M-15 10a15 15 0 0 1 30 0" /><circle r={7} cy={-3} /></g><text className="end" x={x + 24 * k} y={y} fontSize={12.5 * k}>{t('Tu siedzisz', 'You sit here')}</text></g>; })()}
+    {p.seat && (() => { const [x, y] = q.p(p.seat.x, p.seat.y); return <g data-h="seat" className="seat"><circle className="grab" cx={x} cy={y} r={24 * k} /><g transform={`translate(${f1(x)} ${f1(y)}) scale(${k})`}><path d="M-15 10a15 15 0 0 1 30 0" /><circle r={7} cy={-3} /></g><text className="end" x={x + 24 * k} y={y} fontSize={12.5 * k}>You sit here</text></g>; })()}
     {target && dev && dev.a.rot % 90 !== 0 && !p.rats && (() => {
       const { d, a } = dev, P = (x: number, y: number) => toDesk(d, a.rect, a.rot, x, y), si = Math.abs(Math.sin(a.rot * Math.PI / 180)), gap = (18 + 16 * si) * k, gx = (18 + 16 * (1 - si)) * k, o = outline(d, a.rect, a.rot), b = bounds(o), left = o.reduce((m, v) => (v[0] < m[0] ? v : m)), low = o.reduce((m, v) => (v[1] < m[1] ? v : m)), frame = line(outline(d, a.rect, a.rot, 5 * k), q) + 'z';
       return <g className="dims" key={d.id}><g className="corners"><path d={frame} /><path d={frame} /></g>{W / k > 420 && <><Dim q={q} k={k} a={P(0, -gap)} b={P(d.w, -gap)} s={len(d.w)} /><Dim q={q} k={k} a={P(d.w + gx, 0)} b={P(d.w + gx, d.d)} s={len(d.d)} /></>}
@@ -149,7 +142,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     {p.rats && pr.cables.filter(c => !p.only || p.only.has(c.id)).map(c => { const e = [c.from, c.to].map(x => { const d = pr.devices.find(y => y.id === x.device), a = d && placedNow(d, spots), o = d?.ports.find(y => y.id === x.port); return d && a && o ? portWorld(d, o, a.rect, a.rot) : null; }); if (!e[0] || !e[1]) return null; const on = p.cable === c.id, m: [number, number][] = [[e[0].x, e[0].y], ...c.via.map(([i, j]): [number, number] => [g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p]), [e[1].x, e[1].y]], d = line(m, q); return <g key={c.id} data-h={`cable:${c.id}`} className={`rat${on ? ' on' : ''}${(p.cable ? !on : p.focus && c.from.device !== p.focus && c.to.device !== p.focus) ? ' dim' : ''}`} stroke={c.color}><path className="grab" d={d} /><path className="case" d={d} /><path d={d} />{on && c.via.map(([i, j]) => { const s = q.p(g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p); return <circle key={`${i},${j}`} cx={s[0]} cy={s[1]} r={6 * k} fill={c.color} />; })}</g>; })}
     {p.rats && p.focus && devs.filter(x => x.d.id === p.focus).map(x => <Corners key={x.d.id} r={x.r} k={k} />)}
     {p.ports && devs.map(({ d, a }) => <g key={d.id}>{d.ports.map(o => { const w = portWorld(d, o, a.rect, a.rot), s = q.p(w.x, w.y); return <g key={o.id} data-h={`port:${d.id}:${o.id}`} className={`port${p.from === `${d.id}:${o.id}` ? ' from' : ''}`}><circle className="grab" cx={s[0]} cy={s[1]} r={12 * k} /><circle cx={s[0]} cy={s[1]} r={5.5 * k} fill={PORT_COLORS[o.kind]} /><title>{`${d.name}: ${o.name}`}</title></g>; })}</g>)}
-    {p.ruler && <Ruler q={q} k={k} pr={pr} pack={pack} inch={!!p.inch} t={t} />}
+    {p.ruler && <Ruler q={q} k={k} pr={pr} pack={pack} inch={!!p.inch} />}
     {p.children}
   </>;
 });

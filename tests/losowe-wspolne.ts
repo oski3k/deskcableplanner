@@ -13,7 +13,7 @@ export function randomDesks(from: number, count: number) {
       expect(r.solutions.length, `biurko ${i}`).toBeGreaterThan(0);
       for (const s of r.solutions.flatMap(v => [v, v.twin!])) expect(validate(p, s, multiboard), `biurko ${i}, ${s.id}`).toEqual([]);
       cables += p.cables.length; routed += r.solutions[0].routes.length;
-      for (const f of r.solutions[0].failed) { expect(f.issue.text.pl.length).toBeGreaterThan(20); expect(f.issue.text.en.length).toBeGreaterThan(20); }
+      for (const f of r.solutions[0].failed) { expect(f.issue.text.length).toBeGreaterThan(20); }
     }
     expect(routed / cables).toBeGreaterThan(0.95);
   }, 240000);

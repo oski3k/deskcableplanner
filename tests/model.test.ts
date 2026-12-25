@@ -24,6 +24,6 @@ describe.each([['przykład', benchProject()], ['małe', smallProject()], ['losow
     const s = sols[0], st = instructions(p, s, pack), ids = new Set(st.flatMap(q => q.ids));
     for (const x of [...s.plates, ...s.channels, ...s.holders, ...s.spools, ...s.drops]) expect(ids.has(x.id), x.id).toBe(true);
     expect(st.filter(q => q.phase === 'cables').map(q => q.cables[0]).sort()).toEqual(s.routes.map(r => r.id).sort());
-    for (const d of s.devices) { const q = st.find(x => x.id === `dev-${d.id}`); if (!q) continue; const left = d.rect.x + d.rect.w / 2 <= p.desk.width / 2; expect(q.lines[0].pl).toContain(left ? 'od lewej krawędzi' : 'od prawej krawędzi'); expect(q.lines[0].pl).toContain(left ? 'po prawej)' : 'po lewej)'); }
+    for (const d of s.devices) { const q = st.find(x => x.id === `dev-${d.id}`); if (!q) continue; const left = d.rect.x + d.rect.w / 2 <= p.desk.width / 2; expect(q.lines[0]).toContain(left ? 'from the left desk edge' : 'from the right desk edge'); expect(q.lines[0]).toContain(left ? 'on the right)' : 'on the left)'); }
   });
 });

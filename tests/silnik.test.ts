@@ -25,7 +25,7 @@ describe('przykładowe biurka', () => {
 
 describe('warianty', () => {
   it('nazwa wariantu odpowiada liczbom', () => {
-    for (const p of [benchProject(), smallProject()]) { const l = solve(p).solutions; for (const s of l) { if (s.title.pl === 'Najkrótsze kable') expect(s.metrics.cableLength).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.cableLength)) + 1); if (s.title.pl === 'Najmniej zakrętów') expect(s.metrics.bends).toBe(Math.min(...l.map(q => q.metrics.bends))); if (s.title.pl === 'Najmniej filamentu') expect(s.metrics.filament).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.filament)) + 1); } }
+    for (const p of [benchProject(), smallProject()]) { const l = solve(p).solutions; for (const s of l) { if (s.title === 'Najkrótsze kable') expect(s.metrics.cableLength).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.cableLength)) + 1); if (s.title === 'Najmniej zakrętów') expect(s.metrics.bends).toBe(Math.min(...l.map(q => q.metrics.bends))); if (s.title === 'Najmniej filamentu') expect(s.metrics.filament).toBeLessThanOrEqual(Math.min(...l.map(q => q.metrics.filament)) + 1); } }
   });
 });
 describe('połączona sieć', () => {

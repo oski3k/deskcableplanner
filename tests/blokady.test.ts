@@ -30,7 +30,7 @@ describe('blokady', () => {
 describe('układ niemożliwy', () => {
   const wall = (f: (p: Project) => void) => { const p = smallProject(); f(p); const r = solve(p, undefined, 2); return { r, issues: [...r.issues, ...r.solutions[0].issues, ...r.solutions[0].failed.map(q => q.issue)] }; };
   const has = (q: ReturnType<typeof wall>, code: string) => { const i = q.issues.find(x => x.code === code); expect(i, q.issues.map(x => x.code).join()).toBeTruthy(); expect(i!.fix).toBeTruthy(); return i!; };
-  it('przecięta siatka', () => { const q = wall(p => { p.desk.wallGap = 5; p.desk.cutouts = [{ id: 'g', name: 'G', kind: 'grommet', round: true, x: 1000, y: 480, w: 80, d: 80 }]; for (let j = 0; j < 24; j++) p.removed.push(`32,${j}`); }); expect(has(q, 'blocked').text.pl).toContain('Listwa'); expect(q.r.solutions[0].ok).toBe(false); });
+  it('przecięta siatka', () => { const q = wall(p => { p.desk.wallGap = 5; p.desk.cutouts = [{ id: 'g', name: 'G', kind: 'grommet', round: true, x: 1000, y: 480, w: 80, d: 80 }]; for (let j = 0; j < 24; j++) p.removed.push(`32,${j}`); }); expect(has(q, 'blocked').text).toContain('Listwa'); expect(q.r.solutions[0].ok).toBe(false); });
   it('wtyczka nie przejdzie przez przelotkę', () => { has(wall(p => { p.desk.wallGap = 5; p.desk.cutouts = [{ id: 'g', name: 'G', kind: 'grommet', round: true, x: 500, y: 480, w: 20, d: 20 }]; }), 'no-pass'); });
   it('kabel grubszy niż kanał', () => { has(wall(p => { p.cables[1].diameter = 48; }), 'capacity'); });
   it('za sztywny kabel', () => { has(wall(p => { p.cables[1].minBend = 400; }), 'bend'); });

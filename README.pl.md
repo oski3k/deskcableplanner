@@ -5,7 +5,7 @@
 Planer kabli pod biurkiem dla systemu MultiBuild (Multiboard). Podajesz biurko, sprzęt, kable i drukarkę 3D.
 GridRoute układa kable na siatce 25 mm i podaje listę części do wydrukowania oraz instrukcję montażu krok po kroku.
 
-![Najlepszy znaleziony układ przykładowego biurka, widok od spodu](docs/img/layout-pl.jpg)
+![Najlepszy znaleziony układ przykładowego biurka, widok od spodu](docs/img/layout-en.jpg)
 
 > **Wczesna wersja.** Niczego jeszcze nie wydrukowano i żaden wymiar nie jest sprawdzony na prawdziwej części.
 > Zanim wydrukujesz całe biurko, wydrukuj [zestaw próbny](zestaw-probny/CZYTAJ.md).
@@ -20,13 +20,13 @@ GridRoute jest **nieoficjalny**. Nie stoją za nim MultiBuild ani autorzy Underw
 - Nadmiar kabla nawija na szpule, a kable do podłogi sprowadza razem.
 - Dzieli części tak, żeby zmieściły się na Twojej drukarce.
 - Pokazuje wynik z góry, od spodu i w 3D. Możesz go wydrukować lub zapisać jako PDF.
-- Działa w przeglądarce, bez konta i serwera. Po polsku i angielsku, w milimetrach lub calach.
+- Działa w przeglądarce, bez konta i serwera. Interfejs po angielsku, w milimetrach lub calach.
 
 Wynik to najlepszy układ znaleziony w wielu próbach, a nie dowód, że lepszego nie ma.
 
 | Kable | Części | Montaż |
 |---|---|---|
-| ![Wybór, dokąd idzie każdy kabel](docs/img/cables-pl.jpg) | ![Lista części do wydrukowania](docs/img/parts-pl.jpg) | ![Jeden krok instrukcji montażu](docs/img/assembly-pl.jpg) |
+| ![Wybór, dokąd idzie każdy kabel](docs/img/cables-en.jpg) | ![Lista części do wydrukowania](docs/img/parts-en.jpg) | ![Jeden krok instrukcji montażu](docs/img/assembly-en.jpg) |
 
 ## Uruchomienie
 

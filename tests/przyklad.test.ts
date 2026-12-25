@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesIn } from '../src/data/names';
+import { inEnglish } from '../src/data/names';
 import { device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { bestArc } from '../src/engine/bend';
@@ -63,10 +63,10 @@ describe('przykład na start', () => {
       expect(s.issues.find(i => i.code === 'side-exit')?.refs).toContain('k17');
     }
   });
-  it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
+  it('nie ma polskich nazw', () => { for (const q of [p, ...p.obstacles, ...p.devices, ...p.cables, ...p.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('rozpoznaje zapamiętany stary przykład, a cudzych projektów nie rusza', () => {
-    const o = benchProject(), shallow = { ...p, desk: { ...p.desk, depth: 650 } }, hub = { ...p, devices: [...p.devices, device('hub', 'hub', 'Hub USB', 0, 0)] }, turnedAway = { ...p, devices: p.devices.map(d => (d.id === 'spk1' ? { ...d, rot: 314 } : d)) };
-    expect([o, namesIn('en', o), shallow, { ...shallow, devices: [...shallow.devices, device('mouse', 'd16', 'Mysz', 640, 265)] }, hub, turnedAway].map(isOldSample)).toEqual([true, true, true, true, true, true]);
+    const o = inEnglish(benchProject()), shallow = { ...p, desk: { ...p.desk, depth: 650 } }, hub = { ...p, devices: [...p.devices, device('hub', 'hub', 'Hub USB', 0, 0)] }, turnedAway = { ...p, devices: p.devices.map(d => (d.id === 'spk1' ? { ...d, rot: 314 } : d)) };
+    expect([o, shallow, { ...shallow, devices: [...shallow.devices, device('mouse', 'd16', 'Mysz', 640, 265)] }, hub, turnedAway].map(isOldSample)).toEqual([true, true, true, true, true]);
     expect([p, { ...p, devices: p.devices.map(d => (d.id === 'psu1' ? { ...d, pinned: true } : d)) }, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
   it('układ jest zwarty: żaden kabel nie okrąża biurka, przód jest wolny, a zapas leży na szpulach', () => {

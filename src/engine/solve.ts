@@ -15,7 +15,7 @@ import { COIL_FROM, laidSpool, spoolSets, unwound, windCoil } from './spools';
 import { bendInC, bendInL, Net, occupied, type Cand, type Lead, type RCable, type Route, type Weights } from './router';
 import { bundleIssues, projectSafety, resultSafety } from './safety';
 import type { BundleInst, Cable, CableRoute, Cell, ChannelInst, Coil, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult, SpoolInst } from './types';
-import { mm, opp, overlap, polyLen, rng, T } from './util';
+import { mm, opp, overlap, polyLen, rng } from './util';
 
 export const WEIGHTS: Record<Preference, Weights> = {
   tidy: { len: 0.4, fresh: 0.6, bend: 40, joint: 0, cut: 300, cross: 30, near: 20, side: 700, back: 1500, over: 1000, gate: 600 },
@@ -25,9 +25,9 @@ export const WEIGHTS: Record<Preference, Weights> = {
   easy: { len: 0.4, fresh: 1.1, bend: 110, joint: 120, cut: 300, cross: 200, near: 12, side: 450, back: 1200, over: 700, gate: 40 },
 };
 export const PREF_TITLE = {
-  tidy: T('Połączona sieć', 'Connected network'),
-  shortest: T('Najkrótsze kable', 'Shortest cables'), bends: T('Najmniej zakrętów', 'Fewest bends'),
-  filament: T('Najmniej filamentu', 'Least filament'), easy: T('Najłatwiejszy montaż', 'Easiest assembly'),
+  tidy: 'Connected network',
+  shortest: 'Shortest cables', bends: 'Fewest bends',
+  filament: 'Least filament', easy: 'Easiest assembly',
 };
 /** Gdy kabel użytkownika jest za krótki na zwykłą trasę, liczy się już tylko prawdziwa długość. */
 const TIGHT: Weights = { len: 1, fresh: 0.02, bend: 1, joint: 1, cut: 1, cross: 2, near: 0, side: 30, back: 120, over: 80, gate: 0 };
@@ -154,7 +154,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
     if (d && (A.issue || B.issue)) { direct.set(c.id, d); continue; }
     if (A.issue || B.issue) { const path = freePath(pr, pl, c); if (path && !c.via.length) direct.set(c.id, { path, why: 'nopass' }); else fail(c, (A.issue ?? B.issue)!); continue; }
     const area = areaOf(c);
-    if (area > cap || c.diameter > Math.min(Hmax, inner) - 1) { fail(c, { level: 'error', code: 'capacity', refs: [c.id], text: T(`„${c.name}” (${c.diameter} mm) nie mieści się w kanale przy limicie wysokości ${Hmax} mm i wypełnienia ${Math.round(fillLimit(pr) * 100)}%.`, `“${c.name}” (${c.diameter} mm) does not fit a channel with a ${Hmax} mm height limit and ${Math.round(fillLimit(pr) * 100)}% fill.`), fix: T('Podnieś największą wysokość kanału albo dozwolone wypełnienie.', 'Raise the maximum channel height or the allowed fill.') }); continue; }
+    if (area > cap || c.diameter > Math.min(Hmax, inner) - 1) { fail(c, { level: 'error', code: 'capacity', refs: [c.id], text: `“${c.name}” (${c.diameter} mm) does not fit a channel with a ${Hmax} mm height limit and ${Math.round(fillLimit(pr) * 100)}% fill.`, fix: 'Raise the maximum channel height or the allowed fill.' }); continue; }
     const needR = bendInL(inner, c.diameter, c.diameter) >= c.minBend ? 0 : curves.find(r => bendInC(pack.channel.curveRadius(W, r), inner, c.diameter, c.diameter) >= c.minBend);
     if (needR === undefined) { fail(c, bendIssue(c)); continue; }
     const zones = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id));
@@ -186,7 +186,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
       const a = c.starts.find(q => q.n === ns[0]), b = c.ends.find(q => q.n === ns[ns.length - 1]), r = a && b ? { nodes: ns, a, b, needR: c.needR } : null;
       const free = ns.every(n => avail[n]);
       if (r && free && net.build([...routes, [id, r]])) { routes.set(id, r); fixed.add(id); }
-      else { fail(pr.cables.find(q => q.id === id)!, { level: 'error', code: 'lock', refs: [id], text: T(`Zablokowana trasa „${pr.cables.find(q => q.id === id)!.name}” nie pasuje już do biurka lub urządzeń.`, `The locked route “${pr.cables.find(q => q.id === id)!.name}” no longer fits the desk or devices.`), fix: T('Odblokuj kabel i ułóż ponownie albo cofnij ostatnią zmianę.', 'Unlock the cable and route again, or undo the last change.') }); cables.delete(id); }
+      else { fail(pr.cables.find(q => q.id === id)!, { level: 'error', code: 'lock', refs: [id], text: `The locked route “${pr.cables.find(q => q.id === id)!.name}” no longer fits the desk or devices.`, fix: 'Unlock the cable and route again, or undo the last change.' }); cables.delete(id); }
     }
   }
   const cellOf = (n: number): Cell => [n % lat.mx, (n / lat.mx) | 0], own = new Map(pr.cables.map(c => [c.id, c])), lenOf = (r: Route) => (r.nodes.length - 1) * W * g.p + r.a.run + r.b.run, lack = (id: string, r?: Route) => (r ? shortage(own.get(id)!, lenOf(r), pr.rules.slack) : 0);
@@ -340,8 +340,8 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
 }
 /** Plecionki, przez które naprawdę idą co najmniej dwa kable. */
 const realBundles = (rs: CableRoute[], l: BundleInst[]) => l.map(b => ({ ...b, cables: b.cables.filter(id => { const r = rs.find(q => q.id === id); return !!r && !r.direct && inBundle(b, [r.startFree, r.endFree]); }) })).filter(b => b.cables.length > 1).map((b, i) => ({ ...b, id: `W${i + 1}` }));
-const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs: [c.id], text: T(`„${c.name}” nie da się poprowadzić przez przesunięty odcinek: brakuje tam miejsca na zakręty, wolnej siatki albo pojemności kanału.`, `“${c.name}” cannot be routed through the moved section: there is no room for corners, no free grid, or no channel capacity there.`), fix: T('Cofnij przesunięcie, wybierz inne miejsce albo usuń blokadę.', 'Undo the move, pick another place, or remove the lock.') });
-const bendIssue = (c: Cable): Issue => ({ level: 'error', code: 'bend', refs: [c.id], text: T(`„${c.name}” wymaga promienia zgięcia ${c.minBend} mm, a żaden zakręt w katalogu go nie zapewnia.`, `“${c.name}” needs a ${c.minBend} mm bend radius and no corner in the catalog provides it.`), fix: T('Podnieś wysokość kanału albo prowadź ten kabel osobno.', 'Raise the channel height, or route this cable on its own.') });
+const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs: [c.id], text: `“${c.name}” cannot be routed through the moved section: there is no room for corners, no free grid, or no channel capacity there.`, fix: 'Undo the move, pick another place, or remove the lock.' });
+const bendIssue = (c: Cable): Issue => ({ level: 'error', code: 'bend', refs: [c.id], text: `“${c.name}” needs a ${c.minBend} mm bend radius and no corner in the catalog provides it.`, fix: 'Raise the channel height, or route this cable on its own.' });
 
 function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string, RCable>, pack: SystemPack, pr: Project, W: number) {
   const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>();
@@ -367,11 +367,11 @@ function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string,
 function explain(pr: Project, net: Net, routes: Map<string, Route>, c: RCable, w: Weights): Issue {
   const cab = pr.cables.find(q => q.id === c.id)!, A = deviceName(pr, cab.from.device), B = deviceName(pr, cab.to.device), refs = [c.id];
   const reach = (avoid: boolean) => { const goal = new Set(c.ends.map(e => e.n)), st = c.starts.map(s => s.n), seen = new Set(st); while (st.length) { const n = st.pop()!; if (goal.has(n)) return true; for (let d = 0; d < 4; d++) { const m = net.step(n, d); if (m >= 0 && net.avail[m] && !seen.has(m) && !(avoid && c.avoid?.[m])) { seen.add(m); st.push(m); } } } return false; };
-  if (!reach(false)) return { level: 'error', code: 'blocked', refs, text: T(`Siatka nie łączy „${A}” z „${B}”: przerywają ją przeszkody, urządzenia lub usunięte pola.`, `The grid does not connect “${A}” to “${B}”: obstacles, devices or removed cells break it.`), fix: T('Przywróć przejście szerokie na co najmniej jedno pole albo przesuń przeszkodę.', 'Restore a passage at least one cell wide or move the obstacle.') };
-  if (!reach(true)) return { level: 'error', code: 'avoid', refs, text: T(`Obszar do omijania całkowicie odcina drogę kabla „${cab.name}”.`, `An avoid area completely cuts off “${cab.name}”.`), fix: T('Zmniejsz ten obszar albo wyłącz go dla tego kabla.', 'Shrink that area or turn it off for this cable.') };
+  if (!reach(false)) return { level: 'error', code: 'blocked', refs, text: `The grid does not connect “${A}” to “${B}”: obstacles, devices or removed cells break it.`, fix: 'Restore a passage at least one cell wide or move the obstacle.' };
+  if (!reach(true)) return { level: 'error', code: 'avoid', refs, text: `An avoid area completely cuts off “${cab.name}”.`, fix: 'Shrink that area or turn it off for this cable.' };
   net.build([]); const alone = net.route(c, w); net.build(routes);
-  if (alone) return { level: 'error', code: 'crowded', refs, text: T(`Dla „${cab.name}” nie starcza miejsca obok pozostałych kabli przy obecnych zasadach.`, `There is no room for “${cab.name}” next to the other cables under the current rules.`), fix: T('Pozwól prowadzić kable razem, zwiększ wysokość lub wypełnienie kanału albo dodaj przelotkę.', 'Allow cables to share channels, raise the channel height or fill, or add a grommet.') };
-  return { level: 'error', code: 'geometry', refs, text: T(`Między „${A}” a „${B}” nie zmieszczą się prawdziwe zakręty (każdy potrzebuje prostego pola z obu stron${cab.via.length ? ', a trasa ma narzucone punkty' : ''}).`, `Real corner parts do not fit between “${A}” and “${B}” (each needs a straight cell on both sides${cab.via.length ? ', and the route has forced points' : ''}).`), fix: T('Odsuń urządzenia o 2–3 pola od siebie lub od przeszkody.', 'Move the devices 2–3 cells apart or away from the obstacle.') };
+  if (alone) return { level: 'error', code: 'crowded', refs, text: `There is no room for “${cab.name}” next to the other cables under the current rules.`, fix: 'Allow cables to share channels, raise the channel height or fill, or add a grommet.' };
+  return { level: 'error', code: 'geometry', refs, text: `Real corner parts do not fit between “${A}” and “${B}” (each needs a straight cell on both sides${cab.via.length ? ', and the route has forced points' : ''}).`, fix: 'Move the devices 2–3 cells apart or away from the obstacle.' };
 }
 
 function toRoutes(pr: Project, d: Draft, pack: SystemPack): CableRoute[] {
@@ -436,30 +436,30 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   const ch = makeChannels(d.net, g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), spools = stow(pr, g, pack, d, routes, ch.list, k => cells.has(k));
   const bundles = realBundles(routes, d.placement.bundles ?? []), bom = makeBom(pack, plates, ch.list, holders, drops, spools, bundles);
   const issues: Issue[] = [...gridIssues(pr, g, pack), ...d.placement.issues, ...projectSafety(pr), ...resultSafety(pr, routes, plates, pack, drops), ...bundleIssues(pr, bundles, d.placement.left as Map<string, Left> | undefined)];
-  for (const c of ch.list) if (c.spec.cuts?.length) issues.push({ level: 'info', code: 'cut', refs: [c.id], text: T(`W ${c.id} kabel wchodzi przez boczne wycięcie, bo T się tam nie mieści.`, `In ${c.id} a cable enters through a side cutout because a T does not fit there.`), fix: T('Odsuń urządzenie od tego kanału o 2–3 pola i ułóż ponownie.', 'Move the device 2–3 cells away from that channel and route again.') });
+  for (const c of ch.list) if (c.spec.cuts?.length) issues.push({ level: 'info', code: 'cut', refs: [c.id], text: `In ${c.id} a cable enters through a side cutout because a T does not fit there.`, fix: 'Move the device 2–3 cells away from that channel and route again.' });
   const stray = routes.filter(r => !r.direct).map(r => ({ c: pr.cables.find(c => c.id === r.id)!, ...astray(pr, r) })), above = stray.filter(q => q.top > TOP_SAY).map(q => q.c), rim = stray.filter(q => q.edge > TOP_SAY).map(q => q.c);
-  if (above.length) issues.push({ level: 'info', code: 'on-desk', refs: above.map(c => c.id), text: T(`Częściowo po blacie idą: ${above.map(c => `„${c.name}”`).join(', ')}. Pod blatem nie ma dla nich dogodnej drogi.`, `Partly on top of the desk: ${above.map(c => `“${c.name}”`).join(', ')}. There is no convenient way for them underneath.`), fix: T('Odsuń biurko od ściany albo dodaj przelotkę przy urządzeniu.', 'Move the desk away from the wall, or add a grommet near the device.') });
-  if (rim.length) issues.push({ level: 'info', code: 'behind-edge', refs: rim.map(c => c.id), text: T(`Dłuższym kawałkiem idą za krawędzią blatu, poza kanałami: ${rim.map(c => `„${c.name}”`).join(', ')}. Na biurku nie leżą, ale pod blatem są za krótkie albo nie mają przejścia.`, `A longer stretch runs behind the edge of the desk, outside the channels: ${rim.map(c => `“${c.name}”`).join(', ')}. They do not lie on the desk, but underneath they are too short or have no way through.`), fix: T('Przypnij je do krawędzi klipsami. Żeby je schować, użyj dłuższych kabli albo odsuń listwę i inny sprzęt od tylnej krawędzi.', 'Clip them to the edge. To hide them, use longer cables or move the strip and other gear away from the rear edge.') });
+  if (above.length) issues.push({ level: 'info', code: 'on-desk', refs: above.map(c => c.id), text: `Partly on top of the desk: ${above.map(c => `“${c.name}”`).join(', ')}. There is no convenient way for them underneath.`, fix: 'Move the desk away from the wall, or add a grommet near the device.' });
+  if (rim.length) issues.push({ level: 'info', code: 'behind-edge', refs: rim.map(c => c.id), text: `A longer stretch runs behind the edge of the desk, outside the channels: ${rim.map(c => `“${c.name}”`).join(', ')}. They do not lie on the desk, but underneath they are too short or have no way through.`, fix: 'Clip them to the edge. To hide them, use longer cables or move the strip and other gear away from the rear edge.' });
   const slung = [...d.routes].filter(([, r]) => Math.max(hangs(r.a), hangs(r.b)) > HANG_SAY).map(([id]) => pr.cables.find(c => c.id === id)!);
-  if (slung.length) issues.push({ level: 'info', code: 'hanging', refs: slung.map(c => c.id), text: T(`Dłuższym kawałkiem wiszą luzem pod blatem: ${slung.map(c => `„${c.name}”`).join(', ')}.`, `A longer stretch hangs loose under the desk: ${slung.map(c => `“${c.name}”`).join(', ')}.`), fix: T('Te kable są za krótkie na drogę w kanale albo nie ma tam dla nich miejsca. Użyj dłuższych lub przysuń sprzęt.', 'These cables are too short to follow a channel, or there is no room for them there. Use longer ones or move the devices closer.') });
+  if (slung.length) issues.push({ level: 'info', code: 'hanging', refs: slung.map(c => c.id), text: `A longer stretch hangs loose under the desk: ${slung.map(c => `“${c.name}”`).join(', ')}.`, fix: 'These cables are too short to follow a channel, or there is no room for them there. Use longer ones or move the devices closer.' });
   const aside = routes.filter(r => sideExit(pr, r)).map(r => pr.cables.find(c => c.id === r.id)!);
-  if (aside.length) issues.push({ level: 'info', code: 'side-exit', refs: aside.map(c => c.id), text: T(`Boczną krawędzią blatu wychodzą: ${aside.map(c => `„${c.name}”`).join(', ')}.`, `Leaving over the side edge of the desk: ${aside.map(c => `“${c.name}”`).join(', ')}.`), fix: T('Jeśli biurko stoi tym bokiem przy ścianie, zostaw szczelinę, przez którą przejdzie wtyczka.', 'If that side of the desk is against a wall, leave a gap the plug can pass through.') });
+  if (aside.length) issues.push({ level: 'info', code: 'side-exit', refs: aside.map(c => c.id), text: `Leaving over the side edge of the desk: ${aside.map(c => `“${c.name}”`).join(', ')}.`, fix: 'If that side of the desk is against a wall, leave a gap the plug can pass through.' });
   // bez osłony zostają kable, których długość na nią nie pozwala
   const lone = !pr.rules.hide ? [] : routes.filter(r => { const c = pr.cables.find(q => q.id === r.id)!, off = [c.from, c.to].filter(e => { const z = pr.devices.find(q => q.id === e.device)?.zone; return z === 'floor' || z === 'wall'; }).length; return off === 1 && c.owned !== null && c.way !== 'free' && !drops.some(q => q.cables.includes(c.id)) && !bundles.some(q => q.way === 'floor' && q.cables.includes(c.id)) && [...r.startFree, ...r.endFree].some(p => p[2] < -300); }).map(r => pr.cables.find(c => c.id === r.id)!);
-  if (lone.length) issues.push({ level: 'info', code: 'drop-short', refs: lone.map(c => c.id), text: T(`Bez osłony do podłogi: ${lone.map(c => `„${c.name}”`).join(', ')}. Na wspólną osłonę te kable są za krótkie albo nie ma na nią miejsca.`, `No sleeve down to the floor for: ${lone.map(c => `“${c.name}”`).join(', ')}. These cables are too short for a shared sleeve, or there is no room for one.`), fix: T('Z dłuższym kablem da się je schować.', 'With a longer cable they can be hidden.') });
-  if (skipped && !pr.rules.minimalGrid) issues.push({ level: 'info', code: 'skipped', text: T(`Pominięto ${skipped} pól w wąskich skrawkach, których nie da się przykręcić.`, `Skipped ${skipped} cells in narrow strips that cannot be screwed on.`) });
-  if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: T(`Drukarka jest za mała na element „${ch.tooBig}”.`, `The printer is too small for “${ch.tooBig}”.`), fix: T('Sprawdź rozmiar i margines stołu albo wybierz większą drukarkę.', 'Check the bed size and margin, or pick a larger printer.') });
-  if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: T('Na tej drukarce nie mieści się nawet najmniejsza płytka.', 'Not even the smallest plate fits this printer.') });
+  if (lone.length) issues.push({ level: 'info', code: 'drop-short', refs: lone.map(c => c.id), text: `No sleeve down to the floor for: ${lone.map(c => `“${c.name}”`).join(', ')}. These cables are too short for a shared sleeve, or there is no room for one.`, fix: 'With a longer cable they can be hidden.' });
+  if (skipped && !pr.rules.minimalGrid) issues.push({ level: 'info', code: 'skipped', text: `Skipped ${skipped} cells in narrow strips that cannot be screwed on.` });
+  if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: `The printer is too small for “${ch.tooBig}”.`, fix: 'Check the bed size and margin, or pick a larger printer.' });
+  if (!plates.length && cells.size) issues.push({ level: 'error', code: 'printer-plate', text: 'Not even the smallest plate fits this printer.' });
   for (const q of pr.rules.pairs) if (q.rule === 'together') {
     const a = routes.find(r => r.id === q.a), b = routes.find(r => r.id === q.b); if (!a || !b || a.direct || b.direct) continue;
     const s = new Set(a.nodes.map(String)), shared = b.nodes.filter(n => s.has(String(n))).length;
-    if (shared < 2) issues.push({ level: 'warn', code: 'not-together', refs: [q.a, q.b], text: T(`„${pr.cables.find(c => c.id === q.a)?.name}” i „${pr.cables.find(c => c.id === q.b)?.name}” miały iść razem, ale ich trasy się nie pokrywają.`, `“${pr.cables.find(c => c.id === q.a)?.name}” and “${pr.cables.find(c => c.id === q.b)?.name}” should run together but their routes do not overlap.`), fix: T('Dodaj wspólny punkt przejścia obu kabli.', 'Add a shared waypoint to both cables.') });
+    if (shared < 2) issues.push({ level: 'warn', code: 'not-together', refs: [q.a, q.b], text: `“${pr.cables.find(c => c.id === q.a)?.name}” and “${pr.cables.find(c => c.id === q.b)?.name}” should run together but their routes do not overlap.`, fix: 'Add a shared waypoint to both cables.' });
   }
   const sys = pack.channel, longest = Math.max(0, ...ch.list.map(c => sys.outerHeight(c.spec.h)), ...spools.map(() => pack.spool!.height));
-  if (longest) issues.push({ level: 'info', code: 'depth', text: T(`Najniższy punkt wydruków z kablami wypada ${mm(pack.plate.thickness + sys.standoff + longest)} pod blatem.`, `The lowest point of the cable parts is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.`) });
+  if (longest) issues.push({ level: 'info', code: 'depth', text: `The lowest point of the cable parts is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.` });
   const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + spools.length + drops.reduce((s, q) => s + (q.links ? q.links + 2 : 0), 0), filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
   const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty', 'too-short'].includes(i.code));
-  return { id, lean: pr.rules.minimalGrid, twin: null, title: d.W > 1 ? T('Szerokie, płaskie kanały', 'Wide, flat channels') : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
+  return { id, lean: pr.rules.minimalGrid, twin: null, title: d.W > 1 ? 'Wide, flat channels' : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
 }
 
 export function solve(pr: Project, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
@@ -552,7 +552,7 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
     const f = finer(d, p, seeds + BEST + t) ?? d, q = settle(pr, g, pack, f, p, seeds + BEST + t, taste); polished.add(q); if (q !== f) pool.push(q); if (tidyOnly(pool).includes(q)) show(q, p, false);
   }
   // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
-  for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics, netsOf(o.channels)) < goalOf(v.preference, v.metrics, netsOf(v.channels)) - 0.5)) v.title = T('Wyważony układ', 'Balanced layout');
+  for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics, netsOf(o.channels)) < goalOf(v.preference, v.metrics, netsOf(v.channels)) - 0.5)) v.title = 'Balanced layout';
   for (const v of out) v.twin!.title = v.title;
   onProgress(1);
   return { solutions: out, issues: base };
