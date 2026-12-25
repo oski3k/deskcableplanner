@@ -21,7 +21,7 @@ describe('uproszczenie siatki', () => {
   it('płytki da się przykręcić, a osobne mają podane miejsce', () => {
     for (const s of r.solutions) {
       const l = s.twin!; expect(l.plates.filter(x => x.screws.length < multiboard.plate.minScrews).map(x => x.id)).toEqual([]);
-      expect(instructions(q, l, multiboard).some(x => x.lines.some(t => t.startsWith('Te płytki stoją osobno')))).toBe(true);
+      expect(instructions(q, l, multiboard).some(x => x.lines.some(t => t.startsWith('These plates stand apart')))).toBe(true);
     }
   });
   it('zepsuta druga siatka znika, a układ zostaje', () => {

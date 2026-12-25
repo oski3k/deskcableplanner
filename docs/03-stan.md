@@ -2,9 +2,9 @@
 
 Stan na 2026-12-25.
 
-## Do sprawdzenia przy scalaniu
+## Do naprawy po scaleniu
 
-- Pełny zestaw testów nie przeszedł do końca po zmianie prowadzenia kabli i przestawiania sprzętu. Przerwany przebieg pokazał przekroczone limity czasu w testach „ścisłe”, „mieszane” i „inteligentny” oraz niewyjaśniony błąd w `przyklad.test.ts` („kable wychodzą na blat dopiero przy sprzęcie”).
+- Pełny zestaw testów po scaleniu: 278 z 285 przechodzi. Siedem nieudanych pada tak samo przed scaleniem, więc wynika ze zmiany prowadzenia kabli i przestawiania sprzętu: przekroczony limit czasu w `mieszane-2` i `silnik` („połączona sieć”), `plecionki` (5 z 6 kabli komputera w plecionce), `pod-blatem` (55 mm zamiast poniżej 50), `schowane` (k9 bez szpuli), `wtyczki` (losowe 3) i `wtyczki-inne` (mieszane 1), gdzie kabel nie zaczyna się w środku gniazda.
 - Powód limitów: przestawianie sprzętu (`settle`) wydłuża liczenie losowych biurek. Pod obciążeniem było to 15–20 s na biurko. Najpierw przyspieszyć, dopiero potem ewentualnie podnosić limity.
 - Nie powtórzono pełnych porównań `scripts/jakosc.ts`, `scripts/losowe.ts` i `scripts/wejscia.ts` ani wydruku do PDF.
 
