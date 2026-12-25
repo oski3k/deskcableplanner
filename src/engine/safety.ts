@@ -3,7 +3,8 @@ import { warm } from './spools';
 import { liveBundles, tieKey, type Left } from './bundles';
 import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
-import { buildGrid, cellRect, notchRect } from './grid';
+import { buildGrid, cellRect, notchRect, OK } from './grid';
+import { thinCells } from './plates';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
 import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project, Rect } from './types';
@@ -60,10 +61,10 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
   const loose = plates.filter(p => p.screws.length < pack.plate.minScrews);
   if (loose.length) {
     // co zostawiło tam miejsce tylko na jedno pole
-    const g = buildGrid(pr, pack), near = (r: Rect, m = 0) => loose.some(p => overlap(grow(r, m), grow({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p }, g.p), 1)), list = (l: { name: string }[]) => l.map(o => `“${o.name}”`).join(', ');
+    const g = buildGrid(pr, pack), slim = thinCells(g, k => g.s[k] === OK), tight = loose.some(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) if (slim[(p.j + b) * g.nx + p.i + a]) return true; return false; }), near = (r: Rect, m = 0) => loose.some(p => overlap(grow(r, m), grow({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p }, g.p), 1)), list = (l: { name: string }[]) => l.map(o => `“${o.name}”`).join(', ');
     const holes = pr.desk.cutouts.filter(o => near(o)), walls = pr.obstacles.filter(o => near(o, o.margin)), gone = pr.removed.some(k => { const [i, j] = k.split(',').map(Number); return near(cellRect(g, i, j)); });
     const ways = [...(gone ? ['restore the removed grid cells next to them'] : []), ...(walls.length ? [`move ${list(walls)} away or reduce its margin`] : []), ...(holes.length ? [`check the position and size of ${list(holes)}`] : []), 'move the gear whose cables pass there'], say = ways.join(', or ');
-    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`, fix: `The free passage there is too narrow for a screw hole. You can ${say}.` });
+    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`, fix: tight ? `The free passage there is too narrow for a screw hole. You can ${say}.` : 'The way the grid is cut into plates leaves no room there for more screw holes. Moving the nearest gear or obstacle by one cell cuts it differently.' });
   }
   if (pr.desk.sitStand && routes.some(r => [...r.startFree, ...r.endFree].some(p => p[2] < -150))) out.push({ level: 'info', code: 'sit-stand', text: `Floor and wall cables are sized for the highest desk position (${mm(pr.desk.heightMax)}). Leave them loose and test the full travel.` });
   return out;
