@@ -3,6 +3,7 @@ import { portWorld, topBlocked, topLead, type Placement } from './devices';
 import { floorZ } from './heights';
 import { clamps, OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
 import { COIL_FROM, placeSpool, spoolRect, spoolSets, spoolSpot, type Gap, type Spot } from './spools';
+import { cableSwaps } from './swap';
 import type { Cable, CableRoute, Cell, ChannelInst, Coil, Issue, P3, Plug, Project, Rect, SpoolInst } from './types';
 import { mm, overlap } from './util';
 
@@ -131,14 +132,14 @@ export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy 
 
 /** Komunikaty o długości: czego brakuje, co z tym zrobić i gdzie podziać nadmiar. */
 export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
-  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), need = new Map(routes.map(r => [r.id, r])), zone = (id: string) => pr.devices.find(d => d.id === id)?.zone;
+  const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), swaps = cableSwaps(pr, routes), zone = (id: string) => pr.devices.find(d => d.id === id)?.zone;
   for (const r of routes) {
     const c = cab.get(r.id)!, k = shortage(c, r.length, pr.rules.slack);
     if (r.why === 'short' && onRim(pr, r)) out.push({ level: 'info', code: 'outside', refs: [c.id], text: `“${c.name}” is too short to go under the desk, so it runs along the rear edge.`, fix: 'It does not lie on the desk, but clip it to the edge. A longer cable could be hidden in a channel.' });
     else if (r.why === 'short') out.push({ level: 'info', code: 'outside', refs: [c.id], text: `“${c.name}” is too short to go under the desk, so it runs outside the channels.`, fix: 'With a longer cable it could be hidden in a channel.' });
     if (r.why === 'nopass') out.push({ level: 'warn', code: 'outside', refs: [c.id], text: `“${c.name}” has no way to get under the desk, so it runs on top.`, fix: 'Add a grommet or move the desk away from the wall to hide this cable.' });
     if (!k) continue;
-    const swap = pr.cables.find(o => { const q = need.get(o.id); return o.id !== c.id && q && o.kind === c.kind && o.diameter === c.diameter && JSON.stringify([o.plugA, o.plugB]) === JSON.stringify([c.plugA, c.plugB]) && o.owned !== null && o.owned >= r.needed && c.owned! >= q.needed; });
+    const swap = swaps.get(c.id);
     const off = [zone(c.from.device), zone(c.to.device)].filter(z => z === 'floor' || z === 'wall').length === 1, reach = pr.desk.heightMax - (r.length - c.owned!), low = pr.desk.sitStand && off && k === 2 && reach >= pr.desk.heightMin;
     const buy = shopLength(r.needed), end = swap ? `Swap it with “${swap.name}”: then both are long enough.` : `Use a cable at least ${mm(buy)} long, or move the devices closer.`;
     const pre = low ? `It only reaches up to a desk height of ${mm(reach)}. ` : '';

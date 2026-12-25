@@ -28,6 +28,7 @@ interface State {
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string, from?: From | null): boolean;
   set(q: Partial<State>): void; solve(): void; cancel(): void; /** wybór wariantu, zapamiętany w projekcie */ choose(i: number): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
   /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
+  /** Wpisuje posiadane długości kabli i od razu układa od nowa. Jeden krok Cofnij, także przy zamianie dwóch kabli. */ own(q: Record<string, number | null>, msg?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
 const raw0 = read('project'), lost0: string[] = [], saved = (() => { if (!raw0) return null; try { return readProject(JSON.parse(raw0), lost0); } catch { return null; } })();
@@ -121,6 +122,10 @@ export const useStore = create<State>((set, get) => ({
     const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
     get().edit(p => ({ ...p, devices: p.devices.map(d => (d.id === id ? { ...d, ...q } : d)), locks: p.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) }), tag && id + tag);
     if (get().step === 'layout') { get().solve(); set({ sel: { t: 'device', id } }); }
+  },
+  own(q, msg) {
+    const { sel } = get(); get().edit(p => ({ ...p, cables: p.cables.map(c => (c.id in q ? { ...c, owned: q[c.id] } : c)) }));
+    get().solve(); set({ ...(get().step === 'layout' ? { sel } : {}), ...(msg ? { msg } : {}) });
   },
   addLock(l) {
     const s = get(), sol = s.result?.solutions[s.variant]; if (!sol) return;

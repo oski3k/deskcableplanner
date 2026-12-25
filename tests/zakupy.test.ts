@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { addWired, freshProject } from '../src/data/guide';
 import { cutText, diamonds } from '../src/engine/diamonds';
 import { buildGrid } from '../src/engine/grid';
-import { instructions } from '../src/engine/instructions';
+import { instructions, touch } from '../src/engine/instructions';
+import { lengthIssues } from '../src/engine/lengths';
 import { solve } from '../src/engine/solve';
+import { cableSwaps } from '../src/engine/swap';
 import { multiboard as pack } from '../src/systems/multiboard';
 import { bodies, placeTags, stepFrame, type Box, type Tag } from '../src/ui/labels';
 import { projection } from '../src/ui/projection';
-import { cableNeed, cableType, partsCsv, shopping } from '../src/ui/shopping';
+import { cableNeed, cableType, partsCsv, settingsOf, shopping, trial } from '../src/ui/shopping';
 import { benchProject } from './biurko';
 import type { PlateInst, Project, Solution } from '../src/engine/types';
 
@@ -40,17 +42,58 @@ describe('lista zakupów', () => {
     const v = p.cables.find(c => c.kind === 'video')!; expect(cableType(v).name).toBe('DisplayPort cable'); expect(cableType({ ...v, plugA: { ...v.plugA, w: v.plugA.w + 11 } })).toMatchObject({ name: 'Video cable', ends: expect.stringContaining('not known') });
   });
   it('plik CSV ma te same sztuki i nazwy co lista', () => {
-    const rows = partsCsv(p, sol, metres).replace('\ufeff', '').split('\r\n').map(cell), l = shopping(p, sol), print = sol.bom.filter(r => r.group !== 'buy');
+    const rows = partsCsv(p, sol, metres).replace('\ufeff', '').split('\r\n').map(cell).filter(r => r[0] !== 'Print first'), l = shopping(p, sol), print = sol.bom.filter(r => r.group !== 'buy');
     expect(rows.every(r => r.length === rows[0].length)).toBe(true); expect(rows.slice(1).map(r => [r[1], Number(r[3])])).toEqual([...l.map(w => [w.name, w.qty]), ...print.map(r => [r.info.name, r.qty])]);
     expect(rows.filter(r => r[0] === 'Buy').length).toBe(l.filter(w => w.act === 'buy').length);
   });
   it('nazwa z cudzego pliku nie staje się w arkuszu formułą, a liczby zostają liczbami', () => {
-    const c = p.cables[0], out = (...names: string[]) => partsCsv({ ...p, cables: names.map(name => ({ ...c, name })) }, sol, metres), row = (...names: string[]) => cell(out(...names).split('\r\n')[1 + shopping(p, sol).filter(w => w.act === 'buy' && (w.row || w.key === 'straps')).length]);
+    const c = p.cables[0], out = (...names: string[]) => partsCsv({ ...p, cables: names.map(name => ({ ...c, name })) }, sol, metres), row = (...names: string[]) => cell(out(...names).split('\r\n')[1 + trial(p, sol).length + shopping(p, sol).filter(w => w.act === 'buy' && (w.row || w.key === 'straps')).length]);
     for (const v of ['=HYPERLINK("http://x","y")', '  =1+1', '+1', '-1', '@SUM(A1)']) expect(row(v)[5]).toBe(`'${v}`); expect(row('Lamp = left')[5]).toBe('Lamp = left'); expect(row('=1')[3]).toBe('1');
     // średnik, tabulator i koniec wiersza zaczynałyby nową komórkę albo wiersz
     expect(row('x;=1+1;')[5]).toBe('x, =1+1, '); expect(row('a\t=1\r\n=2\n=3')[5]).toBe('a, =1, =2, =3'); expect(out('x;=1+1;')).not.toMatch(/[;\t]/);
     const two = row('Lamp', '=1+1'); expect([two[3], two[5]]).toEqual(['2', "Lamp, '=1+1"]);
   });
+});
+
+describe('próba przed resztą wydruków', () => {
+  it('to sztuki z własnej listy: dwie stykające się płytki, kanał z łącznikiem, zatrzaski i uchwyt', () => {
+    for (const [q, s] of [[p, sol], [p, sol.twin!], [bench, benchSol]] as [Project, Solution][]) {
+      const l = trial(q, s), plates = l.filter(t => t.row.thumb.plate).flatMap(t => t.ids).map(id => s.plates.find(x => x.id === id)!); expect(l.length).toBeGreaterThan(2);
+      for (const t of l) { expect(s.bom).toContain(t.row); expect(t.qty).toBeGreaterThan(0); expect(t.qty).toBeLessThanOrEqual(t.row.qty); expect(t.row.group).not.toBe('buy'); expect(t.ids.every(i => t.row.ids.includes(i))).toBe(true); expect(t.row.info.where).not.toBe(''); }
+      expect(plates.length).toBe(2); expect(touch(plates[0], plates[1])).toBe(true); const chans = s.channels.filter(c => l.some(t => t.ids.includes(c.id))), holds = s.holders.filter(c => l.some(t => t.ids.includes(c.id))); expect(chans.length).toBeGreaterThan(0);
+      expect(l.find(t => t.row.thumb.snap)!.qty).toBe([...chans, ...holds].reduce((a, c) => a + c.snaps.length, 0));
+    }
+  });
+  it('w pliku CSV jest pierwsza, z ustawieniami, i nie zmienia sum', () => {
+    const rows = partsCsv(p, sol, metres).replace('\ufeff', '').split('\r\n').map(cell).slice(1), l = trial(p, sol), sum = (c: number, r = rows) => r.reduce((a, q) => a + Number(q[c]), 0), rest = rows.slice(l.length);
+    expect(rows.slice(0, l.length).map(r => [r[0], r[1], r[3], r[4]])).toEqual(l.map(t => ['Print first', t.row.info.name, '', ''])); expect(rest.some(r => r[0] === 'Print first')).toBe(false);
+    l.forEach((t, i) => { expect(rows[i][6]).toBe(settingsOf(t.row, sol).map(x => x.join('=')).join(', ').replace(/;/g, ',')); expect(rows[i][7]).toContain(`Print ${t.qty} first`); }); expect(sum(3)).toBe(sum(3, rest)); expect(sum(4)).toBe(sum(4, rest));
+  });
+});
+
+describe('zamiana posiadanych kabli', () => {
+  // cztery jednakowe kable obrazu o znanych potrzebach
+  const v = p.cables.find(c => c.kind === 'video')!, r = sol.routes.find(q => q.id === v.id)!, make = (l: [number, number | null][]) => ({ q: { ...p, cables: l.map(([, owned], i) => ({ ...v, id: `v${i}`, name: `V${i}`, owned })) }, s: { ...sol, routes: l.map(([length], i) => ({ ...r, id: `v${i}`, length, needed: length + 200 })) } });
+  const pairs = (l: [number, number | null][]) => { const { q, s } = make(l); return [...cableSwaps(q, s.routes)].map(([a, b]) => `${a}-${b.id}`); };
+  it('lista mówi o zamianie zamiast o kupnie, tak samo jak rada w Układzie', () => {
+    const { q, s } = make([[1500, 1000], [700, 2000]]), l = shopping(q, s).filter(w => !w.row && w.key !== 'straps'), fix = lengthIssues(q, s.routes).find(i => i.code === 'too-short')!.fix!; expect(fix).toContain('Swap it with “V1”');
+    expect(l.map(w => [w.act, w.length, w.use])).toEqual([['swap', 2000, ['V0']], ['swap', 1000, ['V1']]]); expect(l[0].note).toContain('Swap it with “V1”'); expect(l[0].swap!.map(c => c.id)).toEqual(['v0', 'v1']); expect(l[1].note).toContain('“V0”'); expect(l[1].swap).toBeUndefined();
+    const csv = partsCsv(q, s, metres); expect(csv).toContain('"Swap","DisplayPort cable"'); expect(csv).not.toContain('"Buy","DisplayPort cable"');
+    // po zamianie nie ma już o czym mówić
+    const done = { ...q, cables: q.cables.map((c, i) => ({ ...c, owned: [2000, 1000][i] })) }; expect(cableSwaps(done, s.routes).size).toBe(0); expect(shopping(done, s).filter(w => !w.row && w.key !== 'straps').every(w => w.act === 'have')).toBe(true);
+  });
+  it('jeden kabel wystarcza na jedną zamianę, a za krótki ma pierwszeństwo przed tym na styk', () => {
+    expect(pairs([[1500, 1000], [1500, 1000], [700, 2000]])).toEqual(['v0-v2']); expect(pairs([[1500, 1600], [1500, 1000], [700, 2000]])).toEqual(['v1-v2']);
+    expect(pairs([[1500, 1000], [700, 3000], [700, 2000]])).toEqual(['v0-v2']); expect(pairs([[1500, 1000], [900, 2000]])).toEqual([]); expect(pairs([[1500, 1000], [700, null]])).toEqual([]);
+  });
+  it('przewodu listwy i wyjścia zasilacza nie przekłada', () => {
+    const strip = p.devices.find(d => d.strip)!, lead = p.cables.find(c => c.to.device === strip.id)!, { q, s } = make([[1500, 1000], [700, 2000]]), as = (c: typeof lead) => ({ ...q, cables: q.cables.map(o => ({ ...c, id: o.id, name: o.name, owned: o.owned })) }); expect(cableSwaps(as(lead), s.routes).size).toBe(0);
+    const mains = p.cables.find(c => c.from.device === strip.id)!; expect(cableSwaps(as(mains), s.routes).size).toBe(1);
+  });
+});
+
+it('wkręt do cienkiego blatu ma ostrzeżenie wprost przy pozycji', () => {
+  const at = (thickness: number) => { const q = { ...p, desk: { ...p.desk, thickness } }; return shopping(q, solve(q, undefined, 1).solutions[0]).find(w => w.key === 'screw')!; }; expect(at(25).warn).toBeUndefined(); expect(at(12.7).warn).toContain('Not longer'); expect(at(8).warn).toContain('may go through');
 });
 
 describe('romby do usunięcia', () => {
