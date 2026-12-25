@@ -587,14 +587,14 @@ export function* solveStages(pr: Project, pack: SystemPack, onProgress: (p: numb
   // gdy najlepszy układ zostawił resztę daleko w tyle, dopracowujemy jeszcze kilka innych szkiców, żeby było z czego wybrać
   if (out.length === 1) {
     // szkice do poprawienia nie zależą od tego, co wyjdzie z poprzednich, więc mogą się liczyć naraz
-    const picked: Draft[] = [], extra = function* (d: Draft, p: Preference, seed: number): Stage<Job, Made, Draft[]> { const f = (yield* finer(d, p, seed)) ?? d, q = yield* settle(pr, g, pack, f, p, seed, taste); polished.add(q); return [d, f, q]; }, last = bar(0.92, 1);
+    const picked: Draft[] = [], extra = function* (d: Draft, p: Preference, seed: number, tick: (part: number) => void): Stage<Job, Made, Draft[]> { const f = (yield* finer(d, p, seed)) ?? d, q = yield* settle(pr, g, pack, f, p, seed, taste, tick); polished.add(q); tick(1); return [d, f, q]; }, parts: number[] = [], last = bar(0.92, 1);
     const jobs = function* (): Generator<Stage<Job, Made, Draft[]>> {
       for (let t = 0; t < SECOND; t++) {
         const p = prefs[1 + t % (prefs.length - 1)], d = pool.filter(d => d.W === shown[0].d.W && worst(d) === fewest && !polished.has(d) && !picked.includes(d) && same(cellsOf(d), shown[0].c) <= 0.75).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough))[0]; if (!d) return;
-        picked.push(d); yield extra(d, p, seeds + BEST + t);
+        picked.push(d); yield extra(d, p, seeds + BEST + t, part => { parts[t] = part; last(parts.reduce((a, b) => a + b, 0) / SECOND); });
       }
     };
-    yield { jobs: jobs(), take: ([d, f, q]: Draft[], t) => { if (f !== d) pool.push(f); if (q !== f) pool.push(q); if (tidyOnly(pool).includes(q)) show(q, prefs[1 + t % (prefs.length - 1)], false); last((t + 1) / SECOND); return out.length > 1; } };
+    yield { jobs: jobs(), take: ([d, f, q]: Draft[], t) => { if (f !== d) pool.push(f); if (q !== f) pool.push(q); if (tidyOnly(pool).includes(q)) show(q, prefs[1 + t % (prefs.length - 1)], false); return out.length > 1; } };
   }
   // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
   for (const v of out) if (v.width === 1 && out.some(o => goalOf(v.preference, o.metrics, netsOf(o.channels)) < goalOf(v.preference, v.metrics, netsOf(v.channels)) - 0.5)) v.title = 'Balanced layout';
