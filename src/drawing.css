@@ -1,6 +1,8 @@
 /* Rysunek leży na zdjęciu modelu. Rozmiary kresek podajemy w pikselach ekranu, bo nie rosną przy powiększaniu. */
 .viewer { height: 100%; display: flex; flex-direction: column; padding: 0 40px 16px 0; position: relative; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; -webkit-mask-image: linear-gradient(to top, transparent, #000 18px); mask-image: linear-gradient(to top, transparent, #000 18px); }
+/* obrócony blat (telefon): wygaszenie zjadłoby podpis pod nim */
+.stage.turned { -webkit-mask-image: none; mask-image: none; }
 .stage canvas, .stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { opacity: 0; transition: opacity .5s var(--ease); outline: none; } .ready canvas { opacity: 1; }
 .free canvas { cursor: grab; } .free canvas:active { cursor: grabbing; }
@@ -23,7 +25,7 @@
 .lead { fill: none; stroke: var(--ink); stroke-width: 1.4px; } .lead.case { stroke: #fff; stroke-width: 4px; } .lead-end { fill: var(--ink); stroke: #fff; stroke-width: 1px; }
 /* podpisy krawędzi biurka, gdy nie ma miarki */
 .sides span { position: absolute; padding: 1px 6px; border-radius: 4px; background: rgba(243, 243, 241, .9); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; } .sides span:nth-child(1) { left: 36px; bottom: 16px; } .sides span:nth-child(2) { right: 24px; bottom: 16px; } .sides span:nth-child(3) { left: 50%; bottom: 16px; transform: translateX(-50%); }
-.sides.turn span:nth-child(1) { left: 50%; top: 0; bottom: auto; transform: translateX(-50%); } .sides.turn span:nth-child(2) { right: auto; left: 50%; bottom: 6px; transform: translateX(-50%); } .sides.turn span:nth-child(n + 3) { top: 50%; bottom: auto; padding: 6px 0; line-height: 14px; font-size: 11px; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); } .sides.turn span:nth-child(3) { left: 0; } .sides.turn span:nth-child(4) { right: 0; }
+.sides.turn span:nth-child(1) { left: 50%; top: 0; bottom: auto; transform: translateX(-50%); } .sides.turn span:nth-child(2) { right: auto; left: 50%; bottom: 6px; transform: translateX(-50%); } .sides.turn span:nth-child(n + 3) { top: 50%; bottom: auto; padding: 6px 0; line-height: 14px; font-size: 11px; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); } /* margines nad i pod obróconym blatem ma 14 px, więc te dwa podpisy są niższe */ .sides.turn span:nth-child(-n + 2) { top: 0; bottom: auto; line-height: 13px; padding: 0 6px; font-size: 11px; } .sides.turn span:nth-child(2) { top: auto; bottom: 0; } .sides.turn span:nth-child(3) { left: 0; } .sides.turn span:nth-child(4) { right: 0; }
 .cell { fill: rgba(27, 28, 30, .5); } .cell-off { fill: rgba(243, 243, 241, .34); pointer-events: none; }
 .ghost-dev { pointer-events: none; } .ghost-dev rect, .ghost-dev path { fill: rgba(255, 255, 255, .1); stroke: #fff; stroke-width: 1.4px; stroke-dasharray: 5 4; } .ghost-dev text { fill: #fff !important; paint-order: stroke; stroke: rgba(22, 22, 22, .55); stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .avoid { fill: rgba(243, 243, 241, .5); stroke: var(--ink); stroke-width: 1.4px; stroke-dasharray: 5 4; cursor: pointer; } .avoid.on { stroke-dasharray: none; stroke-width: 2px; }
