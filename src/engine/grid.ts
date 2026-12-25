@@ -1,5 +1,5 @@
 import type { SystemPack } from '../systems/types';
-import { screwFor } from './screws';
+import { screwFor, STICK, tooLong } from './screws';
 import type { Cell, Device, Issue, Project, Rect } from './types';
 import { grow, overlap } from './util';
 
@@ -76,6 +76,6 @@ export function gridIssues(pr: Project, g: Grid, pack: SystemPack): Issue[] {
     out.push({ level: 'warn', code: 'grid-islands', text: `The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`, fix: 'Restore connecting cells or remove the detached part.' });
   }
   const q = screwFor(pack.screw, pr.desk.thickness);
-  if (!q.safe) out.push({ level: 'warn', code: 'screw-long', text: `Even a ${q.length} mm screw may go through a ${pr.desk.thickness} mm desktop (it enters about ${q.enters} mm).`, fix: 'Measure the desktop and test the depth on a spare piece. If the tip would come through, do not screw plates to this desk.' });
+  if (!q.safe) out.push({ level: 'warn', code: 'screw-long', text: `Do not screw plates to this ${pr.desk.thickness} mm desktop: ${tooLong(pack.screw, pr.desk.thickness)}.`, fix: STICK });
   return out;
 }

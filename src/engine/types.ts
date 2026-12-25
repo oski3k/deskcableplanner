@@ -109,6 +109,7 @@ export interface Metrics { cableLength: number; bends: number; parts: number; fi
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
   /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; /** długość wkrętu [mm] */ screw?: number };
+  /** wkręt przebiłby ten blat: jest na liście tylko po to, żeby o tym powiedzieć */ avoid?: true;
 }
 export interface Solution {
   id: string; title: string; preference: Preference; width: number; ok: boolean;

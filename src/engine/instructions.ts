@@ -45,7 +45,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     `Label the parts with the numbers from the list: ${letters(s)}.`] });
   const ties = straps(s);
   if (ties) out[0].lines.push(`Have ${ties} hook-and-loop ${ties === 1 ? 'strap' : 'straps'} ready.`);
-  let first = true; const drive = (q: Screw) => { const n = screwNote(q, pr.desk.thickness); return n && `Screw length: ${screwFor(q, pr.desk.thickness).length} mm. ${n}`; }, thin = drive(pack.screw), deep = drive(pack.drop.chain.screw);
+  let first = true; const drive = (q: Screw) => { const n = screwNote(q, pr.desk.thickness); const { length, safe } = screwFor(q, pr.desk.thickness); return { safe, say: n && (safe ? `Screw length: ${length} mm. ${n}` : n) }; }, thin = drive(pack.screw), deep = drive(pack.drop.chain.screw);
   for (let k = 0; k < s.plates.length; k += 6) {
     const part = s.plates.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
     const lines: string[] = [];
@@ -54,9 +54,9 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     // płytka, która nie styka się z żadną przykręconą, nie ma się o co oprzeć, więc trzeba ją odmierzyć
     const alone = part.filter((q, i) => k + i > 0 && !s.plates.slice(0, k + i).some(o => touch(o, q)));
     if (alone.length) { const at = (q: PlateInst) => [mm(g.ox + q.i * g.p), mm(pr.desk.depth - g.oy - (q.j + q.spec.ny) * g.p)]; lines.push(`These plates stand apart, so measure their left rear corner from the left and from the rear desk edge: ${alone.map(q => `${q.id} ${at(q).join(' and ')}`).join('; ')}.`); }
-    lines.push(`Drill shallow pilot holes and drive ${n} ${n === 1 ? 'screw' : 'screws'} into the marked small holes. Do not overtighten.`);
-    if (thin) lines.push(thin);
-    out.push({ id: `plates-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: part.length > 1 ? `Screw on plates ${part[0].id}–${part[part.length - 1].id}` : `Screw on plate ${part[0].id}`, lines }); first = false;
+    if (thin.safe) lines.push(`Drill shallow pilot holes and drive ${n} ${n === 1 ? 'screw' : 'screws'} into the marked small holes. Do not overtighten.`);
+    if (thin.say) lines.push(thin.say);
+    out.push({ id: `plates-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: `${thin.safe ? 'Screw on' : 'Fix'} ${part.length > 1 ? `plates ${part[0].id}–${part[part.length - 1].id}` : `plate ${part[0].id}`}`, lines }); first = false;
   }
   for (const d of s.devices) {
     const q = dev.get(d.id)!; if (q.zone !== 'under') continue;
@@ -111,7 +111,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
   for (const q of s.drops) {
     const at = where(pr, q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), names = q.cables.map(cname).join(', '), up = mm(q.foot - floorZ(pr));
     out.push({ id: `drop-${q.id}`, phase: 'hide', ids: [q.id], cables: [], title: q.kind === 'chain' ? `Fit the cable chain ${q.id}` : `Close the cable sleeve ${q.id}`, lines: [`Inside: ${names}.`, join('Place under the desk: ', at, '.'),
-      ...(q.kind === 'chain' ? [`Join ${q.links} links and thread the cables, smaller plug first.`, `Screw the top base into the desk with ${pack.drop.chain.screws} screws through the grid openings. Tape the bottom base to the desk leg, ${up} above the floor.`, ...(deep ? [deep] : [])]
+      ...(q.kind === 'chain' ? [`Join ${q.links} links and thread the cables, smaller plug first.`, `${deep.safe ? `Screw the top base into the desk with ${pack.drop.chain.screws} screws through the grid openings.` : 'Hold the top base in the place shown.'} Tape the bottom base to the desk leg, ${up} above the floor.`, ...(deep.say ? [deep.say] : [])]
         : [`Gather the cables into one bundle, wrap the ⌀${q.d} mm sleeve around it and close it from the channel exit down to ${up} above the floor (${mm(q.length)}).`, pr.desk.sitStand ? 'Leave a loose bend so the desk can rise.' : 'Halfway down, strap the bundle to the desk leg if one is near.'])] });
   }
   const last: string[] = ['Pull each part down gently. Check again after a day.'];

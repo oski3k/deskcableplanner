@@ -5,10 +5,10 @@ import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
 import { buildGrid, cellRect, notchRect, OK } from './grid';
 import { thinCells } from './plates';
-import { screwFor } from './screws';
+import { screwFor, STICK, tooLong } from './screws';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
-import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project, Rect } from './types';
+import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project, Rect, Solution } from './types';
 import { grow, mm, overlap } from './util';
 
 export function projectSafety(pr: Project): Issue[] {
@@ -54,7 +54,7 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
   if (hot.length) out.push({ level: 'warn', code: 'hot-coil', refs: hot.map(r => r.id), text: `A lead that warms up under a heavy load is wound on spools: ${hot.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`, fix: 'The amount per spool is limited by our heat estimate, not by a measurement. A shorter lead is best. If you keep this one, do not plug a heater or kettle into the strip, print the spools in PETG and check after an hour of use that they are not warm.' });
   if (drops.some(q => q.kind === 'chain')) out.push({ level: 'info', code: 'chain-check', text: 'The chain link dimensions come from the model description, not from a measurement.', fix: 'Print 2 links and the top base first. Check that the plugs pass through.' });
   const tip = screwFor(pack.drop.chain.screw, pr.desk.thickness);
-  if (!tip.safe && drops.some(q => q.kind === 'chain')) out.push({ level: 'warn', code: 'chain-screw', text: `Even a ${tip.length} mm screw for the top chain base may go through a ${pr.desk.thickness} mm desktop (it enters about ${tip.enters} mm).`, fix: 'Measure the desktop and the chain base and test the depth on a spare piece. If the tip would come through, do not screw the base on.' });
+  if (!tip.safe && drops.some(q => q.kind === 'chain')) out.push({ level: 'warn', code: 'chain-screw', text: `Do not screw the top chain base to this ${pr.desk.thickness} mm desktop: ${tooLong(pack.drop.chain.screw, pr.desk.thickness)}.`, fix: STICK });
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);
     const a = through.reduce((s, c) => s + Math.PI * c.diameter ** 2 / 4, 0), A = q.round ? Math.PI * Math.min(q.w, q.d) ** 2 / 4 : q.w * q.d;
@@ -67,10 +67,18 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
     const g = buildGrid(pr, pack), slim = thinCells(g, k => g.s[k] === OK), tight = loose.some(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) if (slim[(p.j + b) * g.nx + p.i + a]) return true; return false; }), near = (r: Rect, m = 0) => loose.some(p => overlap(grow(r, m), grow({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p }, g.p), 1)), list = (l: { name: string }[]) => l.map(o => `“${o.name}”`).join(', ');
     const holes = pr.desk.cutouts.filter(o => near(o)), walls = pr.obstacles.filter(o => near(o, o.margin)), gone = pr.removed.some(k => { const [i, j] = k.split(',').map(Number); return near(cellRect(g, i, j)); });
     const ways = [...(gone ? ['restore the removed grid cells next to them'] : []), ...(walls.length ? [`move ${list(walls)} away or reduce its margin`] : []), ...(holes.length ? [`check the position and size of ${list(holes)}`] : []), 'move the gear whose cables pass there'], say = ways.join(', or ');
-    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`, fix: tight ? `The free passage there is too narrow for a screw hole: it needs two cells. You can ${say}.` : 'Move the nearest gear or obstacle by one cell and route again: the grid is then cut into plates differently. Or pick another variant without this warning.' });
+    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`/* bez pewnej rady nie zgadujemy: resztę dopisuje `mountAdvice` */, ...(tight ? { fix: `The free passage there is too narrow for a screw hole: it needs two cells. You can ${say}.` } : {}) });
   }
   if (pr.desk.sitStand && routes.some(r => [...r.startFree, ...r.endFree].some(p => p[2] < -150))) out.push({ level: 'info', code: 'sit-stand', text: `Floor and wall cables are sized for the highest desk position (${mm(pr.desk.heightMax)}). Leave them loose and test the full travel.` });
   return out;
+}
+/** Rada przy luźnych płytkach, sprawdzona na gotowych układach: druga siatka albo inny wariant, który naprawdę nie ma tej uwagi. */
+export function mountAdvice(l: Solution[]) {
+  const bad = (s: Solution | null) => !s || s.issues.some(i => i.code === 'plate-mount'), of = (o: Solution, lean: boolean) => (o.lean === lean ? o : o.twin);
+  for (const v of l) for (const s of [v, v.twin]) for (const i of s?.issues ?? []) if (i.code === 'plate-mount') {
+    const o = l.find(q => q !== v && !bad(of(q, s!.lean))), ways = [...(bad(of(v, !s!.lean)) ? [] : [`Turn ${s!.lean ? 'off' : 'on'} “Only the grid that is needed”: this layout then does not have this problem.`]), ...(o ? [`The variant “${o.title}” does not have it.`] : [])];
+    i.fix = [i.fix, ...ways].filter(Boolean).join(' ') || `No variant or grid setting here avoids it. ${STICK}`;
+  }
 }
 /** Co mówimy o plecionkach: kto do nich nie trafił i że prąd leży w nich obok sygnału. */
 export function bundleIssues(pr: Project, bundles: BundleInst[], left: Map<string, Left> = new Map()): Issue[] {

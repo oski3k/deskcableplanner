@@ -26,8 +26,13 @@ describe('długość wkrętów zależy od grubości blatu', () => {
     const q = desk(12.7), row = q.s.bom.find(r => r.key === 'screw')!; expect(row.thumb.screw).toBe(12); expect(buy(q, 'screw').name).toBe('Wood screw 4.0 × 12 mm'); expect(buy(q, 'screw').note).toContain('12.7 mm'); expect(lines(q).some(l => l.startsWith('Screw length: 12 mm.'))).toBe(true); expect(q.s.issues.some(i => i.code === 'screw-long')).toBe(false);
     let tall = 0; buildScene(q.p, q.s, pack, {}).traverse(o => { if (o.userData.kind === 'screws') { const g = (o as unknown as { geometry: { computeBoundingBox(): void; boundingBox: { min: { z: number }; max: { z: number } } } }).geometry; g.computeBoundingBox(); tall = g.boundingBox.max.z; } }); expect(tall).toBeCloseTo(12, 0);
   });
-  it('blat 8 mm: lista, instrukcja i uwagi ostrzegają wprost', () => {
-    const q = desk(8); expect(buy(q, 'screw').note).toContain('It may go through'); expect(lines(q).some(l => l.includes('It may go through'))).toBe(true); expect(q.s.issues.find(i => i.code === 'screw-long')!.fix).toBeTruthy();
-    const t = structuredClone(q.s); t.issues = []; expect(validate(q.p, t, pack).some(e => e.includes('through the desktop'))).toBe(true);
+  it.each([8, 7])('blat %i mm: lista, instrukcja i uwagi mówią, żeby nie wkręcać, i czym to zastąpić', t => {
+    const q = desk(t), all = instructions(q.p, q.s, pack), say = `Do not drive screws into this ${t} mm desktop`, chain = !screwFor(pack.drop.chain.screw, t).safe; expect(chain).toBe(t === 7);
+    for (const k of chain ? ['screw', 'Z:screw'] : ['screw']) { const w = buy(q, k); expect(w.note).toMatch(/^Do not buy these for this desk/); expect(w.note).toContain(say); expect(w.note).toContain('adhesive mounting'); expect(w.note).not.toContain('pilot hole'); expect(w.row!.avoid).toBe(true); }
+    const plates = all.filter(x => x.phase === 'plates'), drop = all.find(x => x.title.startsWith('Fit the cable chain'))!; expect(plates.length).toBeGreaterThan(0);
+    for (const x of chain ? [...plates, drop] : plates) { const s = x.lines.join(' '); expect(s).toContain(say); expect(s).toContain('adhesive mounting'); expect(s).not.toMatch(/pilot holes|Screw the top base/); expect(x.title).not.toContain('Screw'); }
+    expect(drop.lines.some(l => l.startsWith('Screw the top base'))).toBe(!chain);
+    for (const c of chain ? ['screw-long', 'chain-screw'] : ['screw-long']) { const i = q.s.issues.find(o => o.code === c)!; expect(i.text).toContain('Do not screw'); expect(i.fix).toContain('adhesive mounting'); }
+    const u = structuredClone(q.s); u.issues = []; expect(validate(q.p, u, pack).some(e => e.includes('through the desktop'))).toBe(true);
   });
 });

@@ -14,7 +14,7 @@ import { wired } from './outlets';
 import { makePlates, firmCells, minimalCells, thinCells } from './plates';
 import { COIL_FROM, laidSpool, spoolSets, unwound, windCoil } from './spools';
 import { bendInC, bendInL, Net, occupied, type Cand, type Lead, type RCable, type Route, type Weights } from './router';
-import { bundleIssues, projectSafety, resultSafety } from './safety';
+import { bundleIssues, mountAdvice, projectSafety, resultSafety } from './safety';
 import { run, type Stage } from './stages';
 import type { BundleInst, Cable, CableRoute, Cell, ChannelInst, Coil, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult, SpoolInst } from './types';
 import { mm, opp, overlap, polyLen, rng } from './util';
@@ -639,7 +639,7 @@ export function* solveStages(pr: Project, pack: SystemPack, onProgress: (p: numb
   // nazwa celu tylko dla wariantu, który naprawdę jest w nim najlepszy z pokazanych
   // kolejność wariantów ustala szkic, który nie zna płytek ani ostrzeżeń, a szkice z ostatniej próby dochodzą na końcu, choć bywają lepsze od pierwszego
   const top = firstOf(out, shown.map(({ d: { rough: m } }) => scoreOf(first, m) - m.failed * 1e7 - m.short * 1e5)); if (top) { const [s] = out.splice(top, 1); out.unshift(s); out.forEach((v, i) => { v.id = v.twin!.id = `v${i + 1}`; }); }
-  nameThem(out);
+  nameThem(out); mountAdvice(out);
   bar(0, 1)(1);
   return { solutions: out, issues: base };
 }
