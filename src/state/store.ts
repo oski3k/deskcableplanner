@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { dropRefs, followNames, onWall } from '../data/connect';
+import { dropRefs, fitDesk, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear, routable } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import { isOldTick, isStep, layoutPrint } from '../engine/imprint';
@@ -28,6 +28,7 @@ interface State {
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string, from?: From | null): boolean;
   set(q: Partial<State>): void; solve(): void; cancel(): void; /** wybór wariantu, zapamiętany w projekcie */ choose(i: number): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
   /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
+  /** Wpisuje posiadane długości kabli i od razu układa od nowa. Jeden krok Cofnij, także przy zamianie dwóch kabli. */ own(q: Record<string, number | null>, msg?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
 const raw0 = read('project'), lost0: string[] = [], saved = (() => { if (!raw0) return null; try { return readProject(JSON.parse(raw0), lost0); } catch { return null; } })();
@@ -67,10 +68,10 @@ export const useStore = create<State>((set, get) => ({
   unit: (read('unit') as Unit) || 'mm', lids: false, msg: null, warn: raw0 && !saved ? 'unreadable' : null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), n = q.desk === s.project.desk ? q : onWall(q); if (n === s.project) return;
+    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), moved = q.desk !== s.project.desk; if (q === s.project) return;
     // przeciąganie i pisanie w jednym polu to jeden krok cofania
-    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
-    keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
+    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200, fit = moved ? fitDesk(onWall(q), merge ? s.past[s.past.length - 1] : undefined) : null, n = fit?.project ?? q;
+    keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now(), ...(fit && (fit.note || merge) ? { msg: fit.note || null } : {}) });
   },
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null, ...home(p, s.step) }); },
   redo() { const s = get(), p = s.future[0]; if (p) set({ project: across(s.project, p), past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null, ...home(p, s.step) }); },
@@ -121,6 +122,10 @@ export const useStore = create<State>((set, get) => ({
     const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
     get().edit(p => ({ ...p, devices: p.devices.map(d => (d.id === id ? { ...d, ...q } : d)), locks: p.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) }), tag && id + tag);
     if (get().step === 'layout') { get().solve(); set({ sel: { t: 'device', id } }); }
+  },
+  own(q, msg) {
+    const { sel } = get(); get().edit(p => ({ ...p, cables: p.cables.map(c => (c.id in q ? { ...c, owned: q[c.id] } : c)) }));
+    get().solve(); set({ ...(get().step === 'layout' ? { sel } : {}), ...(msg ? { msg } : {}) });
   },
   addLock(l) {
     const s = get(), sol = s.result?.solutions[s.variant]; if (!sol) return;

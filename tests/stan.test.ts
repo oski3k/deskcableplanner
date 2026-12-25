@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshProject } from '../src/data/guide';
 import { sampleProject } from '../src/data/sample';
 import { readProject } from '../src/state/io';
@@ -27,5 +27,17 @@ describe('stan projektu', () => {
     s().edit(p => ({ ...p, cables: p.cables.filter(q => q.id !== a.id) })); const p = s().project;
     expect(p.locks).toEqual([]); expect(p.rules.pairs).toEqual([{ a: b.id, b: c.id, rule: 'apart' }]); expect(p.avoid.map(z => z.id)).toEqual(['z2']); expect(p.bundles).toEqual([{ device: dev, cables: [b.id, c.id] }]);
     s().undo(); expect(s().project.locks).toHaveLength(1); expect(s().project.avoid).toHaveLength(2);
+  });
+  it('zamiana dwóch kabli i poprawka długości to po jednym kroku Cofnij, a układ liczy się od nowa', () => {
+    const [a, b] = s().project.cables, own = () => [a, b].map(c => s().project.cables.find(q => q.id === c.id)!.owned), was = own(), runs = vi.spyOn(s(), 'solve').mockImplementation(() => {}), n = s().past.length;
+    s().own({ [a.id]: 3000, [b.id]: 1000 }, 'Swapped.'); expect(own()).toEqual([3000, 1000]); expect(s().past.length).toBe(n + 1); expect(s().msg).toBe('Swapped.'); expect(runs).toHaveBeenCalledTimes(1); s().undo(); expect(own()).toEqual(was);
+    s().own({ [a.id]: null }); expect(own()).toEqual([null, was[1]]); expect(runs).toHaveBeenCalledTimes(2); runs.mockRestore();
+  });
+  it('węższe biurko zabiera punkty i blokady spoza siatki i mówi o tym, a pisanie w polu niczego nie kasuje po drodze', () => {
+    const [a, b] = s().project.cables, w = s().project.desk.width, size = (v: number, tag = '') => s().edit(p => ({ ...p, desk: { ...p.desk, width: v } }), tag);
+    s().edit(p => ({ ...p, cables: p.cables.map(c => (c.id === a.id ? { ...c, via: [[3, 5], [Math.floor(w / 25) - 1, 5]] } : c)), locks: [{ id: 'l1', kind: 'cable', cables: [b.id], cells: [[30, 5], [Math.floor(w / 25) - 1, 5]], w: 1 }] }));
+    const before = s().project; size(w - 1, 'w'); size(130, 'w'); expect(s().project.locks).toEqual([]); size(w, 'w'); expect(s().project.cables).toEqual(before.cables); expect(s().project.locks).toEqual(before.locks); expect(s().msg).toBeNull();
+    size(w - 200); expect(s().project.cables.find(c => c.id === a.id)!.via).toEqual([[3, 5]]); expect(s().project.locks).toEqual([]); expect(s().msg).toContain(a.name); expect(s().msg).toContain(b.name); expect(s().msg).toContain('1 waypoint');
+    s().undo(); expect(s().project.locks).toHaveLength(1);
   });
 });

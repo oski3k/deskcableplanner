@@ -7,8 +7,9 @@ import { signature, withGrid } from '../src/state/store';
 import { multiboard } from '../src/systems/multiboard';
 import { buildGrid, OK } from '../src/engine/grid';
 import { thinCells } from '../src/engine/plates';
-import { resultSafety } from '../src/engine/safety';
+import { mountAdvice, resultSafety } from '../src/engine/safety';
 import { benchProject } from './biurko';
+import type { Solution } from '../src/engine/types';
 import { randomProject } from './random';
 
 describe('uproszczenie siatki', () => {
@@ -43,4 +44,12 @@ describe('uproszczenie siatki', () => {
     const [s] = r.solutions, bad = { ...s, twin: { ...s.twin!, plates: s.twin!.plates.slice(1) } };
     expect(checked(p, { ...r, solutions: [bad] }, multiboard).solutions).toEqual([{ ...s, twin: null }]);
   });
+  it('rada przy luźnej płytce jest prawdziwa dla tego wyniku', () => {
+    let seen = 0;
+    for (const n of [118, 168]) { const p = randomProject(n); if (n % 3 === 0) p.rules.hide = false; p.cables = p.cables.map((c, i) => (i % 2 ? { ...c, owned: 3000 } : c)); const l = solve(p, undefined, 1).solutions, loose = (s: Solution) => s.issues.some(i => i.code === 'plate-mount'), of = (v: Solution, lean: boolean) => (v.lean === lean ? v : v.twin!);
+      for (const v of l) for (const s of [v, v.twin!]) for (const i of s.issues) if (i.code === 'plate-mount') { seen++; expect(i.fix).toBeTruthy(); expect(i.fix!.includes('“Only the grid that is needed”')).toBe(!loose(of(v, !s.lean))); const o = /The variant “(.+?)”/.exec(i.fix!)?.[1]; if (o) expect(loose(of(l.find(q => q.title === o)!, s.lean))).toBe(false); else expect(l.every(q => loose(of(q, s.lean)))).toBe(true); } }
+    expect(seen).toBeGreaterThan(0);
+    // żaden układ nie jest lepszy: zostaje rada, która niczego nie obiecuje
+    const bad = (id: string): Solution => ({ id, title: id, lean: false, twin: null, issues: [{ level: 'warn', code: 'plate-mount', text: 'x' }] }) as never, l = [bad('a'), bad('b')]; mountAdvice(l); expect(l[0].issues[0].fix).toMatch(/^No variant or grid setting here avoids it/);
+  }, 60000);
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { printer } from '../src/data/presets';
 import { cable, device, smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
+import { buildGrid } from '../src/engine/grid';
 import { solve } from '../src/engine/solve';
 import type { Lock, Project, Solution } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
@@ -24,6 +25,19 @@ describe('blokady', () => {
     const p = smallProject(), lock: Lock = { id: 'l', kind: 'run', cables: ['k2'], cells: Array.from({ length: 6 }, (_, i) => [8 + i, 4] as const), w: 1 };
     p.locks = [lock]; const s = solve(p, undefined, 3).solutions[0]; check(p, s); expect(s.failed).toEqual([]);
     const n = s.routes.find(q => q.id === 'k2')!.nodes.map(String); for (const c of lock.cells) expect(n).toContain(String(c));
+  });
+});
+
+describe('punkty i blokady poza siatką', () => {
+  /** Trasa z punktem poza blatem nie może przejść przez inne, przypadkowe pole. */
+  it.each([[[40, 5]], [[5, 40]]] as [number, number][][])('punkt %s to nazwany błąd z radą', at => {
+    const p = smallProject(); p.desk = { ...p.desk, width: 800 }; const g = buildGrid(p, multiboard); expect(at[0] >= g.nx || at[1] >= g.ny).toBe(true);
+    p.cables[1].via = [at]; const s = solve(p, undefined, 1).solutions[0], f = s.failed.find(q => q.cable === p.cables[1].id)!; check(p, s);
+    expect(f.issue.code).toBe('via'); expect(f.issue.text).toContain(p.cables[1].name); expect(f.issue.fix).toBeTruthy(); expect(s.ok).toBe(false);
+  });
+  it.each(['cable', 'run'] as const)('blokada (%s) poza siatką to błąd blokady', kind => {
+    const p = smallProject(); p.locks = [{ id: 'l', kind, cables: ['k2'], cells: Array.from({ length: 6 }, (_, i) => [buildGrid(p, multiboard).nx - 2 + i, 4] as const), w: 1 }];
+    const s = solve(p, undefined, 1).solutions[0]; check(p, s); expect(s.failed.find(q => q.cable === 'k2')!.issue.code).toBe('lock');
   });
 });
 

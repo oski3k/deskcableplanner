@@ -36,6 +36,8 @@ export interface PartInfo {
   where: string; settings: [string, string][]; print: string; certainty: Certainty;
 }
 
+export interface Screw { length: number; seat: number; margin: number; lengths: readonly number[]; info(length: number): PartInfo }
+
 export interface DropPart { size: Size3; mass: number; info: PartInfo }
 
 export interface CatalogEntry {
@@ -71,7 +73,8 @@ export interface SystemPack {
     floor: number; ceiling: number;
   };
   snap: { mass: number; size: Size3; maxSpacing: number; info: PartInfo };
-  screw: { length: number; seat: number; info: PartInfo };
+  /** Wkręt do blatu. length: zwykły, seat: ile zostaje poza blatem, margin: ile drewna ma zostać pod czubkiem, lengths: długości, spośród których wolno wybierać. */
+  screw: Screw;
   holder: {
     wall: number; base: number; back: number; slack: number; holeInset: number; maxSingleDepth: number; minGrip: number;
     size(s: HolderSpec): Size3; mass(s: HolderSpec): number; info(s: HolderSpec, pair: boolean): PartInfo;
@@ -79,7 +82,7 @@ export interface SystemPack {
   /** Osłony kabli schodzących spod blatu do podłogi lub ściany. */
   drop: {
     chain: { inner: { w: number; h: number }; outer: { w: number; h: number }; pitch: number; /** ogniwa ponad długość zejścia */ spare: number; screws: number;
-      link: DropPart; top: DropPart; foot: DropPart; screw: PartInfo };
+      link: DropPart; top: DropPart; foot: DropPart; screw: Screw };
     sleeve(d: number, length: number): PartInfo;
     /** rozcinany oplot na kable spięte przy sprzęcie */ braid(d: number, length: number): PartInfo;
   };
