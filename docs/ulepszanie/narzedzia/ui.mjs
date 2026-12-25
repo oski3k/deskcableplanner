@@ -1,13 +1,14 @@
 // Użycie: node ui.mjs <port-CDP> <adres> <plik.js|-> [mobile]   (kod czyta ze standardowego wejścia, gdy „-”)
 // Przeglądarka działa między wywołaniami. W kodzie są: page, context, shot(nazwa), sleep(ms), log(...), errors (błędy konsoli).
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 const [port, url, file, mode] = process.argv.slice(2), here = path.dirname(process.argv[1]), dir = path.join(here, 'out-' + port);
 fs.mkdirSync(dir, { recursive: true });
 const up = async () => { try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; } };
 if (!await up()) {
-  spawn((process.env.CHROME ?? 'C:/Users/rybam/AppData/Local/ms-playwright/chromium-1255/chrome-win64/chrome.exe'), [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(dir, 'profile')}`, '--headless=new', '--no-first-run', '--window-size=1440,900', '--lang=en-US', 'about:blank'], { detached: true, stdio: 'ignore' }).unref();
+  spawn((process.env.CHROME ?? chromium.executablePath()), [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(dir, 'profile')}`, '--headless=new', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), '--no-first-run', '--window-size=1440,900', '--lang=en-US', 'about:blank'], { detached: true, stdio: 'ignore' }).unref();
   for (let i = 0; i < 60 && !await up(); i++) await new Promise(r => setTimeout(r, 250));
 }
 const b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`), context = b.contexts()[0];

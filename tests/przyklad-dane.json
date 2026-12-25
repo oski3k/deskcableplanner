@@ -1,0 +1,1365 @@
+{
+ "version": 2,
+ "name": "Example desk",
+ "system": "multiboard-original",
+ "desk": {
+  "width": 1770,
+  "depth": 750,
+  "thickness": 50,
+  "shape": "rect",
+  "notch": {
+   "side": "left",
+   "w": 700,
+   "d": 300
+  },
+  "cutouts": [],
+  "wallGap": 100,
+  "sitStand": true,
+  "heightMin": 720,
+  "heightMax": 1180,
+  "alignX": "center",
+  "alignY": "center",
+  "seat": {
+   "x": 930,
+   "y": -250
+  }
+ },
+ "removed": [],
+ "obstacles": [
+  {
+   "id": "o1",
+   "name": "Left leg",
+   "kind": "leg",
+   "x": 330,
+   "y": 60,
+   "w": 80,
+   "d": 400,
+   "h": 700,
+   "margin": 10
+  },
+  {
+   "id": "o2",
+   "name": "Right leg",
+   "kind": "leg",
+   "x": 1360,
+   "y": 60,
+   "w": 80,
+   "d": 400,
+   "h": 700,
+   "margin": 10
+  },
+  {
+   "id": "o3",
+   "name": "Frame beam",
+   "kind": "beam",
+   "x": 410,
+   "y": 300,
+   "w": 950,
+   "d": 50,
+   "h": 40,
+   "margin": 5
+  }
+ ],
+ "devices": [
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 0,
+   "strip": true,
+   "stripMax": 2300,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "strip",
+   "zone": "under",
+   "w": 380,
+   "d": 60,
+   "h": 45,
+   "weight": 700,
+   "ports": [
+    {
+     "id": "in",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "left",
+     "offset": 30
+    },
+    {
+     "id": "out1",
+     "name": "Outlet 1",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 60
+    },
+    {
+     "id": "out2",
+     "name": "Outlet 2",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 110
+    },
+    {
+     "id": "out3",
+     "name": "Outlet 3",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 160
+    },
+    {
+     "id": "out4",
+     "name": "Outlet 4",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 210
+    },
+    {
+     "id": "out5",
+     "name": "Outlet 5",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 260
+    },
+    {
+     "id": "out6",
+     "name": "Outlet 6",
+     "kind": "power",
+     "dir": "out",
+     "side": "bottom",
+     "offset": 310
+    }
+   ],
+   "id": "strip",
+   "name": "Power strip",
+   "x": 1320,
+   "y": 625
+  },
+  {
+   "rot": 0,
+   "z": 300,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "wall-power",
+   "zone": "wall",
+   "w": 80,
+   "d": 10,
+   "h": 80,
+   "weight": 0,
+   "ports": [
+    {
+     "id": "o1",
+     "name": "Outlet 1",
+     "kind": "power",
+     "dir": "out",
+     "side": "front",
+     "offset": 25
+    },
+    {
+     "id": "o2",
+     "name": "Outlet 2",
+     "kind": "power",
+     "dir": "out",
+     "side": "front",
+     "offset": 55
+    }
+   ],
+   "id": "wall",
+   "name": "Wall outlet",
+   "x": 1450,
+   "y": 850
+  },
+  {
+   "rot": 0,
+   "z": 300,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "router",
+   "zone": "wall",
+   "w": 80,
+   "d": 50,
+   "h": 90,
+   "weight": 150,
+   "ports": [
+    {
+     "id": "lan",
+     "name": "LAN",
+     "kind": "data",
+     "dir": "both",
+     "side": "front",
+     "offset": 40
+    }
+   ],
+   "id": "wifi",
+   "name": "Wi-Fi",
+   "x": 1680,
+   "y": 850
+  },
+  {
+   "rot": 36,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 28,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 40,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": {
+    "w": 60,
+    "d": 90,
+    "x": 600
+   },
+   "template": "monitor",
+   "zone": "top",
+   "w": 615,
+   "d": 200,
+   "h": 477,
+   "weight": 5000,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "back",
+     "offset": 250
+    },
+    {
+     "id": "dp",
+     "name": "DisplayPort",
+     "kind": "video",
+     "dir": "in",
+     "side": "back",
+     "offset": 330
+    },
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "in",
+     "side": "back",
+     "offset": 370
+    }
+   ],
+   "id": "mon1",
+   "name": "Left monitor",
+   "x": -63,
+   "y": 271
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 65,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 40,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": {
+    "w": 60,
+    "d": 90,
+    "x": 600
+   },
+   "template": "monitor",
+   "zone": "top",
+   "w": 613,
+   "d": 200,
+   "h": 477,
+   "weight": 5000,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "back",
+     "offset": 250
+    },
+    {
+     "id": "dp",
+     "name": "DisplayPort",
+     "kind": "video",
+     "dir": "in",
+     "side": "back",
+     "offset": 330
+    },
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "in",
+     "side": "back",
+     "offset": 370
+    }
+   ],
+   "id": "mon2",
+   "name": "Center monitor",
+   "x": 515,
+   "y": 620
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 5,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 517,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "custom",
+   "zone": "top",
+   "w": 410,
+   "d": 30,
+   "h": 25,
+   "weight": 400,
+   "ports": [
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "in",
+     "side": "back",
+     "offset": 205
+    }
+   ],
+   "id": "bar",
+   "name": "Monitor light",
+   "x": 617,
+   "y": 681
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": false,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 25,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "psu",
+   "zone": "under",
+   "w": 150,
+   "d": 65,
+   "h": 35,
+   "weight": 500,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Mains in",
+     "kind": "power",
+     "dir": "in",
+     "side": "left",
+     "offset": 32
+    },
+    {
+     "id": "dc",
+     "name": "Output",
+     "kind": "power",
+     "dir": "out",
+     "side": "right",
+     "offset": 32
+    }
+   ],
+   "id": "psu1",
+   "name": "Monitor L power brick",
+   "x": 640,
+   "y": 385
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": false,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 25,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "psu",
+   "zone": "under",
+   "w": 150,
+   "d": 65,
+   "h": 35,
+   "weight": 500,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Mains in",
+     "kind": "power",
+     "dir": "in",
+     "side": "left",
+     "offset": 32
+    },
+    {
+     "id": "dc",
+     "name": "Output",
+     "kind": "power",
+     "dir": "out",
+     "side": "right",
+     "offset": 32
+    }
+   ],
+   "id": "psu2",
+   "name": "Monitor C power brick",
+   "x": 880,
+   "y": 385
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": false,
+   "mount": "own",
+   "airGap": 0,
+   "watts": 450,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "pc-floor",
+   "zone": "under",
+   "w": 205,
+   "d": 413,
+   "h": 448,
+   "weight": 11000,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "back",
+     "offset": 20
+    },
+    {
+     "id": "dp1",
+     "name": "DisplayPort 1",
+     "kind": "video",
+     "dir": "out",
+     "side": "back",
+     "offset": 55
+    },
+    {
+     "id": "dp2",
+     "name": "DisplayPort 2",
+     "kind": "video",
+     "dir": "out",
+     "side": "back",
+     "offset": 80
+    },
+    {
+     "id": "usb1",
+     "name": "USB 1",
+     "kind": "data",
+     "dir": "out",
+     "side": "back",
+     "offset": 105
+    },
+    {
+     "id": "usb2",
+     "name": "USB 2",
+     "kind": "data",
+     "dir": "out",
+     "side": "back",
+     "offset": 125
+    },
+    {
+     "id": "usb3",
+     "name": "USB 3",
+     "kind": "data",
+     "dir": "out",
+     "side": "back",
+     "offset": 145
+    },
+    {
+     "id": "lan",
+     "name": "LAN",
+     "kind": "data",
+     "dir": "both",
+     "side": "back",
+     "offset": 165
+    },
+    {
+     "id": "aud",
+     "name": "Audio",
+     "kind": "audio",
+     "dir": "out",
+     "side": "back",
+     "offset": 185
+    }
+   ],
+   "id": "pc",
+   "name": "Computer",
+   "x": 1462,
+   "y": 0
+  },
+  {
+   "rot": 46,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "speaker",
+   "zone": "top",
+   "w": 140,
+   "d": 198,
+   "h": 228,
+   "weight": 2500,
+   "ports": [
+    {
+     "id": "in",
+     "name": "Signal",
+     "kind": "audio",
+     "dir": "in",
+     "side": "back",
+     "offset": 70
+    }
+   ],
+   "id": "spk1",
+   "name": "Left speaker",
+   "x": -1.84,
+   "y": 511.88
+  },
+  {
+   "rot": 317,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 42,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "speaker",
+   "zone": "top",
+   "w": 140,
+   "d": 198,
+   "h": 228,
+   "weight": 2500,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "back",
+     "offset": 35
+    },
+    {
+     "id": "in",
+     "name": "Signal",
+     "kind": "audio",
+     "dir": "in",
+     "side": "back",
+     "offset": 70
+    },
+    {
+     "id": "out",
+     "name": "Left speaker",
+     "kind": "audio",
+     "dir": "out",
+     "side": "back",
+     "offset": 105
+    },
+    {
+     "id": "jack",
+     "name": "Headphones",
+     "kind": "audio",
+     "dir": "out",
+     "side": "front",
+     "offset": 110
+    }
+   ],
+   "id": "spk2",
+   "name": "Right speaker",
+   "x": 1535.29,
+   "y": 509.86
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 67,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "dock",
+   "zone": "top",
+   "w": 210,
+   "d": 160,
+   "h": 40,
+   "weight": 400,
+   "ports": [
+    {
+     "id": "ac",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "back",
+     "offset": 85
+    },
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "in",
+     "side": "back",
+     "offset": 30
+    },
+    {
+     "id": "host",
+     "name": "To laptop",
+     "kind": "data",
+     "dir": "out",
+     "side": "right",
+     "offset": 80
+    }
+   ],
+   "id": "dock",
+   "name": "Dock",
+   "x": 1290,
+   "y": 590
+  },
+  {
+   "rot": 316,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 0,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": false,
+   "curve": 0,
+   "arm": null,
+   "template": "laptop",
+   "zone": "top",
+   "w": 312,
+   "d": 221,
+   "h": 16,
+   "weight": 1600,
+   "ports": [
+    {
+     "id": "usbc",
+     "name": "USB-C",
+     "kind": "data",
+     "dir": "both",
+     "side": "left",
+     "offset": 170
+    },
+    {
+     "id": "pwr",
+     "name": "Power",
+     "kind": "power",
+     "dir": "in",
+     "side": "left",
+     "offset": 200
+    },
+    {
+     "id": "hdmi",
+     "name": "HDMI",
+     "kind": "video",
+     "dir": "out",
+     "side": "right",
+     "offset": 190
+    },
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "out",
+     "side": "right",
+     "offset": 140
+    },
+    {
+     "id": "aud",
+     "name": "Audio",
+     "kind": "audio",
+     "dir": "out",
+     "side": "left",
+     "offset": 140
+    }
+   ],
+   "id": "lap",
+   "name": "Laptop",
+   "x": 1185.02,
+   "y": 170.65
+  },
+  {
+   "rot": 0,
+   "z": 0,
+   "pinned": true,
+   "area": null,
+   "anyRot": true,
+   "mount": "holder",
+   "airGap": 0,
+   "watts": 3,
+   "strip": false,
+   "stripMax": 0,
+   "lift": 0,
+   "fixed": false,
+   "round": true,
+   "curve": 0,
+   "arm": null,
+   "template": "mic",
+   "zone": "top",
+   "w": 110,
+   "d": 110,
+   "h": 230,
+   "weight": 700,
+   "ports": [
+    {
+     "id": "usb",
+     "name": "USB",
+     "kind": "data",
+     "dir": "in",
+     "side": "back",
+     "offset": 55
+    }
+   ],
+   "id": "mic",
+   "name": "Microphone",
+   "x": 1640,
+   "y": 60
+  }
+ ],
+ "cables": [
+  {
+   "id": "k1",
+   "name": "Strip lead",
+   "kind": "power",
+   "diameter": 8,
+   "minBend": 32,
+   "plugA": {
+    "w": 38,
+    "h": 38,
+    "l": 50
+   },
+   "plugB": {
+    "w": 12,
+    "h": 12,
+    "l": 20
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#d8381c",
+   "via": [],
+   "from": {
+    "device": "wall",
+    "port": "o1"
+   },
+   "to": {
+    "device": "strip",
+    "port": "in"
+   }
+  },
+  {
+   "id": "k2",
+   "name": "Computer power",
+   "kind": "power",
+   "diameter": 7,
+   "minBend": 28,
+   "plugA": {
+    "w": 38,
+    "h": 38,
+    "l": 45
+   },
+   "plugB": {
+    "w": 28,
+    "h": 20,
+    "l": 45
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#e4683a",
+   "via": [],
+   "from": {
+    "device": "strip",
+    "port": "out4"
+   },
+   "to": {
+    "device": "pc",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k3",
+   "name": "Monitor L power brick",
+   "kind": "power",
+   "diameter": 5.5,
+   "minBend": 22,
+   "plugA": {
+    "w": 36,
+    "h": 14,
+    "l": 35
+   },
+   "plugB": {
+    "w": 20,
+    "h": 12,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#b02a14",
+   "via": [],
+   "from": {
+    "device": "strip",
+    "port": "out1"
+   },
+   "to": {
+    "device": "psu1",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k4",
+   "name": "Monitor L power",
+   "kind": "power",
+   "diameter": 4,
+   "minBend": 16,
+   "plugA": {
+    "w": 11,
+    "h": 11,
+    "l": 30
+   },
+   "plugB": {
+    "w": 11,
+    "h": 11,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#ea8a4a",
+   "via": [],
+   "from": {
+    "device": "psu1",
+    "port": "dc"
+   },
+   "to": {
+    "device": "mon1",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k5",
+   "name": "Monitor C power brick",
+   "kind": "power",
+   "diameter": 5.5,
+   "minBend": 22,
+   "plugA": {
+    "w": 36,
+    "h": 14,
+    "l": 35
+   },
+   "plugB": {
+    "w": 20,
+    "h": 12,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#8f2a1c",
+   "via": [],
+   "from": {
+    "device": "strip",
+    "port": "out2"
+   },
+   "to": {
+    "device": "psu2",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k6",
+   "name": "Monitor C power",
+   "kind": "power",
+   "diameter": 4,
+   "minBend": 16,
+   "plugA": {
+    "w": 11,
+    "h": 11,
+    "l": 30
+   },
+   "plugB": {
+    "w": 11,
+    "h": 11,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#d8381c",
+   "via": [],
+   "from": {
+    "device": "psu2",
+    "port": "dc"
+   },
+   "to": {
+    "device": "mon2",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k7",
+   "name": "Left video",
+   "kind": "video",
+   "diameter": 7.3,
+   "minBend": 36,
+   "plugA": {
+    "w": 21,
+    "h": 12,
+    "l": 45
+   },
+   "plugB": {
+    "w": 21,
+    "h": 12,
+    "l": 45
+   },
+   "owned": 3000,
+   "way": "auto",
+   "color": "#4f2ca6",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "dp1"
+   },
+   "to": {
+    "device": "mon1",
+    "port": "dp"
+   }
+  },
+  {
+   "id": "k8",
+   "name": "Center video",
+   "kind": "video",
+   "diameter": 7.3,
+   "minBend": 36,
+   "plugA": {
+    "w": 21,
+    "h": 12,
+    "l": 45
+   },
+   "plugB": {
+    "w": 21,
+    "h": 12,
+    "l": 45
+   },
+   "owned": 2000,
+   "way": "auto",
+   "color": "#a584ea",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "dp2"
+   },
+   "to": {
+    "device": "mon2",
+    "port": "dp"
+   }
+  },
+  {
+   "id": "k9",
+   "name": "Speaker power",
+   "kind": "power",
+   "diameter": 5.5,
+   "minBend": 22,
+   "plugA": {
+    "w": 36,
+    "h": 14,
+    "l": 35
+   },
+   "plugB": {
+    "w": 20,
+    "h": 12,
+    "l": 30
+   },
+   "owned": 1000,
+   "way": "auto",
+   "color": "#ea8a4a",
+   "via": [],
+   "from": {
+    "device": "strip",
+    "port": "out6"
+   },
+   "to": {
+    "device": "spk2",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k10",
+   "name": "Computer audio",
+   "kind": "audio",
+   "diameter": 3.5,
+   "minBend": 14,
+   "plugA": {
+    "w": 9,
+    "h": 9,
+    "l": 30
+   },
+   "plugB": {
+    "w": 9,
+    "h": 9,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#b98a00",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "aud"
+   },
+   "to": {
+    "device": "spk2",
+    "port": "in"
+   }
+  },
+  {
+   "id": "k11",
+   "name": "Speaker link",
+   "kind": "audio",
+   "diameter": 3.5,
+   "minBend": 14,
+   "plugA": {
+    "w": 9,
+    "h": 9,
+    "l": 30
+   },
+   "plugB": {
+    "w": 9,
+    "h": 9,
+    "l": 30
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#d3a520",
+   "via": [],
+   "from": {
+    "device": "spk2",
+    "port": "out"
+   },
+   "to": {
+    "device": "spk1",
+    "port": "in"
+   }
+  },
+  {
+   "id": "k12",
+   "name": "Dock charger",
+   "kind": "power",
+   "diameter": 4.5,
+   "minBend": 18,
+   "plugA": {
+    "w": 50,
+    "h": 28,
+    "l": 63
+   },
+   "plugB": {
+    "w": 12,
+    "h": 7,
+    "l": 28
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#ea8a4a",
+   "via": [],
+   "from": {
+    "device": "strip",
+    "port": "out3"
+   },
+   "to": {
+    "device": "dock",
+    "port": "ac"
+   }
+  },
+  {
+   "id": "k13",
+   "name": "USB-C to laptop",
+   "kind": "data",
+   "diameter": 4.5,
+   "minBend": 18,
+   "plugA": {
+    "w": 12,
+    "h": 7,
+    "l": 28
+   },
+   "plugB": {
+    "w": 12,
+    "h": 7,
+    "l": 28
+   },
+   "owned": null,
+   "way": "free",
+   "color": "#0f4f9e",
+   "via": [],
+   "from": {
+    "device": "dock",
+    "port": "host"
+   },
+   "to": {
+    "device": "lap",
+    "port": "usbc"
+   }
+  },
+  {
+   "id": "k14",
+   "name": "Dock USB",
+   "kind": "data",
+   "diameter": 4.5,
+   "minBend": 18,
+   "plugA": {
+    "w": 16,
+    "h": 8,
+    "l": 35
+   },
+   "plugB": {
+    "w": 12,
+    "h": 11,
+    "l": 35
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#5aa3ea",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "usb2"
+   },
+   "to": {
+    "device": "dock",
+    "port": "usb"
+   }
+  },
+  {
+   "id": "k16",
+   "name": "Light power",
+   "kind": "data",
+   "diameter": 4.5,
+   "minBend": 18,
+   "plugA": {
+    "w": 16,
+    "h": 8,
+    "l": 35
+   },
+   "plugB": {
+    "w": 12,
+    "h": 11,
+    "l": 35
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#2a5f8f",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "usb3"
+   },
+   "to": {
+    "device": "bar",
+    "port": "usb"
+   }
+  },
+  {
+   "id": "k17",
+   "name": "Microphone",
+   "kind": "data",
+   "diameter": 4.5,
+   "minBend": 18,
+   "plugA": {
+    "w": 16,
+    "h": 8,
+    "l": 35
+   },
+   "plugB": {
+    "w": 12,
+    "h": 11,
+    "l": 35
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#1467cf",
+   "via": [],
+   "from": {
+    "device": "pc",
+    "port": "usb1"
+   },
+   "to": {
+    "device": "mic",
+    "port": "usb"
+   }
+  },
+  {
+   "id": "k18",
+   "name": "Internet",
+   "kind": "data",
+   "diameter": 6,
+   "minBend": 24,
+   "plugA": {
+    "w": 14,
+    "h": 13,
+    "l": 35
+   },
+   "plugB": {
+    "w": 14,
+    "h": 13,
+    "l": 35
+   },
+   "owned": null,
+   "way": "auto",
+   "color": "#3d8ae0",
+   "via": [],
+   "from": {
+    "device": "wifi",
+    "port": "lan"
+   },
+   "to": {
+    "device": "pc",
+    "port": "lan"
+   }
+  }
+ ],
+ "bundles": [
+  {
+   "device": "mon1",
+   "cables": [
+    "k4",
+    "k7"
+   ]
+  },
+  {
+   "device": "mon2",
+   "cables": [
+    "k6",
+    "k8"
+   ]
+  },
+  {
+   "device": "dock",
+   "cables": [
+    "k12",
+    "k14"
+   ]
+  }
+ ],
+ "avoid": [],
+ "rules": {
+  "mode": "smart",
+  "maxFill": 0.6,
+  "spare": 0.2,
+  "separatePower": true,
+  "pairs": [],
+  "preference": "tidy",
+  "slack": 100,
+  "maxHeight": 30,
+  "minimalGrid": true,
+  "hide": true
+ },
+ "printer": {
+  "id": "bambu-256",
+  "name": "Bambu Lab X1C / P1S / P1P / A1",
+  "x": 256,
+  "y": 256,
+  "z": 250,
+  "margin": 2,
+  "diagonal": false
+ },
+ "locks": [],
+ "progress": {}
+}
