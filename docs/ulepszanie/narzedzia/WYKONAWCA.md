@@ -1,11 +1,11 @@
 # Zasady dla wykonawcy
-- Pracujesz we własnym worktree repozytorium GridRoute. Zacznij od `git log -1`: jeśli nie widzisz najnowszego commitu gałęzi `auto/ulepszenia`, zrób `git reset --hard auto/ulepszenia` (tylko w swoim, świeżym worktree). Pracuj wyłącznie w nim. `node_modules` bierze się z katalogu nadrzędnego; jeśli czegoś brakuje, `npm ci`.
+- Pracujesz wyłącznie we wskazanym worktree, na jego gałęzi. `node_modules` jest dowiązaniem do głównego katalogu: nie instaluj niczego bez zgody dyrygenta.
 - Przeczytaj CLAUDE.md i trzymaj się jego twardych zasad. Aplikacja jest po angielsku, komentarze w kodzie po polsku, styl zwarty jak w otoczeniu.
-- Naprawiaj przyczynę, nie objaw. Gdy potrzebna jest większa przebudowa poza Twoimi plikami, opisz ją w raporcie zamiast robić.
-- Zmieniaj tylko pliki ze swojej listy (i testy do nich). Inni pracują równolegle w pozostałych.
+- **Stanowisko przykładowe jest nietykalne.** Nie zmieniaj `src/data/sample.ts`, `tests/przyklad-dane.json` ani wzorów w `presets.ts` tak, żeby zmieniły się dane przykładu. `tests/przyklad-dane.test.ts` musi przechodzić.
+- Naprawiaj przyczynę, nie objaw. Większą przebudowę poza Twoimi plikami opisz w raporcie zamiast robić. Inni pracują równolegle w innych plikach.
 - Do poprawek dodaj testy, gdy ma to sens. Nie zmieniaj testów tylko po to, żeby przeszły.
-- Komputer jest współdzielony (12 wątków, kilku agentów): vitest zawsze z `--maxWorkers=2` i tylko dla plików, których dotyczy zmiana. Nie uruchamiaj testów losowych, mieszanych, ścisłych ani spiętych, chyba że zadanie mówi inaczej. Skrypty pomiarowe do minuty.
-- Interfejs sprawdź w działaniu: `npm run build`, potem w tle `node $U/serve.mjs dist <port>` i sterowanie według $U/JAK.md. Obejrzyj zrzuty (komputer 1440×900 i telefon 390×844) narzędziem Read. Na koniec zamknij swoją przeglądarkę i swój serwer (tylko te, po PID).
-- Nie używaj `git stash`, nie wypychaj, nie twórz podagentów. Na koniec `npm run typecheck`, testy i commit(y) na swojej gałęzi, opis po polsku, na końcu linia `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
-- Raport po polsku, zwięźle: gałąź i SHA, przyczyna i zmiana dla każdej uwagi, wynik testów, ścieżki zrzutów, czego nie sprawdziłeś lub nie zrobiłeś.
-- Nie używaj panelu przeglądarki aplikacji Claude (`mcp__Claude_Browser__*`) ani Chrome użytkownika i nie zajmuj portu 5199: są tam jego dane. Tylko ui.mjs z własnym profilem.
+- Komputer ma 4 rdzenie na kilku agentów: vitest zawsze z `--maxWorkers=1` i tylko dla plików, których dotyczy zmiana. Bez testów losowych, mieszanych, ścisłych i spiętych, chyba że zadanie mówi inaczej.
+- Interfejs sprawdź w działaniu: `npm run build`, w tle `node /tmp/claude-0/s/389526303962/scratchpad/ui/serve.mjs dist <port>` i sterowanie według /tmp/claude-0/s/389526303962/scratchpad/ui/JAK.md. Obejrzyj zrzuty (1440×900 i telefon 390×844) narzędziem Read. Zamknij swoją przeglądarkę i serwer, tylko te.
+- Nie używaj `git stash`, nie wypychaj, nie twórz podagentów. Na koniec `npm run typecheck`, testy i commit(y) na swojej gałęzi: osobny na uwagę, gdy się da, opis po polsku, na końcu linie `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` i `Claude-Session: https://claude.ai/code/session_01Hwqz3wkW9fER6mZStCzZFb`.
+- Oszczędzaj limit: czytaj tylko potrzebne fragmenty, skracaj wyniki poleceń.
+- Raport po polsku, zwięźle: SHA, przyczyna i zmiana dla każdej uwagi, wynik testów, ścieżki zrzutów, czego nie sprawdziłeś lub nie zrobiłeś.
