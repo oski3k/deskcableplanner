@@ -1,6 +1,6 @@
 # Autonomiczne ulepszanie: stan (seria 2)
 
-Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. Poprzednia: `STAN-seria-1.md`.
+Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. **Zakończona.** Poprzednia: `STAN-seria-1.md`.
 
 ## Stanowisko przykładowe: nie zmieniać
 
@@ -13,6 +13,8 @@ Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. Poprzednia: `S
 
 - Build z `tsc`: przechodzi. Lintera w projekcie nie ma. `npm audit`: 0 podatności.
 - Testy: 357, przechodzi 353, 4 przekroczyły limit czasu przy obciążonej maszynie (`mieszane-0`, `-2`, `-3` i `przyklad`: „kable wychodzą na blat dopiero przy sprzęcie”). Żaden nie zwrócił złego wyniku. 50 minut na dwóch procesach.
+
+**Po serii:** 423 testy razem z ostatnią poprawką. Pełny przebieg (418): 416 przeszło, `mieszane-0` i `mieszane-2` przekroczyły limit 240 s. Uruchomione osobno przechodzą w 185 i 209 s, więc był to skutek obciążenia. Build, typy i przejście aplikacji na komputerze, telefonie i tablecie: bez regresji. Przykład: dane identyczne, wynik 87 części, 2,40 kg, 17/17 kabli (`zrzuty/przyklad-po.png`).
 
 ## Decyzje
 

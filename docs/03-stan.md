@@ -4,7 +4,7 @@ Stan na 2026-12-25.
 
 ## Do sprawdzenia
 
-- Po ulepszaniu z 2026-12-25 przeszły szybkie testy (158), w tym te, które wcześniej padały. Nie uruchomiono testów losowych, mieszanych, ścisłych i spiętych na scalonym kodzie ani `silnik` („połączona sieć”), który bywał na granicy limitu czasu. Przebieg i odłożone uwagi: `docs/ulepszanie/STAN.md`.
+- Po serii 2 (2026-12-25) przechodzą wszystkie testy, także losowe, mieszane, ścisłe i spięte. `mieszane-0` i `mieszane-2` na obciążonym komputerze przekraczają limit 240 s. Przebieg i odłożone uwagi: `docs/ulepszanie/STAN.md`.
 
 ## Prowadzenie krok po kroku
 
