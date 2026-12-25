@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { gaps } from '../data/gaps';
 import { placedNow } from '../engine/devices';
 import { isOldTick, isStep, layoutPrint, mountKey, stepKeys } from '../engine/imprint';
@@ -38,8 +38,10 @@ const some = (n: number, one: string) => `${n || 'no'} ${one}${n === 1 ? '' : 's
 /** Porównanie wariantów, zawsze na wierzchu. Liczby są z tej siatki, którą widać. */
 function Variants() {
   const { long } = useUnits(), { result, variant, project: pr } = useStore(), lean = pr.rules.minimalGrid, choose = useStore(s => s.choose), list = result!.solutions; if (list.length < 2) return null;
-  return <section className="compare"><h2 id="compare">Compare layouts</h2><div className="variants" role="radiogroup" aria-labelledby="compare">{list.map((v, i) => { const s = withGrid(v, lean), l = issuesOf(s), bad = l.filter(q => q.level === 'error').length, warn = l.filter(q => q.level === 'warn').length;
-    return <button key={v.id} role="radio" aria-checked={i === variant} onClick={() => choose(i)}><i aria-hidden="true" /><b>{s.title}</b><span>{s.metrics.parts} parts</span><span>{kg(s.metrics.filament)}</span><span className={bad ? 'bad' : ''}>{bad ? some(bad, 'problem') + (warn ? `, ${some(warn, 'warning')}` : '') : some(warn, 'warning')}</span><span>{long(s.exposed)} in sight</span></button>; })}</div></section>;
+  // jak w każdej grupie radiowej: Tab wchodzi na wybrany, a strzałki, Home i End przełączają razem z fokusem
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => { const n = list.length, i = { ArrowDown: variant + 1, ArrowRight: variant + 1, ArrowUp: variant - 1, ArrowLeft: variant - 1, Home: 0, End: n - 1 }[e.key]; if (i === undefined) return; e.preventDefault(); const k = (i + n) % n; choose(k); (e.currentTarget.children[k] as HTMLElement).focus(); };
+  return <section className="compare"><h2 id="compare">Compare layouts</h2><div className="variants" role="radiogroup" aria-labelledby="compare" onKeyDown={keys}>{list.map((v, i) => { const s = withGrid(v, lean), l = issuesOf(s), bad = l.filter(q => q.level === 'error').length, warn = l.filter(q => q.level === 'warn').length;
+    return <button key={v.id} role="radio" aria-checked={i === variant} tabIndex={i === variant ? 0 : -1} onClick={() => choose(i)}><i aria-hidden="true" /><b>{s.title}</b><span>{s.metrics.parts} parts</span><span>{kg(s.metrics.filament)}</span><span className={bad ? 'bad' : ''}>{bad ? some(bad, 'problem') + (warn ? `, ${some(warn, 'warning')}` : '') : some(warn, 'warning')}</span><span>{long(s.exposed)} in sight</span></button>; })}</div></section>;
 }
 /** Dwie siatki tego samego układu: tylko tam, gdzie coś trzyma, albo na całym blacie. Trasy się nie zmieniają, więc wynik widać od razu. */
 function Simplify({ sol }: { sol: Solution }) {
@@ -91,12 +93,12 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const list = <More title={`Cables and lengths (${pr.cables.length})`} on={cables} toggle={setCables}><CableList sol={sol} /></More>;
   const change = <More title="Change the layout" on={place} toggle={setPlace}><UnderList sol={sol} /><ChannelChoice short /><BundleBox short /></More>;
   const notes = (l: Issue[]) => l.length > 0 && <More title={`Notes (${l.length})`}><Issues list={l} /></More>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>Best layout found</h1><p>{`${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Details'}</button></div><Variants />{printer}<Issues list={issues.filter(i => i.level === 'error')} />{miss}<Issues list={warns.slice(0, 1)} open={1} /><Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><Issues list={warns.slice(1)} open={9} /><div className="mores">{list}{change}{notes(infos)}</div></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>Best layout found</h1><p>{`${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Details'}</button></div><Issues list={issues.filter(i => i.level === 'error')} /><Variants />{printer}{miss}<Issues list={warns.slice(0, 1)} open={1} /><Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><Issues list={warns.slice(1)} open={9} /><div className="mores">{list}{change}{notes(infos)}</div></Reveal></div>;
   return <>
     <Head title="Best layout found">{said} {`To print: ${m.parts} parts, about ${kg(m.filament)} of filament.`}</Head>
+    <Issues list={issues.filter(i => i.level === 'error')} />
     <Variants />
     {printer}
-    <Issues list={issues.filter(i => i.level === 'error')} />
     {miss}{shown}<Issues list={warns} open={2} />
     {pr.locks.length > 0 && <p className="note">{`Locked sections: ${pr.locks.length}.`} <button className="link" onClick={() => { clearLocks(); solve(); }}>Unlock and route again</button></p>}
     <Simplify sol={sol} />
