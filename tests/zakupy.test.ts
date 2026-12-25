@@ -43,6 +43,13 @@ describe('lista zakupów', () => {
     expect(rows.every(r => r.length === rows[0].length)).toBe(true); expect(rows.slice(1).map(r => [r[1], Number(r[3])])).toEqual([...l.map(w => [w.name, w.qty]), ...print.map(r => [r.info.name, r.qty])]);
     expect(rows.filter(r => r[0] === 'Buy').length).toBe(l.filter(w => w.act === 'buy').length);
   });
+  it('nazwa z cudzego pliku nie staje się w arkuszu formułą, a liczby zostają liczbami', () => {
+    const c = p.cables[0], out = (...names: string[]) => partsCsv({ ...p, cables: names.map(name => ({ ...c, name })) }, sol, metres), row = (...names: string[]) => cell(out(...names).split('\r\n')[1 + shopping(p, sol).filter(w => w.act === 'buy' && (w.row || w.key === 'straps')).length]);
+    for (const v of ['=HYPERLINK("http://x","y")', '  =1+1', '+1', '-1', '@SUM(A1)']) expect(row(v)[5]).toBe(`'${v}`); expect(row('Lamp = left')[5]).toBe('Lamp = left'); expect(row('=1')[3]).toBe('1');
+    // średnik, tabulator i koniec wiersza zaczynałyby nową komórkę albo wiersz
+    expect(row('x;=1+1;')[5]).toBe('x, =1+1, '); expect(row('a\t=1\r\n=2\n=3')[5]).toBe('a, =1, =2, =3'); expect(out('x;=1+1;')).not.toMatch(/[;\t]/);
+    const two = row('Lamp', '=1+1'); expect([two[3], two[5]]).toEqual(['2', "Lamp, '=1+1"]);
+  });
 });
 
 describe('romby do usunięcia', () => {

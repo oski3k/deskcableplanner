@@ -54,11 +54,18 @@ export function shopping(pr: Project, sol: Solution): Want[] {
 export function settingsOf(r: BomRow, sol: Solution): [string, string][] {
   const p = r.thumb.plate?.custom ? sol.plates.find(q => q.id === r.ids[0]) : null; return p ? r.info.settings.map(([a, b], i, l) => (i === l.length - 1 ? [a, `${b}: ${cutText(p)}`] : [a, b])) : r.info.settings;
 }
+/**
+ * Komórka pliku CSV. Nazwy mogą pochodzić z cudzego linku lub pliku, a arkusz wykonuje tekst zaczynający się od = + - @ jako formułę, więc dostaje apostrof.
+ * Arkusz z polskimi ustawieniami dzieli wiersze średnikiem także wewnątrz cudzysłowu, dlatego znaki, które mogłyby zacząć nową komórkę, zamieniamy na przecinek.
+ * Lista: każda pozycja jest zabezpieczona osobno. Liczby zostają liczbami.
+ */
+const safe = (v: string) => { const t = v.replace(/(?:\r\n|[;\t\r\n\v\f\u0085\u2028\u2029]) ?/g, ', '); return /^\s*[=+\-@]/.test(t) ? `'${t}` : t; };
+const cell = (v: string | number | string[]) => `"${(typeof v === 'number' ? String(v) : typeof v === 'string' ? safe(v) : v.map(safe).join(', ')).replace(/"/g, '""')}"`;
 /** Plik CSV: najpierw zakupy, potem wydruki. Liczby sztuk są te same co na ekranie i na wydruku. */
 export function partsCsv(pr: Project, sol: Solution, metres: (mm: number) => string): string {
   const say = { buy: 'Buy', check: 'Check yours', have: 'Have' }, size = (w: Want) => [w.length === null ? '' : `${w.act === 'check' ? 'at least ' : ''}${metres(w.length)}`, w.detail].filter(Boolean).join(', ');
-  const rows: (string | number)[][] = [['Get', 'Item', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers or cables', 'Settings', 'Notes', 'Where', 'Author', 'Licence'],
-    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty, '', w.use.join('; '), '', w.note, w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '']),
-    ...sol.bom.filter(r => r.group !== 'buy').map(r => ['Print', r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids.join('; '), settingsOf(r, sol).map(x => x.join('=')).join('; '), '', r.info.where, r.info.author, r.info.licence])];
-  return '\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const rows: (string | number | string[])[][] = [['Get', 'Item', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers or cables', 'Settings', 'Notes', 'Where', 'Author', 'Licence'],
+    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty, '', w.use, '', w.note, w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '']),
+    ...sol.bom.filter(r => r.group !== 'buy').map(r => ['Print', r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids, settingsOf(r, sol).map(x => x.join('=')), '', r.info.where, r.info.author, r.info.licence])];
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
