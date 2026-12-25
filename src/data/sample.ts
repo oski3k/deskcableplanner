@@ -49,7 +49,7 @@ export function sampleProject(): Project {
     device('router', 'wifi', 'Wi-Fi', 1680, wall, { zone: 'wall', z: 300, w: 80, d: 50, h: 90, weight: 150, watts: 0, ports: [port('lan', 'LAN', 'data', 'both', 'front', 40)] }),
     device('monitor', 'mon1', 'Left monitor', 0, 0, { ...screen, w: 615, rot: 36, watts: 28 }),
     device('monitor', 'mon2', 'Center monitor', 515, 620, { ...screen, w: 613, watts: 65 }),
-    device('custom', 'bar', 'Monitor light', 617, 610, { w: 410, d: 30, h: 25, lift: screen.lift + screen.h, watts: 5, weight: 400, ports: [port('usb', 'USB', 'data', 'in', 'back', 205)] }),
+    device('custom', 'bar', 'Monitor light', 617, 681, { w: 410, d: 30, h: 25, lift: screen.lift + screen.h, watts: 5, weight: 400, ports: [port('usb', 'USB', 'data', 'in', 'back', 205)] }),
     device('psu', 'psu1', 'Monitor L power brick', 640, 385, { watts: 0 }), device('psu', 'psu2', 'Monitor C power brick', 880, 385, { watts: 0 }),
     device('pc-floor', 'pc', 'Computer', 1462, 0, { zone: 'under', mount: 'own', anyRot: false, w: 205, d: 413, h: 448, ports: [port('ac', 'Power', 'power', 'in', 'back', 20), port('dp1', 'DisplayPort 1', 'video', 'out', 'back', 55), port('dp2', 'DisplayPort 2', 'video', 'out', 'back', 80), port('usb1', 'USB 1', 'data', 'out', 'back', 105), port('usb2', 'USB 2', 'data', 'out', 'back', 125), port('usb3', 'USB 3', 'data', 'out', 'back', 145), port('lan', 'LAN', 'data', 'both', 'back', 165), port('aud', 'Audio', 'audio', 'out', 'back', 185)] }),
     device('speaker', 'spk1', 'Left speaker', 48, 532, { rot: 46, w: 140, d: 198, h: 228, watts: 0, ports: [port('in', 'Signal', 'audio', 'in', 'back', 70)] }),
@@ -81,13 +81,13 @@ export function sampleProject(): Project {
   return p;
 }
 /** Numer wersji przykładu. Podnieś po każdej zmianie, a poprzedni wygląd dopisz do `isOldSample`. */
-export const SAMPLE = '14';
+export const SAMPLE = '15';
 /** Sprzęt, po którym poznajemy przykład, także z dołożoną myszą lub innym drobiazgiem. */
 const GEAR = ['strip', 'wall', 'wifi', 'mon1', 'mon2', 'bar', 'psu1', 'psu2', 'pc', 'spk1', 'spk2', 'dock', 'lap', 'mic'];
 /** Czy to wcześniejszy przykład aplikacji, który przeglądarka zapamiętała jako projekt: biurko 1600 × 750 albo 1770 × 650, także z głębokością zmienioną już przez autora, ale jeszcze z hubem, którego nie ma, albo z głośnikami odwróconymi od osoby. */
 export const isOldSample = (p: Project) => {
   const ids = p.devices.map(d => d.id), size = `${p.desk.width}x${p.desk.depth}`; if (p.name !== 'Example desk') return false;
-  return (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (p.desk.width === 1770 && GEAR.every(id => ids.includes(id)) && (p.desk.depth === 650 || (p.desk.depth === 750 && (ids.includes('hub') || p.devices.some(d => d.id === 'spk1' && d.rot === 314)))));
+  return (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (p.desk.width === 1770 && GEAR.every(id => ids.includes(id)) && (p.desk.depth === 650 || (p.desk.depth === 750 && (ids.includes('hub') || p.devices.some(d => (d.id === 'spk1' && d.rot === 314) || (d.id === 'bar' && d.y === 610))))));
 };
 /** Najmniejszy pełny przebieg: jedna listwa i trzy kable. */
 export function smallProject(): Project {
