@@ -21,7 +21,7 @@ const cell = (s: string) => [...s.matchAll(/"((?:[^"]|"")*)"/g)].map(m => m[1].r
 describe('lista zakupów', () => {
   it('każdy kabel jest na niej dokładnie raz, a części do kupienia mają sztuki z listy części', () => {
     for (const [q, s] of [[p, sol], [bench, benchSol]] as [Project, Solution][]) {
-      const l = shopping(q, s), cables = l.filter(w => !w.row && w.key !== 'straps'); expect(cables.flatMap(w => w.use).sort()).toEqual(q.cables.map(c => c.name).sort()); expect(cables.reduce((a, w) => a + w.qty, 0)).toBe(q.cables.length);
+      const l = shopping(q, s), cables = l.filter(w => !w.row && w.key !== 'straps'); expect(cables.flatMap(w => w.use).sort()).toEqual(q.cables.map(c => c.name).sort()); expect(cables.reduce((a, w) => a + w.qty!, 0)).toBe(q.cables.length);
       expect(l.filter(w => w.row).map(w => [w.key, w.qty])).toEqual(s.bom.filter(r => r.group === 'buy').map(r => [r.key, r.qty])); expect(new Set(l.map(w => w.key)).size).toBe(l.length);
     }
   });
@@ -93,7 +93,7 @@ describe('zamiana posiadanych kabli', () => {
 });
 
 it('wkręt do cienkiego blatu ma ostrzeżenie wprost przy pozycji', () => {
-  const at = (thickness: number) => { const q = { ...p, desk: { ...p.desk, thickness } }; return shopping(q, solve(q, undefined, 1).solutions[0]).find(w => w.key === 'screw')!; }; expect(at(25).warn).toBeUndefined(); expect(at(12.7).warn).toContain('Not longer'); expect(at(8).warn).toContain('may go through');
+  const at = (thickness: number) => { const q = { ...p, desk: { ...p.desk, thickness } }; return shopping(q, solve(q, undefined, 1).solutions[0]).find(w => w.key === 'screw')!; }; expect(at(25).warn).toBeUndefined(); expect(at(12.7).warn).toContain('Not longer'); expect(at(8).warn).toContain('Do not drive screws');
 });
 
 describe('romby do usunięcia', () => {

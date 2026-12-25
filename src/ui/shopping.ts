@@ -3,16 +3,16 @@ import { straps } from '../engine/bom';
 import { cutText } from '../engine/diamonds';
 import { touch } from '../engine/instructions';
 import { shopLength, shortage } from '../engine/lengths';
-import { screwNote } from '../engine/screws';
+import { GLUE, screwNote } from '../engine/screws';
 import { cableSwaps } from '../engine/swap';
 import type { BomRow, Cable, CableKind, PlateInst, Project, Solution } from '../engine/types';
 import { getSystem } from '../systems';
 
 /** Jedna lista zakupów dla ekranu, wydruku i pliku CSV. Same dane, bez jednostek, żeby wszędzie były te same sztuki i długości. */
 export interface Want {
-  key: string; /** buy: kupić; swap: zamienić z innym posiadanym kablem, więc nic nie kupować; check: zwykle jest przy sprzęcie, więc tylko sprawdzić długość; have: użytkownik podał długość i kabel sięga */ act: 'buy' | 'swap' | 'check' | 'have';
+  key: string; /** buy: kupić; avoid: nie używać przy tym biurku, stoi na liście jako ostrzeżenie i nie liczy się do niczego; swap: zamienić z innym posiadanym kablem, więc nic nie kupować; check: zwykle jest przy sprzęcie, więc tylko sprawdzić długość; have: użytkownik podał długość i kabel sięga */ act: 'buy' | 'avoid' | 'swap' | 'check' | 'have';
   name: string; /** końcówki kabla albo rozmiar */ detail: string; /** kabel: długość do kupienia, najmniejsza wystarczająca albo posiadana [mm]; null: brak trasy, więc nieznana */ length: number | null;
-  qty: number; /** nazwy kabli albo numery części */ use: string[]; note: string; /** ta część uwagi, która jest ostrzeżeniem, na przykład o wkręcie do cienkiego blatu */ warn?: string; /** które dwa kable zamienić */ swap?: [Cable, Cable]; /** pozycja listy części, gdy to nie kabel */ row: BomRow | null;
+  /** null: nie wiadomo ile albo nie kupować */ qty: number | null; /** nazwy kabli albo numery części */ use: string[]; note: string; /** ta część uwagi, która jest ostrzeżeniem, na przykład o wkręcie do cienkiego blatu */ warn?: string; /** które dwa kable zamienić */ swap?: [Cable, Cable]; /** pozycja listy części, gdy to nie kabel */ row: BomRow | null;
 }
 /** Rodzaj kabla i jego końcówki słowami ze sklepu. */
 const TYPES: Record<string, { short: string; name: string; ends: string }> = {
@@ -49,17 +49,19 @@ export function shopping(pr: Project, sol: Solution): Want[] {
   const cables: Want[] = [], swaps = cableSwaps(pr, sol.routes), pack = getSystem(pr.system);
   for (const c of pr.cables) {
     const t = cableType(c), n = cableNeed(pr, sol, c, swaps), note = n.length === null ? 'No route yet, so the length is unknown.' : n.swap ? (swaps.has(c.id) ? `Yours ${n.lack === 2 ? 'is too short' : 'only just reaches'} here. Swap it with “${n.swap.name}”: then both are long enough.` : `Use the one from “${n.swap.name}”.`) : n.lack === 2 ? 'The one you have is too short.' : n.lack === 1 ? 'Only just reaches.' : '';
-    const key = `cable:${n.act}:${t.name}:${n.length}:${note}`, same = cables.find(q => q.key === key); if (same) { same.qty++; same.use.push(c.name); } else cables.push({ key, act: n.act, name: t.name, detail: t.ends, length: n.length, qty: 1, use: [c.name], note, ...(n.swap && swaps.has(c.id) ? { swap: [c, n.swap] as [Cable, Cable] } : {}), row: null });
+    const key = `cable:${n.act}:${t.name}:${n.length}:${note}`, same = cables.find(q => q.key === key); if (same) { same.qty!++; same.use.push(c.name); } else cables.push({ key, act: n.act, name: t.name, detail: t.ends, length: n.length, qty: 1, use: [c.name], note, ...(n.swap && swaps.has(c.id) ? { swap: [c, n.swap] as [Cable, Cable] } : {}), row: null });
   }
   // para do zamiany stoi razem: najpierw kabel, któremu brakuje długości, z radą, a pod nim drugi
   const pairs = cables.flatMap(w => (w.swap ? [w, cables.find(o => o.act === 'swap' && o.use.includes(w.swap![1].name))!] : []));
   cables.sort((a, b) => ORDER.indexOf(a.act) - ORDER.indexOf(b.act) || pairs.indexOf(a) - pairs.indexOf(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : (a.length ?? 1e9) - (b.length ?? 1e9)));
-  const parts = sol.bom.filter(r => r.group === 'buy').map((r): Want => ({ key: r.key, act: 'buy', name: r.info.name, detail: /* wymiar wkrętu jest już w nazwie */ r.thumb.screw ? '' : r.info.size, length: null, qty: r.qty, use: [...new Set(r.ids)], note: r.info.print, row: r }));
+  const parts = sol.bom.filter(r => r.group === 'buy').map((r): Want => ({ key: r.key, act: r.avoid ? 'avoid' : 'buy', name: r.info.name, detail: /* wymiar wkrętu jest już w nazwie */ r.thumb.screw ? '' : r.info.size, length: null, qty: r.avoid ? null : r.qty, use: [...new Set(r.ids)], note: r.info.print, row: r }));
   // ta sama rada przy kilku oplotach wystarczy raz
   for (const w of parts) if (w.row!.thumb.screw) { const more = screwNote(w.key === 'screw' ? pack.screw : pack.drop.chain.screw, pr.desk.thickness); if (more && w.note.includes(more)) w.warn = more; }
   parts.forEach((w, i) => { if (parts.findIndex(o => o.row!.info.print === w.note) < i) w.note = ''; });
   const n = straps(sol), tie: Want[] = n ? [{ key: 'straps', act: 'buy', name: 'Hook-and-loop strap', detail: 'reusable cable tie', length: null, qty: n, use: [], note: 'For the spare cable and the ends of the sleeves.', row: null }] : [];
-  return [...cables.filter(q => q.act === 'buy'), ...parts, ...tie, ...cables.filter(q => q.act !== 'buy')];
+  // zamiast wkrętów, które przebiłyby blat, stoi to, co radzi silnik; ilości nie znamy
+  const bad = parts.filter(w => w.act === 'avoid'), what = bad.map(w => (w.key === 'screw' ? 'the plates' : 'the top chain base')).join(' and '), glue: Want[] = bad.length ? [{ key: 'glue', act: 'buy', name: GLUE.name, detail: GLUE.like, length: null, qty: null, use: [], note: `Instead of screws, for ${what}. ${GLUE.test}`, row: null }] : [];
+  return [...cables.filter(q => q.act === 'buy'), ...parts.filter(w => w.act === 'buy'), ...glue, ...tie, ...bad, ...cables.filter(q => q.act !== 'buy')];
 }
 /** Co wydrukować najpierw, po sztuce, i co wtedy sprawdzić. */
 export interface Trial { row: BomRow; qty: number; /** które sztuki, gdy są numerowane */ ids: string[]; check: string }
@@ -93,10 +95,10 @@ const safe = (v: string) => { const t = v.replace(/(?:\r\n|[;\t\r\n\v\f\u0085\u2
 const cell = (v: string | number | string[]) => `"${(typeof v === 'number' ? String(v) : typeof v === 'string' ? safe(v) : v.map(safe).join(', ')).replace(/"/g, '""')}"`;
 /** Plik CSV: najpierw próba, potem zakupy i wydruki. Liczby sztuk są te same co na ekranie i na wydruku. Próba to sztuki z wierszy „Print”, więc jej ilość i masa są tylko w uwadze: sumy kolumn się nie zmieniają. */
 export function partsCsv(pr: Project, sol: Solution, metres: (mm: number) => string, msg: (s: string) => string = s => s): string {
-  const say = { buy: 'Buy', swap: 'Swap', check: 'Check yours', have: 'Have' }, size = (w: Want) => [w.length === null ? '' : `${w.act === 'check' ? 'at least ' : ''}${metres(w.length)}`, w.detail].filter(Boolean).join(', ');
+  const say = { buy: 'Buy', avoid: 'Do not use', swap: 'Swap', check: 'Check yours', have: 'Have' }, size = (w: Want) => [w.length === null ? '' : `${w.act === 'check' ? 'at least ' : ''}${metres(w.length)}`, w.detail].filter(Boolean).join(', ');
   const rows: (string | number | string[])[][] = [['Get', 'Item', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers or cables', 'Settings', 'Notes', 'Where', 'Author', 'Licence'],
     ...trial(pr, sol).map(t => ['Print first', t.row.info.name, t.row.info.size, '', '', t.ids, settingsOf(t.row, sol).map(x => x.join('=')), `Print ${t.qty} first, already counted in the ${t.row.qty} below. ${msg(t.check)}`, t.row.info.where, t.row.info.author, t.row.info.licence]),
-    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty, '', w.use, '', msg(w.note), w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '']),
+    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty ?? '', '', w.use, '', msg(w.note), w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '']),
     ...sol.bom.filter(r => r.group !== 'buy').map(r => ['Print', r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids, settingsOf(r, sol).map(x => x.join('=')), '', r.info.where, r.info.author, r.info.licence])];
   return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
