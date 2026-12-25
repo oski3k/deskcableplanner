@@ -37,11 +37,13 @@ export function guessPorts(a: Device, ap: Port, b: Device, bp: Port): CableTempl
 
 const NAMED: Record<string, RegExp> = { hdmi: /HDMI/i, dp: /DisplayPort|\bDP\b/i, usbc: /USB-?C|laptop/i, usba: /USB|computer/i, lan: /LAN|WAN|Ethernet/i };
 const LABEL: Record<string, string> = { hdmi: 'HDMI', dp: 'DisplayPort', usbc: 'USB-C', usba: 'USB', lan: 'LAN', audio: 'Audio' };
+const AUTO = 'auto';
 /** Dopisuje port w największej luce tylnej ścianki. */
 function withPort(d: Device, tp: CableTemplate, dir: Port['dir']): { d: Device; port: Port } {
   const len = d.w, at = [0, ...d.ports.filter(p => p.side === 'back').map(p => p.offset).sort((a, b) => a - b), len]; let best = 0; for (let i = 1; i < at.length; i++) if (at[i] - at[i - 1] > at[best + 1] - at[best]) best = i - 1;
   const base = tp.kind === 'power' ? 'Power' : (LABEL[tp.id] ?? tp.name), n = d.ports.filter(p => p.name.startsWith(base)).length;
-  const port: Port = { id: fresh('p', d.ports), name: n ? `${base} ${n + 1}` : base, kind: tp.kind, dir, side: 'back', offset: Math.round((at[best] + at[best + 1]) / 2) };
+  // przedrostek „auto” oznacza port dopisany przez aplikację: znika razem z ostatnim kablem (dropRefs)
+  const port: Port = { id: fresh(AUTO, d.ports), name: n ? `${base} ${n + 1}` : base, kind: tp.kind, dir, side: 'back', offset: Math.round((at[best] + at[best + 1]) / 2) };
   return { d: { ...d, ports: [...d.ports, port] }, port };
 }
 export type Joined = { ok: true; project: Project; id: string; notes: string[] } | { ok: false; text: string };
@@ -87,8 +89,22 @@ export function followNames(old: Project, p: Project): Project {
 /** Gniazdka i sprzęt na ścianie trzymają się ściany, także gdy zmieni się głębokość blatu albo odstęp za nim. */
 export const onWall = (p: Project): Project => { const y = p.desk.depth + p.desk.wallGap; return p.devices.some(d => d.zone === 'wall' && d.y !== y) ? { ...p, devices: p.devices.map(d => (d.zone === 'wall' ? { ...d, y } : d)) } : p; };
 
+/** Zdejmuje dopisane porty, którym właśnie zabrano ostatni kabel. */
+function unadd(old: Project, p: Project): Project {
+  if (old.cables === p.cables) return p; const ends = (q: Project) => new Set(q.cables.flatMap(c => [c.from, c.to].map(e => `${e.device}.${e.port}`))), was = ends(old), now = ends(p);
+  const dead = (d: Device, o: Port) => new RegExp(`^${AUTO}\\d+$`).test(o.id) && was.has(`${d.id}.${o.id}`) && !now.has(`${d.id}.${o.id}`);
+  return p.devices.some(d => d.ports.some(o => dead(d, o))) ? { ...p, devices: p.devices.map(d => (d.ports.some(o => dead(d, o)) ? { ...d, ports: d.ports.filter(o => !dead(d, o)) } : d)) } : p;
+}
+/** Ręczna zmiana miejsca lub kąta sprzętu na blacie (także w polach liczb) przypina go: aplikacja przestaje go sama przestawiać. Dodawanie sprzętu i zmiana wymiarów to nie ręczne przesunięcie. */
+function pinMoved(old: Project, p: Project): Project {
+  if (old.devices === p.devices || old.devices.length !== p.devices.length) return p;
+  const was = new Map(old.devices.map(d => [d.id, d])); if (!p.devices.every(d => was.has(d.id))) return p;
+  const moved = (d: Device) => { const o = was.get(d.id); return !!o && d.zone === 'top' && o.zone === 'top' && !d.pinned && o.w === d.w && o.d === d.d && o.h === d.h && (o.x !== d.x || o.y !== d.y || o.rot !== d.rot); };
+  return p.devices.some(moved) ? { ...p, devices: p.devices.map(d => (moved(d) ? { ...d, pinned: true } : d)) } : p;
+}
 /** Po usunięciu kabla lub sprzętu sprząta to, co na nie wskazywało: blokady tras, zasady par, plecionki i obszary tylko dla tego kabla. Nowy kabel może dostać zwolniony numer i nie może ich odziedziczyć. */
-export function dropRefs(old: Project, p: Project): Project {
+export function dropRefs(old: Project, p0: Project): Project {
+  const p = unadd(old, pinMoved(old, p0));
   const lost = <T extends { id: string }>(a: T[], b: T[]) => { if (a === b) return new Set<string>(); const now = new Set(b.map(o => o.id)); return new Set(a.filter(o => !now.has(o.id)).map(o => o.id)); };
   const gone = lost(old.cables, p.cables), dev = lost(old.devices, p.devices); if (!gone.size && !dev.size) return p;
   const q = freed(p, gone), left = (l: string[]) => l.filter(c => !gone.has(c));
