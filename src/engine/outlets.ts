@@ -24,18 +24,21 @@ export function wired(pr: Project, s: { ports?: Record<string, string> }): Proje
   const q = m.get(k) ?? { ...pr, cables: pr.cables.map(c => (moved.includes(c) ? { ...c, from: { ...c.from, port: s.ports![c.id] } } : c)) }; m.set(k, q); return q;
 }
 
-/** Najtańsze przypisanie wierszy do kolumn (wierszy nie więcej niż kolumn), metoda węgierska. Zwraca kolumnę każdego wiersza. */
-export function assign(cost: number[][]): number[] {
-  const n = cost.length, m = cost[0]?.length ?? 0, u = new Float64Array(n + 1), v = new Float64Array(m + 1), row = new Int32Array(m + 1), way = new Int32Array(m + 1);
+/** Tyle liczy się koszt, którego nie da się policzyć albo wychodzi poza rozsądek, na przykład z polem blokady daleko poza biurkiem. */
+const HUGE = 1e9;
+/** Najtańsze przypisanie wierszy do kolumn, metoda węgierska. Zwraca kolumnę każdego wiersza, a -1, gdy kolumn zabrakło. Kończy się dla każdych danych: nieskończoność i NaN liczą się jako HUGE. */
+export function assign(raw: number[][]): number[] {
+  const cost = raw.map(r => r.map(v => (Math.abs(v) < HUGE ? v : HUGE))), n = cost.length, m = cost[0]?.length ?? 0, u = new Float64Array(n + 1), v = new Float64Array(m + 1), row = new Int32Array(m + 1), way = new Int32Array(m + 1);
   for (let i = 1; i <= n; i++) {
     const least = new Float64Array(m + 1).fill(Infinity), seen = new Uint8Array(m + 1); let j = 0; row[0] = i;
     do {
       seen[j] = 1; const r = row[j]; let step = Infinity, to = 0;
       for (let k = 1; k <= m; k++) if (!seen[k]) { const c = cost[r - 1][k - 1] - u[r] - v[k]; if (c < least[k]) { least[k] = c; way[k] = j; } if (least[k] < step) { step = least[k]; to = k; } }
+      if (!to) { j = 0; break; } // nie ma wolnej kolumny: wiersz zostaje bez przypisania
       for (let k = 0; k <= m; k++) if (seen[k]) { u[row[k]] += step; v[k] -= step; } else least[k] -= step;
       j = to;
     } while (row[j]);
     while (j) { row[j] = row[way[j]]; j = way[j]; }
   }
-  const out = new Array<number>(n).fill(0); for (let k = 1; k <= m; k++) if (row[k]) out[row[k] - 1] = k - 1; return out;
+  const out = new Array<number>(n).fill(-1); for (let k = 1; k <= m; k++) if (row[k]) out[row[k] - 1] = k - 1; return out;
 }

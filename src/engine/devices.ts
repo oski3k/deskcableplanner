@@ -245,7 +245,7 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
           // drobna dopłata za kwadrat drogi w bok układa kable w kolejności celów, więc się nie krzyżują
           return stay + l + (tx - x) ** 2 * 1e-5 + shut * 150 + (q.owned === null ? 0 : Math.max(0, l + t[2] + q.plugA.l + q.plugB.l + 2 * pr.rules.slack - q.owned) * 8);
         }));
-        assign(cost).forEach((k, i) => { if (ports[k].id !== cables[i].from.port) now[cables[i].id] = ports[k].id; });
+        assign(cost).forEach((k, i) => { if (k >= 0 && ports[k].id !== cables[i].from.port) now[cables[i].id] = ports[k].id; });
       }
     }
     if (!Object.keys(now).length) return undefined;

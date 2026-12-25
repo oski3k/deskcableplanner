@@ -29,6 +29,15 @@ describe('gniazda listwy', () => {
       expect(new Set(r).size).toBe(n); expect(sum(r)).toBe(Math.min(...all(n, m).map(sum)));
     }
   });
+  it('nieskończony koszt, NaN i brak kolumn nie zapętlają przypisania', () => {
+    const X = Infinity, N = NaN; expect(assign([[X, 1], [1, X]])).toEqual([1, 0]); expect(assign([[N, 1], [1, N]])).toEqual([1, 0]); expect(assign([[1e308, 2], [3, 1e308]])).toEqual([1, 0]);
+    for (const v of [X, -X, N, 1e308]) { const r = assign([[v, v, v], [v, v, v], [v, v, v]]); expect([...r].sort()).toEqual([0, 1, 2]); }
+    expect(assign([])).toEqual([]); expect(assign([[], []])).toEqual([-1, -1]); expect(assign([[1], [2], [3]]).filter(k => k === 0)).toHaveLength(1);
+  });
+  it('blokada ze skrajnymi polami nie zatrzymuje układania', () => {
+    const p = desk(), ids = p.cables.filter(c => c.from.device === strip(p).id).map(c => c.id), n = strip(p).ports.map(q => q.id);
+    for (const v of [1e308, Infinity, NaN]) { const q = wired(p, place({ ...p, locks: ids.map((id, i) => ({ id: `l${i}`, kind: 'cable' as const, cables: [id], cells: [[v, v], [v, -v]] as [number, number][], w: 1 })) })), l = q.cables.filter(c => ids.includes(c.id)).map(c => c.from.port); expect(new Set(l).size).toBe(ids.length); expect(l.every(k => n.includes(k))).toBe(true); }
+  });
   it('kabel wychodzi po tej stronie, w którą idzie', () => {
     const p = desk(), q = wired(p, place(p)); expect(q).not.toBe(p); expect(at(q, to(q, 'router'))).toBeLessThan(at(q, to(q, 'lamp')));
     const l = q.cables.filter(c => c.from.device === strip(q).id).map(c => c.from.port); expect(new Set(l).size).toBe(l.length);
