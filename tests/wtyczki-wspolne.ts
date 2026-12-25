@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { placeDevices } from '../src/engine/devices';
 import { buildGrid } from '../src/engine/grid';
+import { wired } from '../src/engine/outlets';
 import { cableShapes, draftShapes } from '../src/engine/paths';
 import { drawnAt, plugFit } from '../src/engine/plugs';
 import { solve } from '../src/engine/solve';
@@ -15,7 +16,8 @@ const off = (p: P3, l: P3[]) => Math.min(...l.slice(1).map((b, i) => { const a =
 /** Końce kabli na jednym biurku. Układy liczą się długo, więc biurka są podzielone na dwa pliki. */
 export const plugTests = (name: string, p: Project) => describe(`końce kabli: ${name}`, () => {
   const g = buildGrid(p, pack), s = solve(p, undefined, 1).solutions[0], shapes = cableShapes(p, s, g, pack), D = p.desk;
-  const ends = p.cables.flatMap(c => ([[c.from, c.plugA, 0], [c.to, c.plugB, 1]] as const).flatMap(([e, plug, k]) => { const d = p.devices.find(q => q.id === e.device)!, at = s.devices.find(q => q.id === e.device), l = shapes.get(c.id); return at && l ? [{ c, d, at, l: k ? [...l].reverse() : l, port: d.ports.find(q => q.id === e.port)!, plug }] : []; }));
+  // gniazdo listwy wybiera układ, więc pytamy jego, a nie projekt
+  const ends = wired(p, s).cables.flatMap(c => ([[c.from, c.plugA, 0], [c.to, c.plugB, 1]] as const).flatMap(([e, plug, k]) => { const d = p.devices.find(q => q.id === e.device)!, at = s.devices.find(q => q.id === e.device), l = shapes.get(c.id); return at && l ? [{ c, d, at, l: k ? [...l].reverse() : l, port: d.ports.find(q => q.id === e.port)!, plug }] : []; }));
   it('kabel zaczyna się w środku gniazda i wychodzi z końca wtyczki', () => {
     expect(ends.length).toBeGreaterThan(0);
     for (const { c, d, at, l, port, plug } of ends) { const f = plugFit(p, d, port, at, plug, hung), id = `${c.id} przy ${d.id}`; expect(far(l[0], f.p), id).toBeLessThan(0.01); expect(off(f.tip, l), id).toBeLessThan(1.5); for (const v of l) for (const x of v) expect(Number.isFinite(x), id).toBe(true); }

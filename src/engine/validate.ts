@@ -1,5 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import { buildGrid, clamps, OK } from './grid';
+import { alike, wired } from './outlets';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
 import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
@@ -16,7 +17,14 @@ const k = (c: Cell) => `${c[0]},${c[1]}`;
  * więc wychwytuje jego błędy. Pusta lista oznacza układ możliwy do zbudowania.
  */
 export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
-  const err: string[] = [], g = buildGrid(pr, pack), cab = new Map(pr.cables.map(c => [c.id, c]));
+  const err: string[] = [];
+  // gniazda wybrane przez układ: tylko takie same na tej samej listwie, bez dubli i nigdy wbrew osobie
+  for (const [id, port] of Object.entries(s.ports ?? {})) {
+    const c = pr.cables.find(q => q.id === id), d = c && pr.devices.find(q => q.id === c.from.device), a = d?.ports.find(q => q.id === c!.from.port), b = d?.ports.find(q => q.id === port);
+    if (!d || !a || !b || c!.from.kept || !alike(d, a, b)) err.push(`${id}: cannot move to outlet ${port}`);
+    else if (wired(pr, s).cables.some(q => q.id !== id && [q.from, q.to].some(e => e.device === d.id && e.port === port))) err.push(`${id}: outlet ${port} is taken`);
+  }
+  pr = wired(pr, s); const g = buildGrid(pr, pack), cab = new Map(pr.cables.map(c => [c.id, c]));
   const cells = new Set(s.cells.map(k)), plateOf = new Map<string, string>(), P = pack.pitch, W = s.width;
   for (const c of s.cells) if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`cell ${k(c)} is on an obstacle or off the grid`);
 

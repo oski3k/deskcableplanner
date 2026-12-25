@@ -1,6 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import { cellMid, clamps, OK, type Grid } from './grid';
 import { floorZ } from './heights';
+import { assign, openOutlets, wired } from './outlets';
 import type { Area, BundleInst, Cable, Device, DropInst, HolderPlan, Issue, P3, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
 import { cosSin, monitorParts, outline, polyHit, quarter, rectPoly, rotOf, segPoly, toDesk, type Pt } from './shape';
 import { DX, DY, fits, grow, overlap, polyLen, rng, segHits, SIDES } from './util';
@@ -90,7 +91,7 @@ export function inArea(pr: Project, r: Rect, a: Area): boolean {
   const [h, v] = a.split('-'), third = (k: string, c: number, all: number) => (k === 'left' || k === 'front' ? c <= all / 3 : k === 'right' || k === 'back' ? c >= all * 2 / 3 : c > all / 3 && c < all * 2 / 3);
   return third(h, r.x + r.w / 2, pr.desk.width) && third(v, r.y + r.d / 2, pr.desk.depth);
 }
-export interface Placement { placed: Map<string, PlacedDevice>; issues: Issue[]; used: Uint8Array; plug: Uint8Array; /** wspólne zejścia do podłogi i ściany */ drops?: DropInst[]; /** plecionki i powody, dla których któryś kabel do nich nie trafił */ bundles?: BundleInst[]; left?: Map<string, string> }
+export interface Placement { placed: Map<string, PlacedDevice>; issues: Issue[]; used: Uint8Array; plug: Uint8Array; /** wspólne zejścia do podłogi i ściany */ drops?: DropInst[]; /** plecionki i powody, dla których któryś kabel do nich nie trafił */ bundles?: BundleInst[]; left?: Map<string, string>; /** gniazda listew inne niż w projekcie, zob. `wired` */ ports?: Record<string, string>; /** kable zostają w gniazdach z projektu */ stick: boolean }
 
 const markCells = (g: Grid, r: Rect, f: (k: number) => void, tol = 0.5) => {
   for (let j = Math.max(0, Math.floor((r.y - g.oy + tol) / g.p)); j < Math.min(g.ny, Math.ceil((r.y + r.d - g.oy - tol) / g.p)); j++)
@@ -144,7 +145,7 @@ const plugOf = (c: Cable, id: string) => c.from.device === id ? c.plugA : c.plug
 
 /** Miejsce, w którym sprzęt się mieści, i jego ocena; mniej znaczy lepiej. */
 export interface Place { p: PlacedDevice; s: number }
-export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: number, /** sprzęt, który ma stać dokładnie tutaj zamiast szukać miejsca */ keep?: ReadonlyMap<string, PlacedDevice>, /** zbiera wszystkie miejsca sprawdzone dla sprzętu spoza keep */ seen?: Place[]): Placement {
+export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: number, /** sprzęt, który ma stać dokładnie tutaj zamiast szukać miejsca */ keep?: ReadonlyMap<string, PlacedDevice>, /** zbiera wszystkie miejsca sprawdzone dla sprzętu spoza keep */ seen?: Place[], /** nie zmieniaj gniazd listew */ stick = false): Placement {
   const issues: Issue[] = [], placed = new Map<string, PlacedDevice>();
   const used = new Uint8Array(g.nx * g.ny), plug = new Uint8Array(g.nx * g.ny), rand = rng(seed * 7919 + 17);
   const byId = new Map(pr.devices.map(d => [d.id, d]));
@@ -220,6 +221,40 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
     return n;
   };
 
+  /**
+   * Gniazda listew według kierunku kabli: każdy kabel wychodzi po tej stronie, w którą idzie, i nie okrąża listwy.
+   * Liczymy to dopiero dla gotowego ustawienia, bo wtedy wiadomo, gdzie jest drugi koniec.
+   */
+  const outlets = (): Record<string, string> | undefined => {
+    const now: Record<string, string> = {};
+    for (const d of pr.devices) {
+      const p = placed.get(d.id); if (!p || d.zone !== 'under') continue;
+      const [c, s] = cosSin(p.rot), local = (x: number, y: number): Pt => { const a = x - p.rect.x - p.rect.w / 2, b = y - p.rect.y - p.rect.d / 2; return [a * c + b * s + d.w / 2, b * c - a * s + d.d / 2]; };
+      const near = [...placed.values()].filter(q => q.id !== d.id && byId.get(q.id)!.zone === 'under').map(q => ({ d: byId.get(q.id)!, at: q })), free = clearLine(pr, near);
+      for (const { cables, ports } of openOutlets(pr, d)) {
+        const goal = cables.map(q => anchor(q, d.id)), locked = cables.map(q => pr.locks.find(l => l.kind === 'cable' && l.cables.includes(q.id)));
+        const cost = cables.map((q, i) => ports.map(o => {
+          const w = portWorld(d, o, p.rect, p.rot), [x, y] = local(w.x + (w.u?.[0] ?? 0) * q.plugA.l, w.y + (w.u?.[1] ?? 0) * q.plugA.l), stay = q.from.port === o.id ? 0 : g.p / 2, L = locked[i];
+          // zablokowana trasa ma swój początek: kabel zostaje w gnieździe, z którego da się do niej wejść, i nie ustępuje innym
+          if (L) { const [a, b] = L.cells[0], X = g.ox + (a + L.w / 2) * g.p, Y = g.oy + (b + L.w / 2) * g.p; return (stay && 1e4) + (entry(w, q.plugA.l, X, Y, L.w * g.p / 2, g.p, d, p, free) ? 0 : 1e5 + 50 * Math.hypot(...local(X, Y).map((v, k) => v - [x, y][k]) as Pt)); }
+          const t = goal[i]; if (!t) return stay;
+          // za plecami gniazda leży listwa: kabel musi ominąć ją z lewej albo z prawej
+          const [tx, ty] = local(t[0], t[1]), up = o.side === 'front' ? -1 : 1, behind = (o.side === 'front' || o.side === 'back') && (ty - (up < 0 ? 0 : d.d)) * up < 0;
+          const l = Math.abs(ty - y) + (behind ? Math.min(Math.abs(x) + Math.abs(tx), Math.abs(d.w - x) + Math.abs(d.w - tx)) : Math.abs(tx - x)), body = plugRect(w, q.plugA.l, q.plugA.w); let shut = 0;
+          if (body && !(p.rot % 90)) markCells(g, body, k => { if (used[k] || g.s[k] !== OK) shut++; }, 2);
+          // drobna dopłata za kwadrat drogi w bok układa kable w kolejności celów, więc się nie krzyżują
+          return stay + l + (tx - x) ** 2 * 1e-5 + shut * 150 + (q.owned === null ? 0 : Math.max(0, l + t[2] + q.plugA.l + q.plugB.l + 2 * pr.rules.slack - q.owned) * 8);
+        }));
+        assign(cost).forEach((k, i) => { if (ports[k].id !== cables[i].from.port) now[cables[i].id] = ports[k].id; });
+      }
+    }
+    if (!Object.keys(now).length) return undefined;
+    // miejsca na wtyczki przechodzą do nowych gniazd
+    const to = wired(pr, { ports: now }); plug.fill(0);
+    for (const d of under) { const p = placed.get(d.id); if (!p) continue; if (d.airGap > 0) markBody(d, p, d.airGap, k => { plug[k] = 1; }); for (const [pid, cs] of usedPorts(to, d.id)) { const port = d.ports.find(q => q.id === pid); if (port) for (const c of cs) markPlug(portWorld(d, port, p.rect, p.rot), p, plugOf(c, d.id), k => { plug[k] = 1; }); } }
+    return now;
+  };
+
   /** Wybrany rejon nie wyszedł: zawsze trzeba to powiedzieć. */
   const areaNote = (d: Device, p: PlacedDevice) => { if (d.area && !inArea(pr, p.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: `“${d.name}” does not fit in the chosen area, so it sits in the nearest free place.`, fix: 'Clear that area, reduce an obstacle margin, or place the device by hand.' }); };
   for (const d of under.filter(q => q.pinned)) {
@@ -271,6 +306,6 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
     if (best) { commit(d, best); areaNote(d, best); }
     else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: `There is no free space under the desk for “${d.name}” (${d.w}×${d.d} mm plus holder and plug space).`, fix: 'Restore some grid, reduce obstacle margins, or put the device on the floor.' });
   }
-  return { placed, issues, used, plug };
+  return { placed, issues, used, plug, stick, ports: stick ? undefined : outlets() };
 }
 const noHolder = (d: Device): Issue => ({ level: 'error', code: 'holder-size', refs: [d.id], text: `The holder for “${d.name}” does not fit the selected printer.`, fix: 'Choose “my own mounting” in the device settings or a larger printer.' });

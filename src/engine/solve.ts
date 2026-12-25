@@ -10,6 +10,7 @@ import { cableGroups, mixing, type Side3 } from './groups';
 import { buildGrid, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { busyCells, freePath, openLength, planCoils, planSpools, shortage } from './lengths';
 import { BELOW } from './mouths';
+import { wired } from './outlets';
 import { makePlates, firmCells, minimalCells, thinCells } from './plates';
 import { COIL_FROM, laidSpool, spoolSets, unwound, windCoil } from './spools';
 import { bendInC, bendInL, Net, occupied, type Cand, type Lead, type RCable, type Route, type Weights } from './router';
@@ -114,7 +115,7 @@ interface Draft { placement: Placement; net: Net; lat: Lattice; routes: Map<stri
 const TIES = new WeakMap<Placement, Map<string, ReturnType<typeof planBundles>>>();
 /** Układ z plecionkami i wspólnymi zejściami. Kabel, który przez wspólną drogę nie dochodzi albo nie sięga, wraca na własną drogę. */
 function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preference, seed: number, pl: Placement, /** układ sprzed przestawienia sprzętu: jego trasy zostają wszędzie tam, gdzie nadal pasują */ old?: Draft, way = old?.ties ?? seed): Draft {
-  const skip = new Set<string>(old?.shed?.skip), len = (r: Route) => (r.nodes.length - 1) * W * g.p + r.a.run + r.b.run, lack = (d: Draft, id: string) => { const r = d.routes.get(id); return r ? shortage(pr.cables.find(q => q.id === id)!, len(r), pr.rules.slack) : 2; };
+  pr = wired(pr, pl); const skip = new Set<string>(old?.shed?.skip), len = (r: Route) => (r.nodes.length - 1) * W * g.p + r.a.run + r.b.run, lack = (d: Draft, id: string) => { const r = d.routes.get(id); return r ? shortage(pr.cables.find(q => q.id === id)!, len(r), pr.rules.slack) : 2; };
   // spięty kabel, który sięga na styk, zostaje w plecionce: układ i tak o tym mówi
   const snug = (d: Draft) => new Set((d.placement.bundles ?? []).flatMap(b => b.cables).filter(id => lack(d, id) === 1)).size;
   const bad = (d: Draft) => d.rough.failed * 1000 + d.rough.short * 10 + d.rough.tight - snug(d) + [...(d.placement.drops ?? []), ...(d.placement.bundles ?? [])].flatMap(q => q.cables).filter(id => d.direct.get(id)?.why === 'short').length * 10; let best: Draft | null = null;
@@ -135,7 +136,7 @@ function draft(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preferen
   return best!;
 }
 function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Preference, seed: number, pl: Placement, /** gotowe trasy do dalszego szlifowania zamiast układania od zera */ from?: Map<string, Route>, /** szlif nie może wyprowadzić na blat ani przed kolana więcej niż tyle: sito wariantów i tak by to odrzuciło */ room = Infinity, /** sprzęt stoi inaczej niż przy tych trasach; bar: ocena układu do pobicia */ moved: { bar: number } | null = null): Draft {
-  const lat = lattice(g, W), N = lat.mx * lat.my;
+  pr = wired(pr, pl); const lat = lattice(g, W), N = lat.mx * lat.my;
   const avail = new Uint8Array(N), blocked = (bad: (k: number) => boolean) => { const a = new Uint8Array(N); for (let n = 0; n < N; n++) { const i = (n % lat.mx) * W, j = ((n / lat.mx) | 0) * W; for (let b = 0; b < W; b++) for (let c = 0; c < W; c++) if (bad((j + b) * g.nx + i + c)) a[n] = 1; } return a; };
   const no = blocked(k => g.s[k] !== OK || pl.used[k] === 1 || pl.plug[k] === 1); for (let n = 0; n < N; n++) avail[n] = no[n] ? 0 : 1;
   const Hmax = maxHeight(pr, pack), inner = pack.channel.innerWidth(W), cap = pack.channel.innerArea(W, Hmax) * fillLimit(pr), curves = [...pack.channel.curves].sort((a, b) => a - b);
@@ -403,7 +404,7 @@ function stow(pr: Project, g: Grid, pack: SystemPack, d: Pick<Draft, 'placement'
 }
 
 function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preference, id: string, cache: Map<string, PlateInst[]>): Solution {
-  const okCell = (k: number) => g.s[k] === OK;
+  pr = wired(pr, d.placement); const okCell = (k: number) => g.s[k] === OK;
   const holders: HolderInst[] = []; const placed = [...d.placement.placed.values()];
   for (const p of placed) p.holder?.parts.forEach(q => holders.push({ id: `U${holders.length + 1}`, device: p.id, spec: p.holder!.spec, pair: p.holder!.pair, rect: q.rect, closed: q.closed, snaps: q.holes.map(([x, y]) => [Math.round((x - g.ox) / g.p - 0.5), Math.round((y - g.oy) / g.p - 0.5)] as Cell), mass: pack.holder.mass(p.holder!.spec) }));
   const drops = (d.placement.drops ?? []).map(q => ({ ...q, cables: q.cables.filter(id => { const r = d.routes.get(id), x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2; return !!r && [...r.a.path, ...r.b.path].some(p => p[2] === q.foot && p[0] === x && p[1] === y); }) })).filter(q => q.cables.length).map((q, i) => ({ ...q, id: `Z${i + 1}` }));
@@ -467,7 +468,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   if (longest) issues.push({ level: 'info', code: 'depth', text: `The lowest point of the cable parts is ${mm(pack.plate.thickness + sys.standoff + longest)} below the desktop.` });
   const metrics: Metrics = { cableLength: routes.reduce((s, r) => s + r.length, 0), bends: routes.reduce((s, r) => s + r.bends, 0), parts: plates.length + ch.list.length + holders.length + spools.length + drops.reduce((s, q) => s + (q.links ? q.links + 2 : 0), 0), filament: bom.reduce((s, r) => s + r.mass * r.qty, 0) };
   const nx = g.nx, ok = !d.failed.length && !issues.some(i => i.level === 'error' && ['device-pinned', 'device-place', 'holder-size', 'printer', 'printer-plate', 'grid-empty', 'too-short'].includes(i.code));
-  return { id, lean: pr.rules.minimalGrid, twin: null, title: d.W > 1 ? 'Wide, flat channels' : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom };
+  return { id, lean: pr.rules.minimalGrid, twin: null, title: d.W > 1 ? 'Wide, flat channels' : PREF_TITLE[pref], preference: pref, width: d.W, ok, devices: placed, routes, channels: ch.list, plates, holders, spools, drops, bundles, cells: [...cells].sort((a, b) => a - b).map(k => [k % nx, (k / nx) | 0] as Cell), issues, failed: d.failed, metrics, bom, ...(d.placement.ports ? { ports: d.placement.ports } : {}) };
 }
 
 export function solve(pr: Project, onProgress: (p: number) => void = () => {}, seeds = SEEDS): SolveResult {
@@ -494,18 +495,21 @@ function settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference,
   const own = pr.devices.filter(q => q.zone === 'under' && !q.pinned && d.placement.placed.has(q.id) && pr.cables.some(c => c.from.device === q.id || c.to.device === q.id)); let best = d, shots = 0;
   for (;;) {
     const was = best;
+    // gniazda listwy według kierunku kabli albo te z projektu: szacunek z ustawienia bywa gorszy, gdy kable zagradzają sobie drogę, więc rozstrzyga cały układ
+    const flip = placeDevices(pr, g, pack, 0, best.placement.placed, undefined, !best.placement.stick);
+    if (flip.ports || best.placement.ports) { const t = draft(pr, g, pack, d.W, p, seed, flip, best); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t; }
     // plecionka zdjęta w szkicu mogła przegrać tylko z ustawieniem sprzętu, więc próbujemy spiąć ją z powrotem. Najpierw to, bo plecionkę wybrała osoba, a prób przestawiania jest ograniczona liczba
     for (let v = 0; v < WAYS && best.shed?.loose.size; v++) {
       if (shots++ >= limit) return best; const again: Draft = { ...best, shed: { skip: best.shed.skip, loose: new Set() } }, all = Array.from({ length: pr.bundles.length }, (_, k) => v * WAYS ** k).reduce((a, b) => a + b, 0);
-      const t = draft(pr, g, pack, d.W, p, seed, placeDevices(pr, g, pack, 0, best.placement.placed), again, all); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
+      const t = draft(pr, g, pack, d.W, p, seed, placeDevices(pr, g, pack, 0, best.placement.placed, undefined, best.placement.stick), again, all); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
     }
     for (const q of own) for (const at of places(pr, g, pack, best, q.id)) {
-      if (shots++ >= limit) return best; const keep = new Map(best.placement.placed).set(q.id, at), pl = placeDevices(pr, g, pack, 0, keep); if (pl.issues.length > d.placement.issues.length) continue;
+      if (shots++ >= limit) return best; const keep = new Map(best.placement.placed).set(q.id, at), pl = placeDevices(pr, g, pack, 0, keep, undefined, best.placement.stick); if (pl.issues.length > d.placement.issues.length) continue;
       const t = draft(pr, g, pack, d.W, p, seed, pl, best); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
     }
     for (let k = 0; k < (best.placement.bundles?.length ?? 0); k++) for (let v = 1; v < WAYS; v++) {
       if (shots++ >= limit) return best; const unit = WAYS ** k, now = best.ties ?? 0, digit = Math.floor(now / unit) % WAYS, way = now + ((digit + v) % WAYS - digit) * unit;
-      const t = draft(pr, g, pack, d.W, p, seed, placeDevices(pr, g, pack, 0, best.placement.placed), best, way); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
+      const t = draft(pr, g, pack, d.W, p, seed, placeDevices(pr, g, pack, 0, best.placement.placed, undefined, best.placement.stick), best, way); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
     }
     if (best === was) break;
   }
@@ -519,7 +523,7 @@ export function solveWith(pr: Project, pack: SystemPack, onProgress: (p: number)
   const plan = lockW ? prefs.slice(0, 3).map(p => ({ p, W: lockW })) : [...prefs.map(p => ({ p, W: 1 })), ...pack.channel.widths.filter(w => w > 1).slice(0, 1).map(W => ({ p: first, W }))];
   const pool: Draft[] = []; let done = 0; const total = plan.length * seeds;
   const placements: Placement[] = [], plateCache = new Map<string, PlateInst[]>();
-  for (const { p, W } of plan) for (let k = 0; k < seeds; k++) { pool.push(draft(pr, g, pack, W, p, k, placements[k] ??= placeDevices(pr, g, pack, k))); onProgress(++done / total * 0.5); }
+  for (const { p, W } of plan) for (let k = 0; k < seeds; k++) { pool.push(draft(pr, g, pack, W, p, k, placements[k] ??= placeDevices(pr, g, pack, k, undefined, undefined, k % 2 === 1))); onProgress(++done / total * 0.5); }
   const cellsOf = (d: Draft) => new Set(d.channels.flatMap(c => c.cells.map(String)));
   const same = (a: Set<string>, b: Set<string>) => { let k = 0; a.forEach(x => { if (b.has(x)) k++; }); return a.size + b.size === 0 ? 1 : k / (a.size + b.size - k); };
   // kilka najlepszych szkiców szlifujemy dłużej

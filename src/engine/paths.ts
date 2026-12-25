@@ -3,6 +3,7 @@ import { portWorld, topLead, type Placement } from './devices';
 import { channelZ, floorZ } from './ends';
 import { freePath } from './lengths';
 import type { Grid } from './grid';
+import { wired } from './outlets';
 import { bestArc, rounded } from './bend';
 import { bundleOf } from './bundles';
 import { plugged, sketchUnder, tieLine } from './plugs';
@@ -62,10 +63,10 @@ function lead(face: P3, out: readonly [number, number], tip: P3, prev: P3): P3[]
   return Array.from({ length: n + 1 }, (_, i): P3 => { const t = i / n, s = 1 - t, p = [0, 1, 2].map(k => face[k] * s ** 3 + 3 * a[k] * s * s * t + 3 * b[k] * s * t * t + tip[k] * t ** 3); return [p[0], p[1], Math.min(top, p[2] - sag * Math.sin(Math.PI * t))]; });
 }
 /** Przebieg plecionki: ta sama linia, po której w jej środku biegną kable. */
-export const bundleShape = (pr: Project, s: Pick<Solution, 'devices'>, b: BundleInst): P3[] => smooth(hang(tieLine(pr, s, b)));
+export const bundleShape = (pr: Project, s: Pick<Solution, 'devices' | 'ports'>, b: BundleInst): P3[] => smooth(hang(tieLine(wired(pr, s), s, b)));
 /** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
 export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
-  const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack);
+  pr = wired(pr, s); const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack);
   s.routes.forEach((r, ri) => {
     const c = pr.cables.find(q => q.id === r.id); if (!c) return;
     const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), ties = [c.from, c.to].map(e => bundleOf(s, e.device, c.id)), tied = ties.map(b => !!b), hung = -(pack.plate.thickness + pack.holder.back), turned = (l: P3[]) => [...l].reverse();

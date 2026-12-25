@@ -46,7 +46,7 @@ export interface Device {
   /** ramię monitora: środek zacisku na tylnej krawędzi blatu i miejsce, które zacisk zajmuje od spodu */ arm: { x: number; w: number; d: number } | null;
 }
 export interface Plug { w: number; h: number; l: number }
-export interface End { device: string; port: string }
+export interface End { device: string; port: string; /** gniazdo listwy wskazała osoba, więc układ go nie zmienia; bez tego silnik wybiera spośród takich samych gniazd */ kept?: true }
 export interface Cable {
   id: string; name: string; kind: CableKind; from: End; to: End;
   diameter: number; minBend: number; /** promień podał użytkownik, więc trzymamy się go także na szpuli; bez tego to wartość typowa dla rodzaju kabla */ bendKnown?: boolean; plugA: Plug; plugB: Plug; /** długość kabla, który użytkownik ma; null: jeszcze nieznana */ owned: number | null; color: string;
@@ -115,5 +115,6 @@ export interface Solution {
   /** czy płytki są tylko tam, gdzie coś trzymają */ lean: boolean; /** ten sam układ z drugą siatką: pełną albo oszczędną */ twin: Solution | null;
   devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[]; bundles: BundleInst[];
   cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
+  /** gniazda listwy inne niż w projekcie: kabel i port. Projekt z tymi gniazdami daje `wired` */ ports?: Record<string, string>;
 }
 export interface SolveResult { solutions: Solution[]; issues: Issue[] }
