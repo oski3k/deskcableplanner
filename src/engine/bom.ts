@@ -1,5 +1,5 @@
 import type { ChannelSpec, SystemPack } from '../systems/types';
-import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, SpoolInst } from './types';
+import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, Solution, SpoolInst } from './types';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
 export const channelKey = (s: ChannelSpec) => `K:${s.kind}:${s.w}:${s.h}:${s.len ?? ''}:${s.lx ?? ''}x${s.ly ?? ''}:${s.r ?? ''}:${cutKey(s)}`;
@@ -11,6 +11,8 @@ export const spoolKey = (s: Pick<SpoolInst, 'spec'>) => `S:${s.spec.n}`;
 export const dropParts = (q: DropInst, pack: SystemPack): [string, number][] => q.kind === 'sleeve' ? [[`Z:sleeve:${q.d}:${q.length}`, 1]] : [['Z:link', q.links], ['Z:top', 1], ['Z:foot', 1], ['Z:screw', pack.drop.chain.screws]];
 
 export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
+/** Opaski na rzep: jedna na każdy zwój bez szpuli i po jednej na oba końce plecionki. */
+export const straps = (s: Pick<Solution, 'routes' | 'bundles'>) => s.routes.filter(q => q.coil && !q.coil.spools.length).length + 2 * s.bundles.length;
 
 /** Lista powstaje z tych samych instancji, z których rysowany jest model 3D. */
 export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = []): BomRow[] {
