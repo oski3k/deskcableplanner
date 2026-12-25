@@ -54,6 +54,13 @@ describe('szpula na nadmiar kabla', () => {
     const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!, dev = p.devices.find(d => d.id === m.to.device)!; dev.watts = 40; const low = coolLength(p, pack, m, big); dev.watts = 450; expect(coolLength(p, pack, m, big)).toBeLessThan(low); expect(coolLength(p, pack, p.cables.find(c => c.kind !== 'power')!, big)).toBe(Infinity);
   });
   it('za niski limit wysokości: luźny zwój i podpowiedź', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spools: [], why: 'low' }); expect(codes(s)).toContain('spool-low'); });
+  it.each([false, true])('luźny zwój leży przy kanale albo uchwycie, a instrukcja mówi, przy którym (oszczędna siatka: %s)', lean => {
+    const p = benchProject(); p.rules.hide = false; p.rules.minimalGrid = lean; let n = 0;
+    for (const s of solve(p, undefined, 1).solutions) { expect(validate(p, s, pack)).toEqual([]); const st = instructions(p, s, pack);
+      for (const r of s.routes) if (r.coil?.at) { const { tie } = r.coil, l = st.find(x => x.cables[0] === r.id)!.lines.find(q => q.includes('left over'))!; if (!tie) { expect(codes(s)).toContain('coil-loose'); expect(l).toContain('adhesive cable clip'); continue; } n++; expect([...s.channels, ...s.holders].some(c => c.id === tie)).toBe(true); expect(l).toContain(` ${tie},`); } }
+    expect(n).toBeGreaterThan(2);
+  });
+  it('walidator widzi zwój, którego nie ma do czego przypiąć', () => { const p = one('usbc', 3000, q => { q.rules.hide = false; }), s = best(p), bad = (f: (c: NonNullable<Solution['routes'][0]['coil']>) => void) => { const t = structuredClone(s); f(t.routes[0].coil!); return validate(p, t, pack).length; }; expect(s.routes[0].coil!.tie).toMatch(/^[KU]\d+$/); expect(bad(c => { c.tie = null; })).toBe(1); expect(bad(c => { c.tie = 'K99'; })).toBe(1); });
   it('wolny kabel do szpuli nie przechodzi nad inną szpulą', () => {
     const p = benchProject(); for (const s of solve(p, undefined, 2).solutions) {
       expect(validate(p, s, pack)).toEqual([]); const g = buildGrid(p, pack), lines = cableShapes(p, s, g, pack);

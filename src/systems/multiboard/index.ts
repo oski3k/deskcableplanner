@@ -126,12 +126,12 @@ export const multiboard: SystemPack = {
     },
   },
   screw: {
-    length: D.screwLength.v, seat: D.screwSeat.v,
-    info: {
-      name: 'Wood screw 4.0 × 15 mm (#8 × 5/8")', size: '4×15', author: '', licence: '', source: 'mb-mounting', certainty: 'documented',
+    length: D.screwLength.v, seat: D.screwSeat.v, margin: D.screwMargin.v, lengths: [D.screwShort.v, D.screwLength.v],
+    info: l => ({
+      name: l === D.screwLength.v ? 'Wood screw 4.0 × 15 mm (#8 × 5/8")' : `Wood screw 4.0 × ${l} mm`, size: `4×${l}`, author: '', licence: '', source: l === D.screwLength.v ? 'mb-mounting' : 'own', certainty: l === D.screwLength.v ? 'documented' : 'assumed',
       where: 'Hardware store', settings: [],
       print: 'Drill a shallow pilot hole.',
-    },
+    }),
   },
   holder: {
     wall: 2, base: 3, back: D.holderBack.v, slack: 0.6, holeInset: 13.494, maxSingleDepth: 120, minGrip: 30,
@@ -157,7 +157,7 @@ export const multiboard: SystemPack = {
       link: { size: { x: D.chainOuterW.v, y: D.chainLinkLength.v, z: D.chainOuterH.v }, mass: linkMass, info: chainInfo('Cable chain, link', `${D.chainInnerW.v}×${D.chainInnerH.v} mm`) },
       top: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo('Cable chain, deskside base', 'deskside base') },
       foot: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo('Cable chain, floorside base', 'floorside base') },
-      screw: { name: 'Wood screw 4.0 × 20 mm', size: '4×20', author: '', licence: '', source: 'own', certainty: 'assumed', where: 'Hardware store', settings: [], print: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' },
+      screw: { length: D.chainScrew.v, seat: D.chainScrewSeat.v, margin: D.screwMargin.v, lengths: [D.chainScrewShort.v, D.chainScrew.v], info: l => ({ name: `Wood screw 4.0 × ${l} mm`, size: `4×${l}`, author: '', licence: '', source: 'own', certainty: 'assumed', where: 'Hardware store', settings: [], print: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' }) },
     },
     sleeve: (d, length): PartInfo => ({
       name: 'Hook-and-loop cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],

@@ -1,4 +1,5 @@
 import type { SystemPack } from '../systems/types';
+import { screwFor } from './screws';
 import type { Cell, Device, Issue, Project, Rect } from './types';
 import { grow, overlap } from './util';
 
@@ -74,7 +75,7 @@ export function gridIssues(pr: Project, g: Grid, pack: SystemPack): Issue[] {
     const small = isl.slice(1).reduce((s, c) => s + c.length, 0);
     out.push({ level: 'warn', code: 'grid-islands', text: `The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`, fix: 'Restore connecting cells or remove the detached part.' });
   }
-  const need = pack.screw.length - pack.screw.seat;
-  if (pr.desk.thickness < need + 3) out.push({ level: 'warn', code: 'screw-long', text: `A ${pack.screw.length} mm screw may go through a ${pr.desk.thickness} mm desktop (it enters about ${need} mm).`, fix: 'Use shorter screws and test the depth first.' });
+  const q = screwFor(pack.screw, pr.desk.thickness);
+  if (!q.safe) out.push({ level: 'warn', code: 'screw-long', text: `Even a ${q.length} mm screw may go through a ${pr.desk.thickness} mm desktop (it enters about ${q.enters} mm).`, fix: 'Measure the desktop and test the depth on a spare piece. If the tip would come through, do not screw plates to this desk.' });
   return out;
 }

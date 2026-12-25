@@ -97,24 +97,33 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
   return { why, spools: top.done.map(({ s, end }) => { s.cells.forEach(([i, j]) => { busy[j * g.nx + i] = 1; }); return { s, end }; }) };
 }
 
-/** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału. */
-export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy }: Busy, W: number) {
+/** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału.
+ * hold: pola kanałów i uchwytów z ich numerami. Między nimi a płytką jest szczelina na opaskę, a sama płytka leży płasko na blacie, więc zwoju nie utrzyma. Dlatego zwój stoi tuż przy kanale albo uchwycie, a dopiero gdy się nie da, gdzie indziej. */
+export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy }: Busy, W: number, hold: Map<number, { id: string; cables: string[] }> | null = null) {
+  // pole przed cudzym wylotem zostaje wolne, żeby zwój przy kanale go nie zatkał
+  const gate = new Map<number, Set<string>>(); if (hold) for (const r of routes) for (const e of [r.exitA, r.exitB]) if (e) for (let u = 0; u < W; u++) for (const [i, j] of [[e[0] + W, e[1] + u], [e[0] - 1, e[1] + u], [e[0] + u, e[1] + W], [e[0] + u, e[1] - 1]]) if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) gate.set(j * g.nx + i, (gate.get(j * g.nx + i) ?? new Set<string>()).add(r.id));
+  /** Czego zwój na polach (i, j)…n × n może się trzymać: najdłuższy wspólny bok, a przy równych własny kanał kabla. */
+  const tieAt = (id: string, i: number, j: number, n: number): string | null => {
+    const len = new Map<string, number>(); for (let v = 0; v < n; v++) for (const [a, b] of [[i - 1, j + v], [i + n, j + v], [i + v, j - 1], [i + v, j + n]]) { const h = a >= 0 && b >= 0 && a < g.nx && b < g.ny ? hold!.get(b * g.nx + a) : undefined; if (h) len.set(h.id, (len.get(h.id) ?? (h.cables.includes(id) ? 0.5 : 0)) + 1); }
+    return [...len].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null;
+  };
   for (const r of routes) {
     const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil) continue;
     const spare = c.owned - r.needed, refs = coilRefs(pr, g, r, W);
     const least = leastRadius(c), wide = Math.min(least * 1.6, Math.max(least, spare / (2 * Math.PI * 5)));
     const avoid = pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id)); let best = null as Coil | null, bs = Infinity;
-    for (const R of wide > least + 1 ? [wide, least] : [least]) {
+    for (const firm of hold ? [true, false] : [false]) { if (best) break; for (const R of wide > least + 1 ? [wide, least] : [least]) {
       const loops = Math.max(1, Math.round(spare / (2 * Math.PI * R))), n = Math.ceil((2 * R + (Math.ceil(Math.sqrt(loops)) + 1) * c.diameter + 4) / g.p);
       for (let j = 0; j + n <= g.ny; j++) for (let i = 0; i + n <= g.nx; i++) {
         const x = g.ox + (i + n / 2) * g.p, y = g.oy + (j + n / 2) * g.p; let near = refs[0], d = Infinity; for (const q of refs) { const e = Math.hypot(q.p[0] - x, q.p[1] - y); if (e < d) { d = e; near = q; } }
         if (d > n * g.p / 2 + 200) continue; const s = d + Math.max(0, pr.desk.depth * 0.45 - y) * 0.4; if (s >= bs) continue;
-        let free = true; for (let v = 0; v < n && free; v++) for (let u = 0; u < n; u++) if (busy[(j + v) * g.nx + i + u]) { free = false; break; }
+        let free = true; for (let v = 0; v < n && free; v++) for (let u = 0; u < n; u++) { const k = (j + v) * g.nx + i + u, q = firm ? gate.get(k) : undefined; if (busy[k] || (q && [...q].some(o => o !== r.id))) { free = false; break; } }
         const box = { x: g.ox + i * g.p, y: g.oy + j * g.p, w: n * g.p, d: n * g.p }; if (!free || avoid.some(z => overlap(z, box, 1))) continue;
-        bs = s; best = { end: near.end, at: [x, y], r: R, loops, spare, box, spools: [], left: 0, why: null };
+        const tie = firm ? tieAt(r.id, i, j, n) : null; if (firm && !tie) continue;
+        bs = s; best = { end: near.end, at: [x, y], r: R, loops, spare, box, spools: [], left: 0, tie, why: null };
       }
       if (best) break;
-    }
+    } }
     r.coil = best ?? { end: 'a', at: null, r: least, loops: Math.max(1, Math.round(spare / (2 * Math.PI * least))), spare, box: null, spools: [], left: 0, why: null };
     if (best?.box) { const b = best.box, n = Math.round(b.w / g.p), i0 = Math.round((b.x - g.ox) / g.p), j0 = Math.round((b.y - g.oy) / g.p); for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) busy[(j0 + v) * g.nx + i0 + u] = 1; }
   }
@@ -148,6 +157,8 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
   say('room', 'No room for a spool', 'There are no free 3×3 cells next to the route. Move the gear under the desk or keep the loose coil.');
   say('low', 'The spool is too tall', 'The spool is taller inside than your tallest-channel limit, and nothing under the desk hangs lower than it. Raise that limit in the rules if there is room under the desk.');
   const bent = long.filter(r => r.coil!.spools.length && r.coil!.r < cab.get(r.id)!.minBend); if (bent.length) out.push({ level: 'info', code: 'spool-bend', refs: [bent[0].id], text: `Bent tighter on the spool than in the channels: ${bent.map(r => `“${cab.get(r.id)!.name}” to ${mm(r.coil!.r)}`).join(', ')}.`, fix: 'We do not know your cable’s bend radius, so we assumed 4 diameters, and for mains leads 3 diameters on the inside, as in a fixed installation. Check with the maker that your cable can take it.' });
-  if (lost.length) out.push({ level: 'warn', code: 'coil-place', refs: [lost[0].id], text: `There is no room under the desk for the coil of: ${lost.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`, fix: 'Leave the spare length outside the desk or use a shorter cable.' });
+  if (lost.length) out.push({ level: 'warn', code: 'coil-place', refs: [lost[0].id], text: `There is no room under the desk for the coil of: ${lost.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`, fix: `Strap the spare length next to one of its devices, outside the desk.${lost.some(r => shopLength(r.needed) < cab.get(r.id)!.owned!) ? ` Or use a shorter cable: ${lost.filter(r => shopLength(r.needed) < cab.get(r.id)!.owned!).map(r => `${mm(shopLength(r.needed))} is enough for “${cab.get(r.id)!.name}”`).join(', ')}.` : ''}` });
+  const stray = long.filter(r => r.coil!.at && !r.coil!.spools.length && !r.coil!.tie);
+  if (stray.length) out.push({ level: 'info', code: 'coil-loose', refs: [stray[0].id], text: `No channel or holder to strap the coil to: ${stray.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`, fix: 'Hold the strap with an adhesive cable clip under the desk, or use a shorter cable.' });
   return out;
 }

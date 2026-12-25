@@ -57,6 +57,7 @@ Stan na 2026-12-25.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
   Gdy nie sięga kanałem, próbuje krótszej drogi poza kanałem. Gdy i to nie wystarcza, układ ma błąd z brakującą długością i radą, co kupić
   albo z którym kablem zamienić. Nadmiar od 300 mm trafia na szpule, a gdy się nie da, w luźny zwój pod blatem. Gdy nie ma miejsca i na zwój, aplikacja to mówi.
+- Luźny zwój leży tuż przy kanale albo uchwycie (`tie` w `Coil`), a instrukcja podaje jego numer: opaska przechodzi szczeliną za tą częścią. Płytka leży płasko na blacie, więc zwoju nie utrzyma. Gdy obok nic nie ma, uwagi (`coil-loose`) i instrukcja mówią o uchwycie samoprzylepnym.
 - Szpule: Underware Cable Spool 3×3 i 3×6 (JoshPrints, MakerWorld). Szpula stoi na trasie: kabel wchodzi prostym bokiem, nawija się i idzie dalej
   kanałem. Każda szpula zawija jeden kabel. Inne kable, które wolno prowadzić razem, mogą przez nią najwyżej przejść prosto, więc dwie szpule obok
   siebie obsługują dwa kable. Duży nadmiar dzieli się na 2–4 szpule. Dopiero gdy na trasie nie ma miejsca, szpula staje obok, na wylocie kanału.
@@ -67,6 +68,10 @@ Stan na 2026-12-25.
   urządzenia też łączy kanał, a wprost idą tylko wtedy, gdy się nie mieści. Kable są przez to dłuższe (o około 15% na losowych biurkach), a zakrętów jest więcej.
 - Zejścia do podłogi i ściany (`src/engine/drops.ts`): kable, które wolno prowadzić razem, schodzą wspólnie. Przy biurku z regulacją, gdy wtyczki
   przechodzą przez ogniwo, jest to łańcuch, w pozostałych przypadkach osłona na rzep. Kabel za krótki na wspólne zejście zostaje poza nim i jest w uwagach.
+  Kabel, który przez wspólne zejście nadkładałby ponad metr (`FAR`), dostaje własną osłonę blisko siebie, na przykład gniazdko sieciowe tuż za routerem.
+- Długość wkrętów zależy od grubości blatu (`src/engine/screws.ts`): zwykłe 15 mm, a przy cienkim blacie 12 mm, tak samo na liście, w instrukcji i w modelu. Gdy i ten mógłby przebić blat, mówią o tym lista, instrukcja i uwagi. Do łańcucha 20 albo 16 mm. Krótsze długości i 3 mm zapasu pod czubkiem to nasze założenia (`dims.ts`).
+- Kolejność wariantów ustala na końcu `firstOf` w `solve.ts` na gotowych układach z obiema siatkami: pierwszy zostaje układ najlepszy dla celu osoby, chyba że podobny ma wyraźnie mniej ostrzeżeń, części lub filamentu, a niczego więcej. `nameThem` nadaje nazwy, które mówią, w czym wariant jest najlepszy, i się nie powtarzają. Liczby do porównania w `Solution`: `metrics`, `warnings`, `exposed`.
+- Zmiana wymiarów biurka usuwa punkty przejścia i blokady spoza siatki i mówi o tym (`fitDesk` w `connect.ts`). Jeśli taki punkt przyjdzie z pliku, układ zgłasza błąd z nazwą kabla.
 - Szpule, kanały między sąsiadami i zejścia włącza „Schowaj zapas i zejścia kabli” w siatce pod blatem (domyślnie tak). Po wyłączeniu wracają zwoje na opasce.
 - Plecionki (`src/engine/bundles.ts`): co najmniej dwa kable z jednego sprzętu można spiąć w oplot. Idą wtedy razem i mijają blat w jednym
   miejscu: przez przelotkę, za tylną krawędzią albo prosto z podłogi pod blat. Rozchodzą się dopiero przy kanałach. Aplikacja proponuje to w kroku Kable

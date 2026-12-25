@@ -28,4 +28,11 @@ describe('stan projektu', () => {
     expect(p.locks).toEqual([]); expect(p.rules.pairs).toEqual([{ a: b.id, b: c.id, rule: 'apart' }]); expect(p.avoid.map(z => z.id)).toEqual(['z2']); expect(p.bundles).toEqual([{ device: dev, cables: [b.id, c.id] }]);
     s().undo(); expect(s().project.locks).toHaveLength(1); expect(s().project.avoid).toHaveLength(2);
   });
+  it('węższe biurko zabiera punkty i blokady spoza siatki i mówi o tym, a pisanie w polu niczego nie kasuje po drodze', () => {
+    const [a, b] = s().project.cables, w = s().project.desk.width, size = (v: number, tag = '') => s().edit(p => ({ ...p, desk: { ...p.desk, width: v } }), tag);
+    s().edit(p => ({ ...p, cables: p.cables.map(c => (c.id === a.id ? { ...c, via: [[3, 5], [Math.floor(w / 25) - 1, 5]] } : c)), locks: [{ id: 'l1', kind: 'cable', cables: [b.id], cells: [[30, 5], [Math.floor(w / 25) - 1, 5]], w: 1 }] }));
+    const before = s().project; size(w - 1, 'w'); size(130, 'w'); expect(s().project.locks).toEqual([]); size(w, 'w'); expect(s().project.cables).toEqual(before.cables); expect(s().project.locks).toEqual(before.locks); expect(s().msg).toBeNull();
+    size(w - 200); expect(s().project.cables.find(c => c.id === a.id)!.via).toEqual([[3, 5]]); expect(s().project.locks).toEqual([]); expect(s().msg).toContain(a.name); expect(s().msg).toContain(b.name); expect(s().msg).toContain('1 waypoint');
+    s().undo(); expect(s().project.locks).toHaveLength(1);
+  });
 });
