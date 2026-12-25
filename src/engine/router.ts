@@ -70,7 +70,7 @@ export class Net {
   /** prosty bok szpuli: 1 zwykłe pole, 2 pole trzymające odstęp od sąsiednich kształtów */ readonly wound: Uint8Array; /** szpula stojąca na polu i kabel, który zawija */ readonly winder = new Map<number, { id: string; room: number }>();
   /** sąsiedzi każdego węzła, -1 poza siatką */ private readonly next: Int32Array;
   /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
-  private used: number[] = [];
+  private used: number[] = []; /** trasy, z których stoi sieć, i czy da się z nich złożyć elementy */ private laid: [string, Route][] = []; private sound = true;
   private dist = new Float64Array(0); private prev = new Int32Array(0); /** kolejka szukania i kolejka odległości liczonych wstecz od wtyczki */ private readonly ahead = new Heap(); private readonly behind = new Heap();
   /** tablice robocze szukania, używane wciąż od nowa */ private readonly stepK: Float64Array; private readonly passQ: Int8Array; private readonly passK: Float64Array;
   readonly rmax: number;
@@ -109,14 +109,17 @@ export class Net {
     return out;
   }
 
-  /** Buduje sieć z gotowych tras. Zwraca false, gdy z tras nie da się złożyć elementów. */
+  /** Buduje sieć z gotowych tras. Zwraca false, gdy z tras nie da się złożyć elementów. Te same trasy co ostatnio już stoją: co trzecie wywołanie tylko o nie pyta. */
   build(list: Iterable<[string, Route]>): boolean {
+    const routes = [...list], was = this.laid;
+    if (routes.length !== was.length || routes.some((q, i) => q[0] !== was[i][0] || q[1] !== was[i][1])) { this.laid = routes; this.sound = this.lay(routes); } return this.sound;
+  }
+  private lay(routes: [string, Route][]): boolean {
     for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.extra[n] = 0; this.wound[n] = 0; this.busy[n] = 0; }
     this.mouths.fill(0); this.flown.fill(0); this.winder.clear(); this.single.clear();
     this.used = []; this.nodeCables.clear(); this.edgeCables.clear(); this.edgeArea.clear();
     const touch = (n: number) => { this.used.push(n); };
     let ok = true;
-    const routes = [...list];
     for (const [id, r] of routes) {
       const c = this.cables.get(id)!, N = r.nodes; if (N.length === 1) this.single.set(N[0], r); for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
       for (let k = 0; k < N.length; k++) {
