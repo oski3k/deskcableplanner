@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { numNote, readNum } from '../src/ui/fields';
+import { fraction, units } from '../src/ui/units';
 
 const desk = { min: 100, max: 4000, mark: 'mm' };
 describe('pole liczbowe', () => {
@@ -14,12 +15,30 @@ describe('pole liczbowe', () => {
   it('litery i puste pole mówią, co zostało', () => { for (const s of ['', 'abc']) expect(numNote(s, desk, 1400)).toBe('Enter a number. Kept 1400 mm.'); expect(numNote('', desk)).toBe(''); });
   it('poprawny wpis nie ma uwagi', () => { expect(numNote('1400', desk, 1400)).toBe(''); });
   it('w calach i metrach zakres jest w jednostce pola', () => {
-    expect(numNote('500', { min: 100, max: 4000, f: 25.4, mark: 'in' }, 4000)).toBe('Must be 3.94–157.48 in. Set to 157.48.');
+    expect(numNote('500', { min: 100, max: 4000, f: 25.4, mark: 'in' }, 4000)).toBe('Must be 3 15/16–157 1/2 in. Set to 157 1/2.');
     expect(readNum('3.94', 100, 4000, 25.4)!.out).toBe(false); expect(readNum('157.48', 100, 4000, 25.4)!.out).toBe(false);
     expect(numNote('500', { min: 50, max: 30000, f: 1000, mark: 'm' }, 30000)).toBe('Must be 0.05–30 m. Set to 30.');
   });
   it('bez górnej granicy albo z ujemną dolną', () => {
     expect(numNote('-1', { min: 0, max: 99999, mark: 'mm' }, 0)).toBe('Must be at least 0 mm. Set to 0.');
     expect(numNote('400', { min: -360, max: 360, mark: '°' }, 360)).toBe('Must be -360 to 360°. Set to 360.');
+  });
+});
+
+describe('cale', () => {
+  const read = (s: string) => readNum(s, -4000, 4000, 25.4)?.v;
+  it('ułamki dają się wpisać na kilka sposobów', () => {
+    for (const s of ['47 1/4', '47-1/4', '47 1/4"', '47 1/4 in', '47.25', '47,25', ' 47  1/4″ ']) expect(read(s), s).toBeCloseTo(1200.15);
+    expect(read('1/2')).toBeCloseTo(12.7); expect(read('-1 1/2')).toBeCloseTo(-38.1);
+  });
+  it('niepełny albo błędny ułamek nie daje wartości', () => { for (const s of ['47 1/', '47-', '1/0', '1 2', '1/2/3', '"']) expect(readNum(s, 0, 4000, 25.4), s).toBeNull(); });
+  it('w polu w milimetrach ułamków nie ma', () => { expect(readNum('1/2', 0, 100)).toBeNull(); expect(readNum('12"', 0, 100)).toBeNull(); });
+  it('odczyt ma dokładność 1/16 i daje się przepisać', () => {
+    expect([1200.15, 12.7, 900, 0, -0.3, -38.1, 25.4].map(fraction)).toEqual(['47 1/4', '1/2', '35 7/16', '0', '0', '-1 1/2', '1']);
+    for (let mm = -500; mm < 4000; mm += 7.3) expect(Math.abs(read(fraction(mm))! - mm)).toBeLessThanOrEqual(25.4 / 32 + 1e-9);
+  });
+  it('wymiary i komunikaty silnika mówią tak samo, także pary wymiarów', () => {
+    const u = units('in'); expect(u.len(1200.15)).toBe('47 1/4 in'); expect(u.msg('Needs 230×40 mm and 100 mm more.')).toBe('Needs 9 1/16×1 9/16 in and 3 15/16 in more.');
+    expect(units('mm').msg('230×40 mm')).toBe('230×40 mm'); expect(u.metres(1828.8)).toBe('6 ft');
   });
 });
