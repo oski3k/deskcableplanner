@@ -28,17 +28,25 @@ Gałąź `auto/ulepszenia`. Najwyżej 6 rund. **Teraz: runda 1.**
 | 1.6 | 1 | Domyślna pełna siatka zużywa dwa razy więcej filamentu | poważne | przyjęta, C |
 | 1.7 | 1 | Na telefonie kierunki w instrukcji nie zgadzają się z obróconym rysunkiem | poważne | przyjęta, A |
 | 1.8 | 1 | Drugi monitor staje pod kątem 46° i wystaje za blat | poważne | przyjęta, B |
-| 1.9 | 1 | Kabel lampki okrąża listwę, choć wystarczy inne gniazdo | drobne | przyjęta, D |
+| 1.9 | 1 | Kabel lampki okrąża listwę, choć wystarczy inne gniazdo | drobne | przyjęta, D2 |
 | 1.10 | 1 | Piąty odbiornik trafia po cichu do ściany zamiast powiększyć listwę | drobne | przyjęta, B |
 | 1.11 | 1 | „Buy” przy kablach, które sprzęt zwykle ma na stałe | drobne | przyjęta, A |
 | 1.12–1.14 | 1 | Kafelki części bez numerów i bez oznak klikalności, miniatury bez numerów, niespójne litery | drobne | przyjęta, A |
 | 1.15 | 1 | Pokrywy zasłaniają trasy zaraz po ułożeniu | drobne | przyjęta, C |
 | 1.16 | 1 | Złe wartości w polach poprawiane bez słowa | drobne | przyjęta, C |
 | 1.17 | 1 | Lista „Where to” pozwala połączyć siecią router z lampką | drobne | przyjęta, B |
-| 1.18 | 1 | Uproszczona siatka zostawia płytki, których nie da się dobrze przykręcić | drobne | przyjęta, D |
+| 1.18 | 1 | Uproszczona siatka zostawia płytki, których nie da się dobrze przykręcić | drobne | przyjęta, D2 |
 | 1.19–1.21 | 1 | Polski tekst w About, komunikat zasłania przełącznik widoku, brak podpisów sprzętu | drobne | przyjęta, C |
 | 1.22 | 1 | Ekran startowy pokazuje pusty blat zamiast gotowego planu | drobne | przyjęta, runda 2 razem z gotowym wynikiem przykładu |
-| T.1 | 1 | 7 testów silnika nie przechodzi, układanie trwa zbyt długo | poważne | przyjęta, D (Opus) |
+| A.1 | 1 | Audyt: otwarcie linku, nowe biurko i wczytanie pliku trwale kasują poprzedni projekt | poważne | przyjęta, E (po C) |
+| A.2 | 1 | Audyt: kabel do nieistniejącego sprzętu daje trwale białą stronę | poważne | przyjęta, E |
+| A.3 | 1 | Audyt: druga karta po cichu nadpisuje nowszy zapis | poważne | przyjęta, E |
+| A.4 | 1 | Audyt: nieudany zapis bez słowa, uszkodzony zapis nadpisywany | poważne | przyjęta, E |
+| A.5 | 1 | Audyt: przerwany druk wisi i wraca sam po następnym układzie | poważne | przyjęta, E |
+| A.6 | 1 | Audyt: link wklejony w otwartej karcie nic nie robi | poważne | przyjęta, E |
+| A.7–A.10 | 1 | Audyt: brak limitu punktów pośrednich i rozmiaru linku, zdjęcia druku w pamięci, pusta miniatura | drobne | przyjęta, E |
+| T.2 | 1 | Układanie trwa około 30 s: podział na kilka workerów i leniwe odległości | poważne | przyjęta, D1 (Opus) |
+| T.1 | 1 | 7 testów silnika nie przechodzi, układanie trwa zbyt długo | poważne | przyjęta, D2 (Opus) |
 
 ## Testy
 
@@ -50,3 +58,5 @@ Gałąź `auto/ulepszenia`. Najwyżej 6 rund. **Teraz: runda 1.**
 - Po `a961622` zostaje 7 prawdziwych błędów silnika, opisanych w `docs/03-stan.md`; pozostałe limity czasu wynikały z obciążenia.
 
 ## Sprawy dla użytkownika
+
+- Audytor, testując w panelu przeglądarki aplikacji Claude, nadpisał zapis GridRoute pod `localhost:5199` projektem testowym „INNE”. Jeśli miałeś tam własne biurko, tej kopii w panelu już nie ma. Danych w Chrome to nie dotyczy. Zakazałem używania tego panelu następnym agentom.
