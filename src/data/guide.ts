@@ -1,7 +1,8 @@
 
 import type { Cable, Device, Project } from '../engine/types';
-import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable, isMains, withOutlets, withStrip } from './connect';
-import { autowire } from './autowire';
+import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable, isMains, withStrip } from './connect';
+import { arrangeIssues } from '../engine/arrange';
+import { autowire, SOUND, USB } from './autowire';
 import { CABLES } from './presets';
 import { emptyProject } from './sample';
 
@@ -29,21 +30,26 @@ export function addWired(p0: Project, template: string): Added {
     const psu = p.devices.find(d => d.template === 'psu' && d.name === 'Laptop charger'), own = p.cables.filter(c => psu && [c.from.device, c.to.device].includes(psu.id));
     if (psu && p.devices.some(d => d.template === 'laptop') && own.every(c => c.owned === null)) { const off = new Set(own.map(c => c.id)); p = { ...p, devices: p.devices.filter(d => d.id !== psu.id), cables: p.cables.filter(c => !off.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => off.has(c))) }; notes.push('The dock charges the laptop, so its charger was taken off the list. If you have a separate one, add “Power brick”.'); }
   }
-  // nowa stacja przejmuje monitory od laptopa, ale tylko kable, których nikt jeszcze nie opisał
-  if (template === 'dock') { const lap = new Set(p.devices.filter(d => d.template === 'laptop').map(d => d.id)), gone = new Set(p.cables.filter(c => c.kind === 'video' && lap.has(c.from.device) && c.owned === null).map(c => c.id)); p = { ...p, cables: p.cables.filter(c => !gone.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => gone.has(c))) }; }
+  // nowa stacja przejmuje od laptopa monitory, dźwięk i USB, ale tylko kable, których nikt jeszcze nie opisał
+  let moved: string[] = [];
+  if (template === 'dock') {
+    const lap = new Set(p.devices.filter(d => d.template === 'laptop').map(d => d.id)), kind = (id: string) => p.devices.find(d => d.id === id)!.template;
+    const gone = p.cables.filter(c => lap.has(c.from.device) && c.owned === null && (c.kind === 'video' || (c.kind === 'audio' && SOUND.includes(kind(c.to.device))) || (c.kind === 'data' && [...USB, 'hub'].includes(kind(c.to.device))))), off = new Set(gone.map(c => c.id));
+    moved = gone.map(c => c.to.device); p = { ...p, cables: p.cables.filter(c => !off.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => off.has(c))) };
+  }
   // listwa bierze prąd tylko ze ściany, cała reszta najpierw z listwy
   if (template === 'strip' && !p.devices.some(d => isMains(d) && !d.strip)) { p = addDevice(p, 'wall-power').project; notes.push('A wall outlet was added. Enter its real position.'); }
-  const from = p.devices.filter(d => isMains(d) && !(template === 'strip' && d.strip)), mains = from.find(d => d.strip) ?? from[0], need = ids.map(id => p.devices.find(d => d.id === id)!).filter(d => d.ports.some(o => o.kind === 'power' && o.dir === 'in') && !['laptop', 'tablet'].includes(d.template)).length;
-  if (mains && from.reduce((n, d) => n + freeOutlets(p, d).length, 0) < need) {
-    const n = mains.ports.filter(o => o.kind === 'power' && o.dir === 'out').length + need, q = { ...mains, w: mains.strip ? Math.max(mains.w, 80 + n * 50) : mains.w };
-    p = { ...p, devices: p.devices.map(d => (d.id === mains.id ? withOutlets(p, q, n) : d)) };
-    notes.push(`Sockets ran out, so “${mains.name}” now has ${n}. Correct this if yours differs.`);
-  }
   // stacja czekała na laptopa: teraz dostaje prąd i monitory, zanim te trafią prosto do laptopa
   if (template === 'laptop') ids.unshift(...p.devices.filter(d => d.template === 'dock').map(d => d.id));
   for (const id of ids) p = autowire(p, id).project;
-  // gdy nowe urządzenie dostało wolny monitor od stacji, reszta monitorów wraca tam, skąd je zabrano
-  if (template === 'dock') for (const m of p.devices.filter(d => d.template === 'monitor')) if (!p.cables.some(c => c.kind === 'video' && c.to.device === m.id)) p = autowire(p, m.id).project;
+  // to, co nie zmieściło się w stacji, wraca tam, skąd je zabrano
+  if (template === 'dock') for (const m of [...p.devices.filter(d => d.template === 'monitor').map(d => d.id), ...moved]) p = autowire(p, m).project;
+  // o powiększonej listwie mówimy raz, z końcową liczbą gniazd
+  const sockets = (d: Device) => d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length;
+  for (const d of p.devices.filter(isMains)) { const was = first.project.devices.find(o => o.id === d.id); if (was && sockets(d) > sockets(was)) notes.push(`Sockets ran out, so “${d.name}” now has ${sockets(d)}. Correct this if yours differs.`); }
+  const clashes = arrangeIssues(p).filter(i => ['clash', 'off-desk', 'edge'].includes(i.code)), monitors = new Set(p.devices.filter(d => d.template === 'monitor').map(d => d.id));
+  if (template.startsWith('monitor') && clashes.some(i => i.refs?.some(r => monitors.has(r)))) notes.push('There is not enough room on this desk for the monitors without overlapping. Move them by hand, enter your real sizes or use an arm.');
+  else if (clashes.some(i => i.refs?.includes(first.id))) notes.push(`There was no free spot for “${p.devices.find(d => d.id === first.id)!.name}”, so it overlaps something. Move it by hand.`);
   return { project: p, id: first.id, notes };
 }
 
@@ -55,6 +61,24 @@ export const wiredGear = (p: Project) => {
   return [...l.filter(d => !d.strip), ...l.filter(d => d.strip)];
 };
 export const otherEnd = (c: Cable, d: string) => (c.from.device === d ? c.to.device : c.from.device);
+
+/** Czy te dwa urządzenia mają złącza, które ten kabel łączy. */
+function takes(a: Device, b: Device, cable: string): boolean {
+  if (a.template === 'custom' || b.template === 'custom') return true;
+  const has = (d: Device, kind: string, dir: 'in' | 'out', name?: RegExp) => d.ports.some(o => o.kind === kind && (o.dir === dir || o.dir === 'both') && (!name || name.test(o.name)));
+  const either = (kind: string, name?: RegExp) => (has(a, kind, 'out', name) && has(b, kind, 'in', name)) || (has(b, kind, 'out', name) && has(a, kind, 'in', name));
+  if (cable === 'hdmi' || cable === 'dp') return either('video');
+  if (cable === 'audio') return either('audio');
+  if (cable === 'lan') return either('data', /LAN|WAN|Ethernet/i);
+  // USB-C niesie też obraz, więc pasuje do monitora
+  if (cable === 'usbc') return [a, b].every(d => ['laptop', 'dock', 'monitor', 'tablet'].includes(d.template) || d.ports.some(o => /USB-?C|laptop/i.test(o.name)));
+  return either('data', /USB|computer|laptop/i);
+}
+/** Cele kabla: najpierw te, do których pasuje, reszta osobno. Przy zasilaniu wystarcza `targets`. */
+export function fitting(a: Device, list: Device[], cable: string): [Device[], Device[]] {
+  if (CABLES.find(c => c.id === cable)?.kind === 'power') return [list, []];
+  return [list.filter(o => takes(a, o, cable)), list.filter(o => !takes(a, o, cable))];
+}
 
 /** Dokąd może iść kabel danego rodzaju z tego urządzenia. */
 export function targets(p: Project, d: Device, power: boolean): Device[] {
