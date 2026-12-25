@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BRAND } from '../config/brand';
-import { freshProject, ownGear } from '../data/guide';
+import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
 import { encodeProject, LIMIT, readProject } from '../state/io';
 import { unreadable, type Kept } from '../state/shelf';
@@ -36,9 +36,9 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
   const { unit, metres } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
   useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) { e.stopImmediatePropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }; addEventListener('pointerdown', f); addEventListener('keydown', esc, true); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', esc, true); }; }, []);
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
-  const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
+  const share = async () => { let url: string; try { url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {}, built: undefined })}`; } catch { return set({ warn: 'nolink', msg: null }); } try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
   const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres), 'text/csv');
-  const shown = (p: Project, kept: boolean, lost: string[] = []) => { goTo(p.cables.length ? 'layout' : 'devices'); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
+  const shown = (p: Project, kept: boolean, lost: string[] = []) => { goTo('layout'); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
   const open = async (f?: File) => { if (!f) return; if (f.size > LIMIT) return set({ msg: 'This file is too large to be a project from this app.' }); try { const lost: string[] = [], p = readProject(JSON.parse(await f.text()), lost); shown(p, load(p), lost); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
   const [old, setOld] = useState<Kept[]>([]), back = (k: Kept) => { try { const lost = reopen(k); shown(useStore.getState().project, false, lost); } catch { set({ msg: 'This desk could not be read.' }); } };
   return <details className="menu" ref={ref} onToggle={() => { if (ref.current?.open) setOld(earlier()); }}><summary>Project</summary><div className="pop">
@@ -60,7 +60,7 @@ const ORDER: StepId[] = PHASES.flatMap(f => f.steps.map(s => s[0]));
 /** Ostatnio otwarty krok każdego etapu, żeby powrót do etapu trafiał tam, gdzie się skończyło. */
 const visited: Partial<Record<number, StepId>> = {};
 function PhaseNav({ className }: { className?: string }) {
-  const step = useStore(s => s.step), empty = useStore(s => !s.project.cables.length), all = PHASES, at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = 'Add devices and cables first.';
+  const step = useStore(s => s.step), empty = useStore(s => !routable(s.project)), all = PHASES, at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = 'Add devices and cables first.';
   useEffect(() => { visited[at] = step; }, [at, step]);
   return <nav className={className} aria-label="Stages">{all.map((f, i) => <button key={f.name} aria-current={i === at ? 'step' : undefined} disabled={i > 0 && i !== at && empty} title={i > 0 && i !== at && empty ? why : undefined} onClick={() => { if (i !== at) goTo(visited[i] ?? f.steps[0][0]); }}><i aria-hidden="true">{i + 1}</i><span data-t={f.name}>{f.name}</span></button>)}</nav>;
 }
@@ -77,12 +77,12 @@ function Intro() {
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
-/** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne. */
-const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && s.project.cables.length && (!s.result || isStale())) s.solve(); };
+/** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne, a bez własnego sprzętu prowadzi do kroku Sprzęt. */
+const goTo = (to: StepId) => { const k = LATE.includes(to) && !routable(useStore.getState().project) ? 'devices' : to; if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && (!s.result || isStale())) s.solve(); };
 const isStale = () => { const s = useStore.getState(); return s.solvedFor === null || signature(s.project) !== s.solvedFor; };
 /** Jedyny główny przycisk: dokąd dalej. null, gdy krok ma własny (montaż) albo trwa liczenie. */
 function useNext(): { label: string; go: () => void; why: string | null } | null {
-  const pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = pr.cables.length ? null : 'Add at least one cable first.';
+  const pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = !ownGear(pr).length ? 'Add at least one device first.' : pr.cables.length ? null : 'Add at least one cable first.';
   if (step === 'devices') return { label: 'Next: cables', go: () => goTo('cables'), why: ownGear(pr).length ? null : 'Add at least one device first.' };
   if (step === 'cables') return { label: 'Next: underside', go: () => goTo('desk'), why: none };
   if (step === 'desk') return { label: old ? 'Route cables' : 'Next: layout', go: () => goTo('layout'), why: none };
@@ -126,6 +126,8 @@ function Warning({ warn }: { warn: Warn }) {
   if (warn === 'clash') return <div className="toast ask" role="alert"><span>This desk was also changed in another tab. The version you do not pick stays in the Project menu.</span><div><button className="act" onClick={() => settle(true)}>Keep this one</button><button className="act" onClick={() => settle(false)}>Use the other</button></div></div>;
   const [text, label, go] = warn === 'unsaved' ? ['This browser cannot save your desk. Save it as a file before you close the page.', 'Save project', () => saveProject(useStore.getState().project)] as const
     : warn === 'noroom' ? ['There is no room in this browser to keep your previous desk. Go back to it and save it as a file.', 'Go back', () => useStore.getState().undo()] as const
+    : warn === 'nolink' ? ['This browser could not make the link. Save the desk as a file and share that instead.', 'Save project', () => saveProject(useStore.getState().project)] as const
+    : warn === 'moved' ? ['The layout you were building could not be found again, so this one is different. Check the parts and steps before you go on.', 'OK', () => {}] as const
     : ['Your last desk is damaged and could not be opened. You can download what is left of it.', 'Download', saveBroken] as const;
   return <div className="toast ask" role="alert"><span>{text}</span><div><button className="act" onClick={() => { go(); close(); }}>{label}</button></div><button className="icon" aria-label="Close" onClick={close}><Icon n="close" /></button></div>;
 }
