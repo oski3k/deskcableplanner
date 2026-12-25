@@ -5,6 +5,7 @@ import { placedNow, usedPorts } from '../engine/devices';
 import { baseZ, drawnAt, plugFit } from '../engine/plugs';
 import { monitorParts, toDesk } from '../engine/shape';
 import { buildGrid, notchRect } from '../engine/grid';
+import { wired } from '../engine/outlets';
 import { bundleShape, cableShapes } from '../engine/paths';
 import { spoolCorner } from '../engine/spools';
 import type { BomRow, Cable, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
@@ -47,7 +48,7 @@ export const deskOutline = (pr: Project): V2[] => { const D = pr.desk, n = notch
  * Każdy wydruk ma w userData `id` i `key` z listy części. Test porównuje je z listą sztuka po sztuce.
  */
 export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o: SceneOptions = {}): THREE.Group {
-  const root = new THREE.Group(), g = buildGrid(pr, pack), P = g.p, th = pack.plate.thickness, D = pr.desk, on = (id: string) => !o.ids || o.ids.has(id);
+  if (s) pr = wired(pr, s); const root = new THREE.Group(), g = buildGrid(pr, pack), P = g.p, th = pack.plate.thickness, D = pr.desk, on = (id: string) => !o.ids || o.ids.has(id);
   const add = <T extends THREE.Object3D>(q: T, data: Record<string, unknown>) => { q.userData = data; root.add(q); return q; };
   // Kształty zależą tylko od pakietu i podanych wymiarów, więc te same dane w kluczu to ten sam kształt.
   const get = (k: unknown[], make: () => THREE.BufferGeometry) => kept(JSON.stringify([pack.id, ...k]), make), pair = <A extends string, B extends string>(k: unknown[], names: readonly [A, B], make: () => Record<A | B, THREE.BufferGeometry>) => { let v: Record<A | B, THREE.BufferGeometry> | null = null; return Object.fromEntries(names.map(n => [n, get([...k, n], () => (v ??= make())[n])])) as Record<A | B, THREE.BufferGeometry>; };

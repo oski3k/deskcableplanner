@@ -3,6 +3,7 @@ import { buildGrid } from './grid';
 import { sideExit } from './ends';
 import { onRim } from './lengths';
 import { floorZ } from './heights';
+import { wired } from './outlets';
 import type { Coil, PlateInst, Project, Rect, Solution, SpoolInst } from './types';
 import { mm } from './util';
 
@@ -31,7 +32,7 @@ const coilLine = (pr: Project, k: Coil, power: boolean, near: string): string =>
 /** Czy płytki mają wspólny kawałek krawędzi. */
 const touch = (a: PlateInst, b: PlateInst) => { const x = Math.min(a.i + a.spec.nx, b.i + b.spec.nx) - Math.max(a.i, b.i), y = Math.min(a.j + a.spec.ny, b.j + b.spec.ny) - Math.max(a.j, b.j); return (x > 0 && y === 0) || (y > 0 && x === 0); };
 export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
-  const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
+  pr = wired(pr, s); const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
   const corner = (r: Rect) => where(pr, r.x + r.w / 2, r.y + r.d / 2);
   const screws = s.plates.reduce((a, p) => a + p.screws.length, 0);
   out.push({ id: 'prep', phase: 'prepare', ids: [], cables: [], title: 'Prepare the parts and the space', lines: [

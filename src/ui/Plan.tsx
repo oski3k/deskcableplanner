@@ -146,7 +146,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
     const swap = pa.dir === 'in' && pb.dir === 'out', [A, ap, B, bp] = swap ? [b, pb, a, pa] : [a, pa, b, pb];
     const tp = guessPorts(A, ap, B, bp), kind = CABLES.find(x => x.id === tp)!.kind;
     const id = newId('k', pr.cables), n = pr.cables.filter(c => c.kind === kind).length, cc: Cable = mkCable(tp, id, `${A.name} → ${B.name}`, `${A.id}.${ap.id}`, `${B.id}.${bp.id}`, { color: KIND_COLORS[kind][n % KIND_COLORS[kind].length] });
-    edit(p => ({ ...p, cables: [...p.cables, cc] })); set({ sel: { t: 'cable', id } }); setFrom(null);
+    edit(p => ({ ...p, cables: [...p.cables, { ...cc, from: { ...cc.from, kept: true } }] })); set({ sel: { t: 'cable', id } }); setFrom(null);
   };
   useEffect(() => { if (step !== 'cables' || three) setFrom(null); }, [step, three]);
   const down = (e: PE) => {

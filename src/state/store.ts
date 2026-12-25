@@ -3,6 +3,7 @@ import { BRAND } from '../config/brand';
 import { dropRefs, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
+import { wired } from '../engine/outlets';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
@@ -83,7 +84,7 @@ export const useStore = create<State>((set, get) => ({
     const s = get(), sol = s.result?.solutions[s.variant]; if (!sol) return;
     s.edit(p => {
       const hit = (o: Lock) => o.cables.some(c => l.cables.includes(c)) && (l.kind === 'cable' || o.kind === 'cable' || o.w !== l.w);
-      return { ...p, devices: pinned(p, sol), locks: [...p.locks.filter(o => !hit(o)), { ...l, id: newId('l', p.locks) }] };
+      return { ...wired(p, sol), devices: pinned(p, sol), locks: [...p.locks.filter(o => !hit(o)), { ...l, id: newId('l', p.locks) }] };
     });
   },
   clearLocks(cable) { get().edit(p => ({ ...p, locks: cable ? p.locks.filter(l => !l.cables.includes(cable)) : [] })); },
