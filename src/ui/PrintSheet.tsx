@@ -12,20 +12,21 @@ import { projection } from './projection';
 import { inOrder, kg, Needs, rest, SECTIONS, Thumb } from './Result';
 const NONE = new Set<string>();
 /** Wersja do druku lub zapisu jako PDF: te same zdjęcia modelu i ten sam rysunek co na ekranie, na białym papierze. */
-export default function PrintSheet({ sol, step }: { sol: Solution; step: (k: number) => void }) {
+export default function PrintSheet({ sol, step, fail }: { sol: Solution; step: (k: number) => void; fail: () => void }) {
   const { msg, len, long, metres, unit } = useUnits(), pr = useStore(s => s.project), pack = getSystem(pr.system), steps = useMemo(() => instructions(pr, sol, pack), [sol, pr]), q = useMemo(() => projection(pr, true), [pr]), [img, setImg] = useState<Map<string, string>>(new Map());
   const wall = pr.devices.some(d => d.zone === 'wall'), f = { x: -10, y: wall ? -Math.max(100, pr.desk.wallGap + 60) : -70, w: pr.desk.width + 20, h: 0 }; f.h = pr.desk.depth + 10 - f.y; // rysunek kroku ma ograniczoną wysokość, żeby na stronie A4 mieściły się dwa kroki; napisy rosną, żeby zostały czytelne. Krok z wieloma numerami dostaje całą szerokość
   const k = f.w / 640, size = (n: number) => Math.min(182, (n > 12 ? 110 : 54) * f.w / f.h);
   useEffect(() => {
-    let on = true;
-    void (async () => {
-      const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {} }, ...steps.flatMap((s, i) => (s.ids.length || s.cables.length ? [{ id: s.id, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []))], got = new Map<string, string>();
+    let on = true; const got = new Map<string, string>(), free = () => { for (const u of got.values()) URL.revokeObjectURL(u); got.clear(); };
+    (async () => {
+      const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {} }, ...steps.flatMap((s, i) => (s.ids.length || s.cables.length ? [{ id: s.id, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []))];
       const all = sol.bom.length + jobs.length; let n = 0; const tick = () => { if (on) step(++n / all); };
       for (const r of sol.bom) { if (!on) return; await m.thumb(r, pack); tick(); }
-      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, f, jobs[i].id === 'all' ? 1800 : 1300, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); tick(); }
-      if (!on) return; setImg(got); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
-    })();
-    return () => { on = false; };
+      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, f, jobs[i].id === 'all' ? 1800 : 1300, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); if (!on) free(); tick(); }
+      if (!on) return; setImg(new Map(got)); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
+    })().catch(e => { console.error(e); if (on) fail(); });
+    // zdjęcia kroków są potrzebne tylko temu arkuszowi
+    return () => { on = false; free(); };
   }, []);
   const plan = (id: string, ids: Set<string>, cable: string | null, names = false) => { const mm = names ? 182 : size(ids.size); return <div className={names ? 'pplan cover' : 'pplan'} style={{ aspectRatio: `${f.w} / ${f.h}`, width: names ? undefined : `${mm}mm` }}>{img.get(id) && <img src={img.get(id)} alt="" />}<svg viewBox={`${f.x} ${f.y} ${f.w} ${f.h}`}><Drawing pr={pr} pack={pack} sol={sol} q={q} k={k * Math.min(1.3, 182 / mm)} photo={!!img.get(id)} ink ids={ids} cable={cable} marks={ids.size > 0} names={names} inch={unit === 'in'} len={len} /></svg></div>; };
   const brand = <span className="pb"><Mark /><strong>{BRAND.name}</strong></span>, foot = 'You are looking from below: left and right are swapped. Unofficial tool, not affiliated with MultiBuild.';
