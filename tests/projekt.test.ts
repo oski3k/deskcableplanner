@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mojeBiurko } from '../src/data/mojeBiurko';
-import { smallProject } from '../src/data/sample';
+import { freshProject } from '../src/data/guide';
+import { emptyProject, sampleProject, smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
 import { projectSafety } from '../src/engine/safety';
 import { solve } from '../src/engine/solve';
@@ -57,4 +58,12 @@ it('projekt sprzed zmiany języka dostaje angielskie nazwy, a własne nazwy zost
   const own = readProject(old); expect([own.devices[0].name, own.devices[2].name, own.cables[1].name]).toEqual(['Power strip 2', 'Monitor Kasi', 'Power strip 2 → Monitor Kasi, Mains IEC C13']);
   // tłumaczenie jest jednorazowe: później polską nazwę mógł wpisać tylko użytkownik
   own.devices[0].name = 'Listwa'; expect(readProject(JSON.parse(JSON.stringify(own))).devices[0].name).toBe('Listwa');
+});
+
+describe('oszczędna siatka domyślnie', () => {
+  it('nowy projekt i przykład ją mają', () => { for (const p of [emptyProject(), freshProject(), sampleProject()]) expect(p.rules.minimalGrid).toBe(true); });
+  it('zapisany projekt zachowuje swój wybór, a bez pola ma pełną siatkę', () => {
+    const p = sampleProject(), read = (rules: object) => readProject({ ...p, rules }).rules.minimalGrid, { minimalGrid, ...old } = p.rules;
+    expect(read(p.rules)).toBe(true); expect(read({ ...p.rules, minimalGrid: false })).toBe(false); expect(read(old)).toBe(false);
+  });
 });
