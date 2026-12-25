@@ -1,6 +1,6 @@
 # Autonomiczne ulepszanie: stan
 
-Gałąź `auto/ulepszenia`. Najwyżej 6 rund. **Teraz: runda 1, przerwana limitem użycia w trakcie poprawek.**
+Gałąź `auto/ulepszenia`. Najwyżej 3 rundy (zmienione przez użytkownika z 6). **Teraz: runda 1, poprawki A–D w toku.**
 
 ## Punkt wznowienia
 
