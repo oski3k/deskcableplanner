@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { dropRefs, followNames, onWall } from '../data/connect';
+import { arrangeIssues, resettle } from '../engine/arrange';
 import { freshProject, ownGear } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
@@ -25,6 +26,7 @@ interface State {
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string, from?: From | null): boolean;
   set(q: Partial<State>): void; solve(): void; cancel(): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
   /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
+  /** po zatwierdzeniu nowych wymiarów blatu: układa sprzęt od nowa w tym samym kroku cofania, co zmiana od wersji `from` */ refit(from: Project): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
 const raw0 = read('project'), lost0: string[] = [], saved = (() => { if (!raw0) return null; try { return readProject(JSON.parse(raw0), lost0); } catch { return null; } })();
@@ -81,6 +83,12 @@ export const useStore = create<State>((set, get) => ({
     const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
     get().edit(p => ({ ...p, devices: p.devices.map(d => (d.id === id ? { ...d, ...q } : d)), locks: p.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) }), tag && id + tag);
     if (get().step === 'layout') { get().solve(); set({ sel: { t: 'device', id } }); }
+  },
+  refit(from) {
+    const s = get(), i = s.past.lastIndexOf(from), was = from.desk, now = s.project.desk; if (i < 0 || JSON.stringify({ ...was, seat: null }) === JSON.stringify({ ...now, seat: null })) return;
+    const n = resettle(s.project); if (n !== s.project) keep(s.project, n);
+    const off = arrangeIssues(n).some(q => q.code === 'off-desk' || q.code === 'edge' || q.code === 'clash');
+    set({ project: n, past: s.past.slice(0, i + 1), tag: '', ...(off ? { msg: 'Some devices do not fit on this desk. They are marked in the Devices step.' } : {}) });
   },
   addLock(l) {
     const s = get(), sol = s.result?.solutions[s.variant]; if (!sol) return;

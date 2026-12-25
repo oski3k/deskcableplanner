@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Box3 } from 'three';
-import { arrangeIssues, besideMonitor, clash, clashParts, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
+import { resettle, arrangeIssues, besideMonitor, clash, clashParts, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
 import { device, emptyProject, cable } from '../src/data/sample';
 import { benchProject } from './biurko';
 import { addWired, freshProject } from '../src/data/guide';
@@ -156,5 +156,32 @@ describe('monitory po dodaniu', () => {
   });
   it('gdy brakuje miejsca, nic nie wystaje za blat i aplikacja to mówi', () => {
     for (const [w, n] of [[1000, 2], [1400, 3]]) { const { p, notes } = build(w, Array(n).fill('monitor')); for (const d of tops(p)) expect(within(p, d), `${w}`).toBe(true); expect(notes.join(), `${w}`).toContain('not enough room'); }
+  });
+});
+
+describe('po zmianie blatu i głośniki', () => {
+  const build = (list: string[], desk: Partial<Project['desk']> = {}) => list.reduce((p, t) => addWired(p, t).project, { ...freshProject(), desk: { ...freshProject().desk, ...desk } });
+  const resize = (p: Project, desk: Partial<Project['desk']>) => resettle({ ...p, desk: { ...p.desk, ...desk } }), tops = (p: Project) => p.devices.filter(d => d.zone === 'top');
+  const within = (p: Project, d: Device) => { const f = footprint(d); return d.x >= -5 && d.y >= -5 && d.x + f.w <= p.desk.width + 5 && d.y + f.d <= p.desk.depth + 5; };
+  const list = ['laptop', 'monitor', 'monitor', 'lamp'];
+  it('mniejszy blat: sprzęt ustawiony przez aplikację wraca na blat, większy też go porządkuje', () => {
+    const p = build(list);
+    for (const q of [{ width: 900 }, { depth: 500 }, { shape: 'L' as const, notch: { side: 'left' as const, w: 500, d: 350 } }, { width: 2000 }]) {
+      const r = resize(p, q); for (const d of tops(r).filter(o => o.template !== 'monitor' || r.desk.width >= 1200)) expect(within(r, d), `${JSON.stringify(q)} ${d.name}`).toBe(true); expect(codes(r).filter(c => c === 'off-desk' || c === 'edge'), JSON.stringify(q)).toEqual([]);
+    }
+    const wide = resize(p, { width: 2000 }), m = tops(wide).filter(d => d.template === 'monitor'); expect(mid(m[0])[0] + mid(m[1])[0]).toBeCloseTo(2000, -1);
+    expect(resettle(p)).toBe(p);
+  });
+  it('sprzęt przesunięty ręcznie zostaje i dostaje ostrzeżenie', () => {
+    const a = build(list), p = { ...a, devices: a.devices.map(d => (d.template === 'lamp' ? { ...d, pinned: true, x: 1200, y: 400 } : d)) }, r = resize(p, { width: 900 });
+    expect(r.devices.find(d => d.template === 'lamp')).toMatchObject({ x: 1200, y: 400 }); expect(arrangeIssues(r).filter(i => i.code === 'off-desk').map(i => i.refs![0])).toEqual([r.devices.find(d => d.template === 'lamp')!.id]);
+  });
+  it('dwa głośniki stoją lustrzanie z tyłu w każdej kolejności, a reszta im ustępuje', () => {
+    const set = ['monitor', 'monitor', 'lamp', 'router', 'speaker', 'speaker'], seen = new Set<string>();
+    for (const l of [set, ['speaker', 'speaker', 'lamp', 'router', 'monitor', 'monitor'], ['lamp', 'speaker', 'monitor', 'router', 'speaker', 'monitor'], ['router', 'monitor', 'speaker', 'lamp', 'monitor', 'speaker']]) {
+      const p = build(l), s = tops(p).filter(d => d.template === 'speaker').sort((a, b) => a.x - b.x);
+      expect(s[0].x, l.join()).toBeCloseTo(p.desk.width - footprint(s[1]).w - s[1].x, 0); expect(s[0].y).toBe(s[1].y); expect(s[0].y, l.join()).toBeGreaterThan(p.desk.depth / 2); expect(codes(p), l.join()).toEqual([]); seen.add(`${s[0].x} ${s[0].y}`);
+    }
+    expect(seen.size).toBe(1);
   });
 });

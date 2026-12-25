@@ -97,7 +97,7 @@ function unadd(old: Project, p: Project): Project {
 }
 /** Ręczna zmiana miejsca lub kąta sprzętu na blacie (także w polach liczb) przypina go: aplikacja przestaje go sama przestawiać. Dodawanie sprzętu i zmiana wymiarów to nie ręczne przesunięcie. */
 function pinMoved(old: Project, p: Project): Project {
-  if (old.devices === p.devices || old.devices.length !== p.devices.length) return p;
+  if (old.devices === p.devices || old.desk !== p.desk || old.devices.length !== p.devices.length) return p;
   const was = new Map(old.devices.map(d => [d.id, d])); if (!p.devices.every(d => was.has(d.id))) return p;
   const moved = (d: Device) => { const o = was.get(d.id); return !!o && d.zone === 'top' && o.zone === 'top' && !d.pinned && o.w === d.w && o.d === d.d && o.h === d.h && (o.x !== d.x || o.y !== d.y || o.rot !== d.rot); };
   return p.devices.some(moved) ? { ...p, devices: p.devices.map(d => (moved(d) ? { ...d, pinned: true } : d)) } : p;

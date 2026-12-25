@@ -33,9 +33,14 @@ export function Issues({ list }: { list: Issue[] }) {
   if (!list.length) return null;
   return <ul className="issues">{list.map((i, n) => { const full = msg(i.text), cut = full.length > 90 ? full.indexOf(': ') : -1, [a, ...rest] = cut > 0 ? [full.slice(0, cut), full.slice(cut + 2)] : full.split(/(?<=[^\s.]{3})\.\s+(?=[A-Z“])/), more = rest.join('. '); return <li key={n} className={i.level}><details open={i.level === 'error'}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{i.fix && <p>{msg(i.fix)}</p>}{i.refs?.length ? <button className="link" onClick={() => go(i)}>Show on the drawing</button> : null}</div></details></li>; })}</ul>;
 }
+/** Sprzęt układa się od nowa dopiero po zatwierdzeniu pola, a nie przy każdej cyfrze; całość to jedno Cofnij. */
+function Refit({ children }: { children: ReactNode }) {
+  const from = useRef<Project | null>(null);
+  return <div onFocus={() => { if (!from.current) { useStore.getState().set({ tag: '' }); from.current = useStore.getState().project; } }} onBlur={() => { if (from.current) useStore.getState().refit(from.current); from.current = null; }}>{children}</div>;
+}
 function DeskSize() {
   const D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
-  return <Row><Num label="Desk width" value={D.width} min={100} max={4000} set={v => d({ width: v }, 'w')} /><Num label="Desk depth" value={D.depth} min={100} max={3000} set={v => d({ depth: v }, 'd')} /></Row>;
+  return <Refit><Row><Num label="Desk width" value={D.width} min={100} max={4000} set={v => d({ width: v }, 'w')} /><Num label="Desk depth" value={D.depth} min={100} max={3000} set={v => d({ depth: v }, 'd')} /></Row></Refit>;
 }
 /** Wysokość blatu nad podłogą: jedna albo zakres przy biurku regulowanym. */
 function Heights() {
@@ -44,12 +49,14 @@ function Heights() {
 }
 function DeskShape() {
   const D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag = '') => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
-  return <>
-    <Seg label="Shape" value={D.shape} set={v => d({ shape: v, notch: { ...D.notch, w: Math.min(D.notch.w, D.width - 200), d: Math.min(D.notch.d, D.depth - 200) } })} options={[['rect', 'Rectangle'], ['L', 'L-shape']]} />
-    {D.shape === 'L' && <><p className="note">The desk size is the whole outline. Enter the missing front corner.</p><Seg label="Missing corner" value={D.notch.side} set={v => d({ notch: { ...D.notch, side: v } })} options={[['left', 'Left'], ['right', 'Right']]} /><Row><Num label="Corner width" value={D.notch.w} max={D.width - 100} set={v => d({ notch: { ...D.notch, w: v } }, 'nw')} /><Num label="Corner depth" value={D.notch.d} max={D.depth - 100} set={v => d({ notch: { ...D.notch, d: v } }, 'nd')} /></Row></>}
+  // wybór z przycisków jest od razu zatwierdzony
+  const pick = (q: Partial<Project['desk']>) => { const from = useStore.getState().project; d(q); useStore.getState().refit(from); };
+  return <Refit>
+    <Seg label="Shape" value={D.shape} set={v => pick({ shape: v, notch: { ...D.notch, w: Math.min(D.notch.w, D.width - 200), d: Math.min(D.notch.d, D.depth - 200) } })} options={[['rect', 'Rectangle'], ['L', 'L-shape']]} />
+    {D.shape === 'L' && <><p className="note">The desk size is the whole outline. Enter the missing front corner.</p><Seg label="Missing corner" value={D.notch.side} set={v => pick({ notch: { ...D.notch, side: v } })} options={[['left', 'Left'], ['right', 'Right']]} /><Row><Num label="Corner width" value={D.notch.w} max={D.width - 100} set={v => d({ notch: { ...D.notch, w: v } }, 'nw')} /><Num label="Corner depth" value={D.notch.d} max={D.depth - 100} set={v => d({ notch: { ...D.notch, d: v } }, 'nd')} /></Row></>}
     <Row><Num label="Thickness" value={D.thickness} min={5} max={100} set={v => d({ thickness: v }, 't')} /><Num label="Gap to the wall" value={D.wallGap} max={1000} set={v => d({ wallGap: v }, 'wg')} /></Row>
     {!D.sitStand && <Heights />}
-  </>;
+  </Refit>;
 }
 export function DeskStep() {
   const { len } = useUnits(), pr = useStore(s => s.project), { edit, set } = useStore.getState(), sel = useStore(s => s.sel), mesh = useStore(s => s.mesh), tool = useStore(s => s.tool), D = pr.desk, pack = getSystem(pr.system), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]);
@@ -107,7 +114,7 @@ function AddDevice({ add }: { add: (id: string) => void }) {
     </div>}</Reveal></div>;
 }
 /** Jedno urządzenie na liście: od razu miejsce i rozmiar, reszta pod „Więcej”. */
-function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
+function DeviceItem({ d, hit }: { d: Device; /** kłopot z miejscem, krótko */ hit?: string }) {
   const pr = useStore(s => s.project), sel = useStore(s => s.sel), { edit, set } = useStore.getState();
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', 'On the desk'], ['under', 'Under the desk'], ['floor', 'On the floor'], ['wall', 'On the wall']], sides: [Side, string][] = [['front', 'front'], ['back', 'back'], ['left', 'left'], ['right', 'right'], ['bottom', 'bottom']];
   const copy = (d: Device) => { const id = newId('d', pr.devices), stem = d.name.replace(/ \d+$/, ''); let n = 2; while (pr.devices.some(o => o.name === `${stem} ${n}`)) n++; edit(p => ({ ...p, devices: [...p.devices, duplicate(p, d, id, `${stem} ${n}`)] })); set({ sel: { t: 'device', id } }); };
@@ -118,7 +125,7 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   const whole = (d: Device, v: number) => (d.rot % 90 ? Math.round(v) : v);
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
   const on = sel?.t === 'device' && sel.id === d.id;
-  return <Item name={d.name} info={hit ? 'clash' : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
+  return <Item name={d.name} info={hit ?? (d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase())} bad={!!hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
       {d.template === 'custom' && <Txt label="Name" value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
       <Pick label="Where it is" value={d.zone} set={v => move(d, v)} options={zones} />
       {d.zone === 'under' && <><AutoPlace d={d} />{d.pinned && <PlaceBox d={d} />}</>}
@@ -143,8 +150,10 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
       </More>
     </>}</Item>;
 }
+/** Sprzęt, który stoi źle: na innym albo poza blatem. */
+const misplaced = (pr: Project) => new Map(arrangeIssues(pr).flatMap(i => (i.code === 'clash' || i.code === 'off-desk' || i.code === 'edge' ? (i.refs ?? []).map((id): [string, string] => [id, i.code === 'clash' ? 'clash' : 'off desk']) : [])));
 export function DevicesStep() {
-  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), source = useStore(s => s.sel?.t === 'device' && mains.some(d => d.id === (s.sel as { id: string }).id)), [power, setPower] = useState(source), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), source = useStore(s => s.sel?.t === 'device' && mains.some(d => d.id === (s.sel as { id: string }).id)), [power, setPower] = useState(source), hit = misplaced(pr);
   // listwa lub gniazdko wskazane na rysunku otwiera swoją listę
   useEffect(() => { if (source) setPower(true); }, [source]);
   const add = (id: string) => { const r = addWired(useStore.getState().project, id); edit(() => r.project); set({ sel: null, ...side(r.project.devices.find(d => d.id === r.id)!), msg: r.notes.length ? r.notes.join(' ') : null }); };
@@ -152,10 +161,10 @@ export function DevicesStep() {
     <Head title="What is on your desk?">Click what you have. Then drag things on the drawing to where they stand.</Head>
     <DeskSize />
     <AddDevice add={add} />
-    {own.length > 0 && <section><h2>Your devices <span>{own.length}</span></h2><ul className="list" aria-label="Devices">{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>}
+    {own.length > 0 && <section><h2>Your devices <span>{own.length}</span></h2><ul className="list" aria-label="Devices">{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.get(d.id)} />)}</ul></section>}
     <Issues list={projectSafety(pr).filter(i => i.level !== 'info')} />
     <div className="mores"><More title="Desk shape and thickness"><DeskShape /></More>
-      <More title={strip ? 'Power: from a strip' : 'Power: straight from the wall'} on={power} toggle={setPower}><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</More></div>
+      <More title={strip ? 'Power: from a strip' : 'Power: straight from the wall'} on={power} toggle={setPower}><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.get(d.id)} />)}</ul>}</More></div>
     {own.length > 0 && <p className="note">Device sizes are typical. Click a device to enter yours. {pack.plannerNotes[1] && pack.plannerNotes[1]}</p>}
   </>;
 }
