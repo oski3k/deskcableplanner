@@ -3,8 +3,7 @@
 English | [Polski](README.pl.md)
 
 An under-desk cable planner for the MultiBuild (Multiboard) system. You enter your desk, devices, cables and
-3D printer. GridRoute routes the cables on a 25 mm grid and gives you a list of parts to print, print beds and
-step-by-step assembly instructions.
+3D printer. GridRoute routes the cables on a 25 mm grid and gives you a list of parts to print and step-by-step assembly instructions.
 
 ![Best layout found for the example desk, seen from below](docs/img/layout-en.jpg)
 

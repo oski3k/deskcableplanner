@@ -3,7 +3,7 @@
 [English](README.md) | Polski
 
 Planer kabli pod biurkiem dla systemu MultiBuild (Multiboard). Podajesz biurko, sprzęt, kable i drukarkę 3D.
-GridRoute układa kable na siatce 25 mm i podaje listę części do wydrukowania, stoły druku oraz instrukcję montażu krok po kroku.
+GridRoute układa kable na siatce 25 mm i podaje listę części do wydrukowania oraz instrukcję montażu krok po kroku.
 
 ![Najlepszy znaleziony układ przykładowego biurka, widok od spodu](docs/img/layout-pl.jpg)
 
