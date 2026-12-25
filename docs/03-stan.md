@@ -2,11 +2,9 @@
 
 Stan na 2026-12-25.
 
-## Do naprawy po scaleniu
+## Do sprawdzenia
 
-- Pełny zestaw testów po scaleniu: 278 z 285 przechodzi. Siedem nieudanych pada tak samo przed scaleniem, więc wynika ze zmiany prowadzenia kabli i przestawiania sprzętu: przekroczony limit czasu w `mieszane-2` i `silnik` („połączona sieć”), `plecionki` (5 z 6 kabli komputera w plecionce), `pod-blatem` (55 mm zamiast poniżej 50), `schowane` (k9 bez szpuli), `wtyczki` (losowe 3) i `wtyczki-inne` (mieszane 1), gdzie kabel nie zaczyna się w środku gniazda.
-- Powód limitów: przestawianie sprzętu (`settle`) wydłuża liczenie losowych biurek. Pod obciążeniem było to 15–20 s na biurko. Najpierw przyspieszyć, dopiero potem ewentualnie podnosić limity.
-- Nie powtórzono pełnych porównań `scripts/jakosc.ts`, `scripts/losowe.ts` i `scripts/wejscia.ts` ani wydruku do PDF.
+- Po ulepszaniu z 2026-12-25 przeszły szybkie testy (158), w tym te, które wcześniej padały. Nie uruchomiono testów losowych, mieszanych, ścisłych i spiętych na scalonym kodzie ani `silnik` („połączona sieć”), który bywał na granicy limitu czasu. Przebieg i odłożone uwagi: `docs/ulepszanie/STAN.md`.
 
 ## Prowadzenie krok po kroku
 

@@ -1,10 +1,10 @@
 # Autonomiczne ulepszanie: stan
 
-Gałąź `auto/ulepszenia`. Jedna runda (użytkownik skrócił z 6 do 3, potem do 1). **Teraz: runda 1, poprawki A–D w toku.**
+Gałąź `auto/ulepszenia`. Jedna runda (użytkownik skrócił z 6 do 3, potem do 1). **Zakończone.**
 
-## Gdzie jesteśmy
+## Wynik
 
-Scalone na `auto/ulepszenia`: A (zakupy, wydruk, montaż), B (podpinanie, braki, monitory), C (formularze, siatka, podpisy), E (ochrona danych). W toku: D1 (szybkość), D2 (błędy silnika), poprawka E (linki nie wypychają biurek z listy), weryfikacja A, B, C i E. Narzędzia do podglądu i zasady dla wykonawców: `docs/ulepszanie/narzedzia/`.
+Zakończone po jednej rundzie i scalone z `main`. Weszły A, B (bez ustawiania sprzętu), C, D1, D2 i E. Interfejs sprawdził osobny weryfikator, D2 tylko testy i podgląd. Odłożone: gotowy wynik przykładu na ekranie startowym (1.22), monitor pod dużym kątem (1.8, wycofane), pełne testy losowe na scalonym kodzie.
 
 ## Punkt odniesienia
 
