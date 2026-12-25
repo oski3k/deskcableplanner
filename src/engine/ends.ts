@@ -28,7 +28,7 @@ const SIDE = 150, SIDE_REACH = 400, SIDE_GAP = 10;
 /** Dopłata za milimetr drogi po blacie do tylnej krawędzi, gdy bliżej jest boczna. */
 const FAR = 4;
 /** Najwyżej tyle milimetrów kabel odchyla się w bok na samym blacie. Dłuższy odcinek biegnie za krawędzią, poniżej wierzchu, więc nie leży na biurku. */
-const SKEW = 60;
+export const SKEW = 60;
 /** Od tylu punktów kosztu zejście za tylną krawędzią uznajemy za zasłonięte przez sprzęt pod blatem. */
 const SHUT = 700;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
@@ -70,7 +70,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
     for (let n = 0; n < N; n++) {
       if (!avail[n]) continue;
       const [x, y] = lat.mid(n), tip = entry(w, plug.l, x, y, half, g.p, dv, at, free); if (!tip) continue;
-      out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
+      out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, u: w.u, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
         : { n, cost: Math.hypot(x - w.x, y - w.y) * LOOSE + plug.l, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - Math.min(plug.l, 30)], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Przy porcie „${port.name}” urządzenia „${dv.name}” nie ma wolnego pola siatki na początek kanału (wtyczka potrzebuje ${mm(plug.l)}).`, `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`), fix: T('Odsuń urządzenie od przeszkód, obróć je albo przywróć siatkę obok portu.', 'Move the device away from obstacles, rotate it, or restore the grid next to the port.') } };

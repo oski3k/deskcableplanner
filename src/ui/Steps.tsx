@@ -42,7 +42,7 @@ function DeskSize() {
 /** Wysokość blatu nad podłogą: jedna albo zakres przy biurku regulowanym. */
 function Heights() {
   const { t } = useT(), D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
-  return <Row><Num label={D.sitStand ? t('Najniżej', 'Lowest') : t('Wysokość biurka', 'Desk height')} value={D.heightMin} min={300} max={1500} set={v => d({ heightMin: v, ...(D.sitStand ? {} : { heightMax: v }) }, 'hm')} />{D.sitStand && <Num label={t('Najwyżej', 'Highest')} value={D.heightMax} min={D.heightMin} max={1500} set={v => d({ heightMax: v }, 'hx')} />}</Row>;
+  return <Row><Num label={D.sitStand ? t('Najniżej', 'Lowest') : t('Wysokość biurka', 'Desk height')} value={D.heightMin} min={300} max={1500} set={v => d({ heightMin: v, heightMax: D.sitStand ? Math.max(D.heightMax, v) : v }, 'hm')} />{D.sitStand && <Num label={t('Najwyżej', 'Highest')} value={D.heightMax} min={D.heightMin} max={1500} set={v => d({ heightMax: v }, 'hx')} />}</Row>;
 }
 function DeskShape() {
   const { t } = useT(), D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag = '') => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);

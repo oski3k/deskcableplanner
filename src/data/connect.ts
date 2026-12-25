@@ -86,6 +86,18 @@ export function followNames(old: Project, p: Project): Project {
   return hit ? { ...p, cables } : p;
 }
 
+/** Gniazdka i sprzęt na ścianie trzymają się ściany, także gdy zmieni się głębokość blatu albo odstęp za nim. */
+export const onWall = (p: Project): Project => { const y = p.desk.depth + p.desk.wallGap; return p.devices.some(d => d.zone === 'wall' && d.y !== y) ? { ...p, devices: p.devices.map(d => (d.zone === 'wall' ? { ...d, y } : d)) } : p; };
+
+/** Po usunięciu kabla lub sprzętu sprząta to, co na nie wskazywało: blokady tras, zasady par, plecionki i obszary tylko dla tego kabla. Nowy kabel może dostać zwolniony numer i nie może ich odziedziczyć. */
+export function dropRefs(old: Project, p: Project): Project {
+  const lost = <T extends { id: string }>(a: T[], b: T[]) => { if (a === b) return new Set<string>(); const now = new Set(b.map(o => o.id)); return new Set(a.filter(o => !now.has(o.id)).map(o => o.id)); };
+  const gone = lost(old.cables, p.cables), dev = lost(old.devices, p.devices); if (!gone.size && !dev.size) return p;
+  const q = freed(p, gone), left = (l: string[]) => l.filter(c => !gone.has(c));
+  return { ...q, rules: { ...q.rules, pairs: q.rules.pairs.filter(r => !gone.has(r.a) && !gone.has(r.b)) }, bundles: q.bundles.filter(b => !dev.has(b.device)).map(b => ({ ...b, cables: left(b.cables) })).filter(b => b.cables.length > 1),
+    avoid: q.avoid.map(z => ({ ...z, cables: left(z.cables), was: z.cables.length })).filter(z => !z.was || z.cables.length).map(({ was: _, ...z }) => z) };
+}
+
 /** Nowe urządzenie w pierwszym wolnym miejscu, od środka na boki. */
 export function addDevice(p: Project, lang: Lang, template: string): { project: Project; id: string } {
   const tp = DEVICES.find(d => d.id === template)!, id = fresh('d', p.devices), base = tp.name[lang], same = p.devices.filter(d => d.name === base || (d.name.startsWith(`${base} `) && /^\d+$/.test(d.name.slice(base.length + 1)))).length;

@@ -135,7 +135,7 @@ export const multiboard: SystemPack = {
   screw: {
     length: D.screwLength.v, seat: D.screwSeat.v,
     info: {
-      name: { pl: 'Wkręt do drewna 4,0 × 15 mm', en: 'Wood screw 4.0 × 15 mm (#8 × 5/8")' }, size: '4,0×15', author: '', licence: '', source: 'mb-mounting', certainty: 'documented',
+      name: { pl: 'Wkręt do drewna 4,0 × 15 mm', en: 'Wood screw 4.0 × 15 mm (#8 × 5/8")' }, size: '4×15', author: '', licence: '', source: 'mb-mounting', certainty: 'documented',
       where: { pl: 'Sklep budowlany', en: 'Hardware store' }, settings: [],
       print: { pl: 'Element do kupienia. Nawierć płytki otwór prowadzący.', en: 'Buy this. Drill a shallow pilot hole.' },
     },
@@ -164,7 +164,7 @@ export const multiboard: SystemPack = {
       link: { size: { x: D.chainOuterW.v, y: D.chainLinkLength.v, z: D.chainOuterH.v }, mass: linkMass, info: chainInfo({ pl: 'Łańcuch na kable, ogniwo', en: 'Cable chain, link' }, `${D.chainInnerW.v}×${D.chainInnerH.v} mm`) },
       top: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo({ pl: 'Łańcuch na kable, podstawa pod blat', en: 'Cable chain, deskside base' }, 'deskside base') },
       foot: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo({ pl: 'Łańcuch na kable, podstawa przy podłodze', en: 'Cable chain, floorside base' }, 'floorside base') },
-      screw: { name: { pl: 'Wkręt do drewna 4,0 × 20 mm', en: 'Wood screw 4.0 × 20 mm' }, size: '4,0×20', author: '', licence: '', source: 'own', certainty: 'assumed', where: { pl: 'Sklep budowlany', en: 'Hardware store' }, settings: [], print: { pl: 'Do górnej podstawy łańcucha. Sprawdź grubość podstawy, żeby wkręt nie przebił blatu.', en: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' } },
+      screw: { name: { pl: 'Wkręt do drewna 4,0 × 20 mm', en: 'Wood screw 4.0 × 20 mm' }, size: '4×20', author: '', licence: '', source: 'own', certainty: 'assumed', where: { pl: 'Sklep budowlany', en: 'Hardware store' }, settings: [], print: { pl: 'Do górnej podstawy łańcucha. Sprawdź grubość podstawy, żeby wkręt nie przebił blatu.', en: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' } },
     },
     sleeve: (d, length): PartInfo => ({
       name: { pl: 'Osłona kabli zapinana na rzep', en: 'Hook-and-loop cable sleeve' }, size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],

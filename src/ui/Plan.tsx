@@ -65,7 +65,9 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
 
   /* ---- kadr ---- */
   const [w, h] = sz ?? [1000, 600], ruler = !turn && w > 520, M = turn ? { l: 14, r: 14, t: 14, b: 14 } : ruler ? { l: 42, r: 64, t: 62, b: 66 } : { l: 36, r: 24, t: 44, b: 40 };
-  const fit = useMemo((): Cam => { const wide = q.W / Math.max(60, w - M.l - M.r), k = Math.max(wide, q.H / Math.max(60, h - M.t - M.b), room ? (q.H + room) / Math.max(60, h - M.t) : 0), low = Math.max(M.b, room / k); return { x: q.W / 2 + (M.r - M.l) / 2 * k, y: q.H / 2 + (low - M.t) / 2 * k, k }; }, [q, w, h, ruler, room]);
+  // podpisy sprzętu stoją nad gniazdkiem w ścianie, więc przy głębokim blacie kadr zostawia na nie miejsce
+  const high = step === 'layout' && !turn && !three ? Math.max(0, ...pr.devices.filter(d => d.zone === 'wall').map(d => d.y + d.d - pr.desk.depth)) : 0;
+  const fit = useMemo((): Cam => { const wide = q.W / Math.max(60, w - M.l - M.r), k = Math.max(wide, q.H / Math.max(60, h - M.t - M.b), high ? (q.H + high) / Math.max(60, h - 62 - M.b) : 0, room ? (q.H + room) / Math.max(60, h - M.t) : 0), low = Math.max(M.b, room / k), top = high ? Math.max(M.t, high / k + 62) : M.t; return { x: q.W / 2 + (M.r - M.l) / 2 * k, y: q.H / 2 + (low - top) / 2 * k, k }; }, [q, w, h, ruler, room, high]);
   // Telefon, montaż: blat na całą wysokość, a w poziomie kadr trzyma się części z bieżącego kroku.
   const crop = useMemo((): Cam | null => {
     if (!turn || !focus) return null; const f = fit, k0 = Math.min(f.k, Math.max(q.H / Math.max(60, h - 28), focus.w / Math.max(60, w - 24))), half = (w / 2 - 10) * k0, mid = focus.x + focus.w / 2, lo = half, hi = q.W - half;

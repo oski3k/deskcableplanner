@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { placedNow } from '../engine/devices';
 import { instructions, type Step } from '../engine/instructions';
 import { shopLength, shortage } from '../engine/lengths';
@@ -72,7 +72,7 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   if (running || !result || stale) return <Waiting title={t('Układ', 'Layout')} />;
   if (!sol) return <><Head title={t('Nie znalazłem układu', 'No layout found')} /><Issues list={result.issues} /></>;
   const m = sol.metrics, issues = uniq([...sol.failed.map(f => f.issue), ...sol.issues]), infos = issues.filter(i => i.level === 'info'), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
-  const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : `All ${n} cables have a route.`) : sol.failed.length ? t(`Bez drogi zostały ${sol.failed.length} z ${pr.cables.length} kabli.`, `${sol.failed.length} of ${pr.cables.length} cables have no route.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
+  const said = sol.ok ? (lang === 'pl' ? (n === 1 ? 'Kabel ma swoją drogę.' : `Wszystkie ${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kable mają' : 'kabli ma'} swoją drogę.`) : n === 1 ? 'The cable has a route.' : `All ${n} cables have a route.`) : sol.failed.length ? t(`Kable bez drogi: ${sol.failed.length} z ${pr.cables.length}.`, `Cables without a route: ${sol.failed.length} of ${pr.cables.length}.`) : t('Układ wymaga poprawek opisanych niżej.', 'This layout needs the fixes described below.');
   const shown = part && <div className="picked"><b>{t(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{t('Zobacz na liście części', 'See in the part list')}</button></div>;
   const list = <More title={t('Kable i długości', 'Cables and lengths') + ` (${pr.cables.length})`} on={cables} toggle={setCables}><CableList sol={sol} /></More>;
   const change = <More title={t('Zmień układ', 'Change the layout')} on={place} toggle={setPlace}><section><span className="lab">{t('Warianty i ilość filamentu', 'Variants and filament')}</span><Variants /></section><UnderList sol={sol} /><ChannelChoice short /><BundleBox short /></More>;
@@ -139,11 +139,13 @@ export function AssemblyPanel({ part }: { part?: 'top' | 'text' | 'nav' }) {
   const { t, msg } = useT(), { pr, sol, steps, ok, n, go, done, undo } = useAssembly(), { running } = useStore(), stale = useStale(), s = steps[n], all = part === undefined, ph = PHASES(t), pack = getSystem(pr.system), [list, setList] = useState(false);
   // Po powrocie zaczynamy od pierwszego nieskończonego kroku.
   useEffect(() => { if (!useStore.getState().stepId && steps.length) { const i = steps.findIndex(x => !ok(x)); go(i < 0 ? steps.length - 1 : i); } }, [steps]);
+  // następny krok zaczyna się od tytułu, także gdy przycisk był niżej niż ekran
+  const box = useRef<HTMLDivElement>(null); useEffect(() => { const el = box.current?.closest('.scrolls'); if (el) el.scrollTop = 0; }, [s?.id]);
   if (running || !sol || stale || !s) return part && part !== 'text' ? null : <Waiting title={t('Montaż', 'Assembly')} />;
-  const nav = <div className="step-nav"><button className="second" disabled={n === 0} onClick={() => go(n - 1)}>{t('Wstecz', 'Back')}</button><button className="primary" onClick={done}>{n === steps.length - 1 ? t('Zakończ', 'Finish') : t('Zrobione', 'Done')}</button></div>, finished = steps.every(ok);
+  const finished = steps.every(ok), nav = <div className="step-nav"><button className="second" disabled={n === 0} onClick={() => go(n - 1)}>{t('Wstecz', 'Back')}</button>{!(finished && n === steps.length - 1) && <button className="primary" onClick={done}>{n === steps.length - 1 ? t('Zakończ', 'Finish') : t('Zrobione', 'Done')}</button>}</div>;
   return <>
     {(all || part === 'top') && <><div className="step-top"><span className="mono">{t(`Krok ${n + 1} z ${steps.length}`, `Step ${n + 1} of ${steps.length}`)}</span><Segments /></div><h1 className="step-h" key={s.id}>{t(s.title.pl, s.title.en)}</h1></>}
-    {(all || part === 'text') && <div className="step-b" key={`b${s.id}`}><Needs s={s} sol={sol} pack={pack} />{s.lines.map((l, i) => <p key={i}>{msg(l)}</p>)}{finished && n === steps.length - 1 && <p className="fin"><Icon n="ok" size={18} />{t('Wszystkie kroki gotowe.', 'All steps done.')}</p>}</div>}
+    {(all || part === 'text') && <div className="step-b" key={`b${s.id}`} ref={box}><Needs s={s} sol={sol} pack={pack} />{s.lines.map((l, i) => <p key={i}>{msg(l)}</p>)}{finished && n === steps.length - 1 && <p className="fin"><Icon n="ok" size={18} />{t('Wszystkie kroki gotowe.', 'All steps done.')}</p>}</div>}
     {(all || part === 'nav') && nav}
     {all && <div className="more-steps"><button className="quiet" aria-expanded={list} onClick={() => setList(!list)}>{list ? t('Ukryj listę kroków', 'Hide the step list') : t('Wszystkie kroki', 'All steps')}</button><Reveal open={list}><ol className="steps">{steps.map((x, i) => <li key={x.id} value={i + 1}>{(i === 0 || steps[i - 1].phase !== x.phase) && <h3>{ph[x.phase]}</h3>}<div className={i === n ? 'on' : ''}><input type="checkbox" aria-label={t(`Krok ${i + 1} gotowy`, `Step ${i + 1} done`)} checked={ok(x)} onChange={() => undo(x)} /><button onClick={() => go(i)}><span className="mono">{i + 1}</span>{t(x.title.pl, x.title.en)}</button></div></li>)}</ol></Reveal></div>}
   </>;

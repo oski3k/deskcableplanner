@@ -42,6 +42,8 @@ Stan na 2026-12-24.
 - Kabel na styk nie wisi pod blatem długim odcinkiem tylko po to, żeby zyskać trochę luzu: kawałek ponad 300 mm (`HANG_SAY` w `solve.ts`) liczy się przy wyborze jego drogi jak brak zapasu.
   Gdy mimo to zostaje, układ wymienia taki kabel w uwagach (`hanging`). Kolejny wariant, który chowa wyraźnie mniej zapasu niż najlepszy układ, nie jest pokazywany.
 - `scripts/widocznosc.ts` mierzy, ile każdego kabla widać na blacie i luzem pod nim oraz czy coś wystaje poza biurko.
+- Kabel wchodzi do kanału na wprost wtyczki, jeśli jest na to miejsce: skręt przy wylocie kosztuje tym więcej, im jest ostrzejszy, a gotowe trasy przechodzą jeszcze szlif, który przesuwa wyloty i wspólne odcinki.
+  Szlif nie może wyprowadzić na blat więcej kabla, niż dopuszcza wybór wariantów. Mierzy to `scripts/wejscia.ts`: na losowych biurkach wejść krzywych o ponad 75° jest 0 z 80 (przedtem 21).
 - We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
@@ -80,7 +82,9 @@ Stan na 2026-12-24.
 - Zablokowane odcinki zostają na miejscu po przeliczeniu.
 - Lista części zgadza się z modelem 3D sztuka w sztukę. Mniejsza drukarka zmienia podział.
 - Strony w liście i instrukcji są takie same w widoku z góry i od spodu.
-- Zapis, wczytanie i link odtwarzają projekt bez zmian.
+- Zapis, wczytanie i link odtwarzają projekt bez zmian. Cofnięcie do poprzedniego projektu oddaje też jego odhaczone kroki, a usunięcie kabla lub sprzętu usuwa blokady, pary i plecionki, które go dotyczyły.
+- Gniazdka i sprzęt na ścianie trzymają się ściany po zmianie głębokości blatu lub odstępu, także w starszych zapisach (`onWall` w `connect.ts`).
+- Po zmianie kroku fokus klawiatury trafia na tytuł nowego ekranu, Esc zamyka menu, a Cofnij działa też w polach liczb.
 - Repozytorium, jego historia i zbudowana aplikacja nie zawierają cudzych modeli.
 - Silnik działa też na sztucznej siatce 28 mm, więc openGrid wymaga nowego pakietu danych, nie zmian w algorytmie.
 
@@ -105,7 +109,7 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Obraz najpierw pojawia się w wersji szybkiej, a po chwili bezruchu wygładza krawędzie. Cieni nie ma, bo migotały i spowalniały widok.
 - Przy systemowym ograniczeniu ruchu animacje są wyłączone.
 - Bez WebGL zostaje płaski rysunek.
-- Przygotowanie zdjęć do wydruku przykładowego biurka (29 kroków, 33 strony) trwa około 12 sekund, a w podglądzie wbudowanym w aplikację Claude ponad minutę.
+- Wydruk przykładowego biurka to 44 kroki na 38 stronach A4: zwykłe kroki mieszczą się po dwa na stronie, a krok z wieloma numerami ma rysunek na całą szerokość. Bez karty graficznej przygotowanie zdjęć trwa około 2 minut; na zwykłej karcie nie było mierzone po tej zmianie.
 
 ## Płynność
 
@@ -160,6 +164,8 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 ## Do szlifu
 
+- W przykładzie kilka kabli komputera nadal skręca przy wejściu do kanału: prostszy układ kładłby pół metra kabla głośników na blacie, więc aplikacja go odrzuca.
+- Bardzo duży blat liczy się długo: 4000 × 3000 mm z 8 kablami to około 50 sekund. Można przerwać.
 - Kabla na blacie, od krawędzi do monitora, aplikacja nie chowa. Pomaga ustawienie portów tyłem do krawędzi albo przelotka.
 - Między wtyczką a wylotem kanału zostaje kilka centymetrów kabla: samo złącze i łuk. Przy listwie gniazda są gęściej niż trójniki, więc dwa kable dzielą jeden wylot.
 - Układanie przykładu trwa kilkanaście sekund, bo wyszukiwarka tras szuka też miejsca na szpule i wejść do kanału głębiej niż w pierwszym rzędzie.
