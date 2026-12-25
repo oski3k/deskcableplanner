@@ -64,7 +64,7 @@ function SubSteps() {
 /** Pierwsza wizyta: co to jest, co się wydarzy i dwa wyjścia. */
 function Intro() {
   const rows = [['Your desk', 'Click the devices you have. The usual cables are added for you.'], ['Layout', 'The app finds the routes and tells you which cable lengths to buy.'], ['Print and build', 'You get a list of parts to print and step-by-step instructions.']];
-  return <><S.Head title="Plan the cables under your desk">Under the desktop, in 3D-printed channels, on a Multiboard grid.</S.Head>
+  return <><S.Head title="Plan the cables under your desk">Under the desktop, in 3D-printed channels, on a Multiboard grid. You need a 3D printer, and you make the grid plates in MultiBuild’s own online generator.</S.Head>
     <ol className="intro">{rows.map(([a, b], i) => <li key={a}><i aria-hidden="true">{i + 1}</i><div><b>{a}</b><p>{b}</p></div></li>)}</ol></>;
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };

@@ -45,7 +45,7 @@ const step0: StepId = !saved ? 'devices' : (s => (s && (saved.cables.length || s
 export const useStore = create<State>((set, get) => ({
   project: saved ?? freshProject(), past: [], future: [], tag: '', tagAt: 0,
   step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false, intro: !read('intro') && !(saved && (saved.cables.length || ownGear(saved).length)),
-  unit: (read('unit') as Unit) || 'mm', lids: true, msg: null,
+  unit: (read('unit') as Unit) || 'mm', lids: false, msg: null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), n = q.desk === s.project.desk ? q : onWall(q); if (n === s.project) return;
