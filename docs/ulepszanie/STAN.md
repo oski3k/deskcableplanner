@@ -2,20 +2,9 @@
 
 Gałąź `auto/ulepszenia`. Najwyżej 3 rundy (zmienione przez użytkownika z 6). **Teraz: runda 1, poprawki A–D w toku.**
 
-## Punkt wznowienia
+## Gdzie jesteśmy
 
-Na `auto/ulepszenia` są tylko role i ten plik. Kod aplikacji się nie zmienił. Poprawki leżą na gałęziach wykonawców (worktree `.claude/worktrees/agent-…`), żadna nie przeszła weryfikacji ani scalenia:
-
-| Zadanie | Gałąź | Stan |
-|---|---|---|
-| A: zakupy, wydruk, montaż (1.1–1.4, 1.7, 1.11–1.14) | `worktree-agent-acc097186e1a98189` | w toku, commit WIP |
-| B: podpinanie i ustawianie (1.4, 1.5, 1.8, 1.10, 1.17) | `worktree-agent-a940be497e3d3f929` | w toku, commit WIP |
-| C: formularze, start, widok (1.6, 1.15, 1.16, 1.19–1.21) | `worktree-agent-a17bc62b7cebb9b13` | w toku, commit WIP |
-| D1: szybkość (T.2) | `worktree-agent-ae4e206ab1c2db800` | dwa commity (leniwe odległości, sieć nie budowana drugi raz); podziału na workery nie ma |
-| D2: zachowanie silnika (T.1, 1.9, 1.18) | `worktree-agent-a0f65486789b7aa56` | cztery commity do nieudanych testów według wykonawcy; 1.9 i 1.18 w toku, są tam robocze `scripts/*.tmp.ts` do usunięcia |
-| E: ochrona danych i odporność (A.1–A.10) | brak | niezaczęte, po C |
-
-Dalej: dokończyć A–D, zrobić E, każdą gałąź oddać weryfikatorowi, przenieść na `auto/ulepszenia`, uruchomić pełne testy i zacząć rundę 2 z nowym krytykiem. A i B tworzą ten sam plik `src/data/gaps.ts`: zostaje wersja B. Narzędzia do podglądu i zasady dla wykonawców są w `docs/ulepszanie/narzedzia/` (wymagają `npm i playwright` obok `ui.mjs`; ścieżki w plikach wskazują katalog tymczasowy).
+Scalone na `auto/ulepszenia`: A (zakupy, wydruk, montaż), B (podpinanie, braki, monitory), C (formularze, siatka, podpisy), E (ochrona danych). W toku: D1 (szybkość), D2 (błędy silnika), poprawka E (linki nie wypychają biurek z listy), weryfikacja A, B, C i E. Narzędzia do podglądu i zasady dla wykonawców: `docs/ulepszanie/narzedzia/`.
 
 ## Punkt odniesienia
 
