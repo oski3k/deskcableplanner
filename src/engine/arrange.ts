@@ -77,19 +77,14 @@ export function freeSpot(pr: Project, d: Device): Device {
   for (let y = 0; y + f.d <= pr.desk.depth; y += 20) for (let x = 0; x + f.w <= pr.desk.width; x += 20) { const q = { ...d, x: r2(x), y: r2(y) }; if (Math.hypot(q.x - d.x, q.y - d.y) >= bs) continue; const s = cost(q); if (s < bs) { bs = s; best = q; } }
   return best;
 }
-/** O tyle najwyżej obracamy monitor w stronę osoby. Więcej tylko wtedy, gdy inaczej się nie zmieści. */
-const TURN = 20;
-const lean = (deg: number, max: number) => norm(Math.max(-max, Math.min(max, deg > 180 ? deg - 360 : deg)));
-const frontCorner = (o: Device, k: 0 | 1) => toDesk(o, rectOf(o), rotOf(o), ...frontEnds(o)[k]);
-
 /** Kolejny monitor: styka się przednim rogiem z sąsiadem i patrzy na osobę przy biurku. */
 export function besideMonitor(pr: Project, d: Device): Device | null {
   const l = pr.devices.filter(o => o.id !== d.id && o.zone === 'top' && o.template === 'monitor'); if (!l.length) return null;
   const by = [...l].sort((a, b) => centre(a)[0] - centre(b)[0]), left = by[0], right = by[by.length - 1], corner = (o: Device, k: 0 | 1) => toDesk(o, rectOf(o), rotOf(o), ...frontEnds(o)[k]), room = [corner(left, 0)[0], pr.desk.width - corner(right, 1)[0]];
-  for (const [max, side] of [TURN, 180].flatMap(m => (room[0] >= room[1] ? [0, 1] as const : [1, 0] as const).map(s => [m, s] as const))) {
+  for (const side of room[0] >= room[1] ? [0, 1] as const : [1, 0] as const) {
     const a = corner(side ? right : left, side), to: Pt = [a[0] + (side ? 3 : -3), a[1]]; let q: Device = { ...d, rot: rotOf(side ? right : left) };
-    for (let n = 0; n < 12; n++) { const c = corner(q, side ? 0 : 1); q = { ...q, x: r2(q.x + to[0] - c[0]), y: r2(q.y + to[1] - c[1]) }; const rot = lean(facing(pr, q), max); if (rot === q.rot) break; if (n < 11) q = { ...q, ...turned(q, rot) }; }
-    if (q.x >= 0 && q.x + footprint(q).w <= pr.desk.width && !pr.devices.some(o => o.id !== d.id && clash(q, o)) && !arrangeIssues({ ...pr, devices: [...pr.devices.filter(o => o.id !== d.id), q] }).some(i => i.refs?.includes(d.id) && (i.code === 'edge' || i.code === 'off-desk' || i.code === 'wall'))) return q;
+    for (let n = 0; n < 12; n++) { const c = corner(q, side ? 0 : 1); q = { ...q, x: r2(q.x + to[0] - c[0]), y: r2(q.y + to[1] - c[1]) }; const rot = facing(pr, q); if (rot === q.rot) break; if (n < 11) q = { ...q, ...turned(q, rot) }; }
+    if (!pr.devices.some(o => o.id !== d.id && clash(q, o)) && !arrangeIssues({ ...pr, devices: [...pr.devices.filter(o => o.id !== d.id), q] }).some(i => i.refs?.includes(d.id) && (i.code === 'edge' || i.code === 'off-desk' || i.code === 'wall'))) return q;
   }
   return null;
 }
@@ -110,101 +105,20 @@ export function settle(pr: Project, d: Device): Device {
   const at: Record<string, [number, number]> = { keyboard: [mid, 70], mat: [mid, 20], mouse: [W / 2 + 270, 90], tablet: [W * 0.12, 90], laptop: [mid, 60], mic: [W * 0.25, D * 0.4], 'pc-desk': [W - f.w - 30, back], headphones: [W * 0.86, D * 0.45], lamp: [W - f.w - 20, back], printer: [W - f.w - 30, back] }, p = at[d.template];
   const twin = d.template === 'speaker' ? pr.devices.filter(o => o.template === 'speaker' && o.zone === 'top') : [];
   const want = p ?? (d.template === 'speaker' ? (twin.length % 2 ? [W - twin[twin.length - 1].x - footprint(twin[twin.length - 1]).w, twin[twin.length - 1].y] : [20, back]) : [mid, back]);
-  const q = { ...d, x: five(Math.max(0, Math.min(want[0], W - f.w))), y: five(Math.max(0, Math.min(want[1], D - f.d))) }; return d.h <= FLAT ? q : freeSpot(pr, q);
+  const q = { ...d, x: five(Math.max(0, want[0])), y: five(Math.max(0, Math.min(want[1], D - f.d))) }; return d.h <= FLAT ? q : freeSpot(pr, q);
 }
 
-/** Sprzęt na blacie, którego miejsce wybrała aplikacja i nikt go potem nie ruszył: przeciągnięcie ustawia `pinned`. */
-const loose = (d: Device) => d.zone === 'top' && !d.pinned && !d.fixed;
-
-/** Monitory w rzędzie od lewej, stykające się przednimi rogami, na środku i z tyłu blatu, lekko skierowane do osoby. */
-function row(pr: Project, list: Device[]): Device[] {
-  const W = pr.desk.width, D = pr.desk.depth;
-  /** hard: kąt narzucony, gdy przy patrzeniu na osobę rząd się nie mieści */
-  const build = (max: number, hard = false) => {
-    let q = list.map(d => ({ ...d, x: 0, y: 0, rot: 0 }));
-    for (let n = 0; n < 6; n++) {
-      q = q.map((d, i) => ({ ...d, rot: hard ? norm(Math.sign((q.length - 1) / 2 - i) * max) : n ? lean(facing(pr, d), max) : 0 }));
-      for (let i = 1; i < q.length; i++) { const a = frontCorner(q[i - 1], 1), b = frontCorner(q[i], 0); q[i] = { ...q[i], x: q[i].x + a[0] + 3 - b[0], y: q[i].y + a[1] - b[1] }; }
-      const box = bounds(q.flatMap(d => rectPoly(rectOf(d)))), dx = (W - box.w) / 2 - box.x, dy = Math.max(0, D - 30 - box.d) - box.y;
-      q = q.map(d => ({ ...d, x: r2(d.x + dx), y: r2(d.y + dy) }));
-    }
-    return { q, w: bounds(q.flatMap(d => rectPoly(rectOf(d)))).w };
-  };
-  for (const max of [TURN, 15, 10, 5, 0]) { const r = build(max); if (r.w <= W) return r.q; }
-  for (const max of [30, 40, 45]) { const r = build(max, true); if (r.w <= W) return r.q; }
-  // za wąski blat: monitory zachodzą na siebie, ale żaden nie wystaje, a ostrzeżenie o kolizji to pokaże
-  return build(0).q.map(d => ({ ...d, x: r2(Math.max(0, Math.min(W - footprint(d).w, d.x))) }));
-}
-/** Przesuwa cały rząd w bok, żeby ominąć to, co ustawił użytkownik. */
-function around(pr: Project, q: Device[], still: Device[]): Device[] {
-  const box = bounds(q.flatMap(d => rectPoly(rectOf(d))));
-  for (let k = 0; k <= pr.desk.width; k += 10) for (const dx of [-k, k]) {
-    if (k && (box.x + dx < 0 || box.x + box.w + dx > pr.desk.width)) continue;
-    const moved = q.map(d => ({ ...d, x: r2(d.x + dx) })); if (!moved.some(d => offEdge(pr, d) || still.some(o => clash(d, o)))) return moved;
-  }
-  return q;
-}
-
-/** Głośniki parami po obu stronach, lustrzanie i możliwie z tyłu. Pojedynczy staje po lewej, z miejscem na drugi po prawej. */
-function flank(pr: Project, list: Device[], still: Device[]): Device[] {
-  const W = pr.desk.width, D = pr.desk.depth, out: Device[] = [];
-  for (let i = 0; i < list.length; i += 2) {
-    const a = list[i], b = list[i + 1], fa = footprint({ ...a, rot: 0 }), fb = b ? footprint({ ...b, rot: 0 }) : fa, taken = [...still, ...out], free = (q: Device) => !offEdge(pr, q) && !taken.some(o => clash(q, o));
-    let pair: Device[] | null = null;
-    for (let y = Math.max(0, Math.floor((D - Math.max(fa.d, fb.d) - 30) / 5) * 5); y >= 0 && !pair; y -= 5) for (const x of [20, 10, 0]) {
-      const l = { ...a, rot: 0, x, y }, r = { ...(b ?? a), id: b?.id ?? `${a.id}'`, rot: 0, x: W - fb.w - x, y };
-      if (free(l) && free(r) && !clash(l, r)) { pair = b ? [l, r] : [l]; break; }
-    }
-    // bez symetrycznego miejsca każdy szuka sam
-    out.push(...(pair ?? list.slice(i, i + 2).reduce<Device[]>((done, d) => [...done, settle({ ...pr, devices: [...taken, ...done] }, { ...d, rot: 0 })], [])));
-  }
-  return out;
-}
-
-/** Dostawia urządzenie. Kto pierwszy: sprzęt ustawiony przez użytkownika, monitory, głośniki, reszta. Kto stoi tam, gdzie postawiła go aplikacja, ustępuje. */
+/** Dostawia urządzenie. Gdy drugi monitor wystawałby poza blat, odsuwa pierwszy, o ile ten stoi jeszcze tam, gdzie postawiła go aplikacja. */
 export function place(pr: Project, d: Device): Device[] {
-  const top = d.zone === 'top', mine = (q: Device): Device => (top ? { ...q, pinned: false } : q);
-  const mates = pr.devices.filter(o => o.zone === 'top' && o.template === 'monitor'), pairs = pr.devices.filter(o => o.zone === 'top' && o.template === 'speaker');
-  const group = top && d.template === 'monitor' && mates.every(loose), speaker = top && d.template === 'speaker' && pairs.every(loose);
-  if (!group && !speaker) return [...pr.devices, mine(settle(pr, d))];
-  // to, co wisi na monitorze (kamera, lampka), jedzie razem z nim
-  const riders = new Map(pr.devices.filter(o => o.template !== 'monitor' && onMonitor(pr, o)).map(o => [o.id, mates.find(m => inside(outline(m, rectOf(m), rotOf(m), 30), ...centre(o)) || Math.abs(m.lift + m.h - o.lift) < 15)!]));
-  const user = pr.devices.filter(o => !loose(o) && o.template !== 'monitor' && !riders.has(o.id));
-  let screens = mates;
-  if (group) {
-    // nowy staje po lewej, a dotychczasowe zachowują kolejność
-    screens = around(pr, row(pr, [mine(d), ...[...mates].sort((a, b) => centre(a)[0] - centre(b)[0])]), user.filter(o => o.zone === 'top'));
-    screens = screens.map((m, i) => clampAt({ ...pr, devices: screens.slice(0, i) }, m, centre(m)[0]));
+  const q = settle(pr, d), W = pr.desk.width, over = (o: Device) => { const f = footprint(o); return Math.max(0, -o.x, o.x + f.w - W); }, all = [...pr.devices, q];
+  const mates = pr.devices.filter(o => o.zone === 'top' && o.template === 'monitor'), a = mates[0]; if (d.template !== 'monitor' || d.zone !== 'top' || d.arm || !over(q) || mates.length !== 1 || a.fixed || a.arm || a.lift || pr.devices.some(o => o.template === 'webcam')) return all;
+  const home = settle({ ...pr, devices: [] }, a); if (a.rot || Math.abs(home.x - a.x) > 0.5 || Math.abs(home.y - a.y) > 0.5) return all;
+  const dir = centre(q)[0] < centre(a)[0] ? 1 : -1;
+  for (let k = 10; k <= W; k += 10) {
+    const b = { ...a, x: a.x + dir * k }; if (over(b)) break; const devices = pr.devices.map(o => (o === a ? b : o)); if (pr.devices.some(o => o !== a && clash(b, o))) break;
+    const r = settle({ ...pr, devices }, d); if (!over(r) && !devices.some(o => clash(r, o))) return [...devices, r];
   }
-  const at = new Map(screens.map(m => [m.id, m]));
-  const done: Device[] = [...screens, ...user, ...pr.devices.filter(o => riders.has(o.id)).map(o => {
-    const m = riders.get(o.id)!, [ax, ay] = centre(m), [bx, by] = centre(at.get(m.id)!); return { ...o, x: r2(o.x + bx - ax), y: r2(o.y + by - ay) };
-  })];
-  if (speaker || pairs.every(loose)) {
-    const list = [...[...pairs].filter(o => !riders.has(o.id)).sort((a, b) => centre(a)[0] - centre(b)[0]), ...(speaker ? [mine(d)] : [])];
-    done.push(...flank(pr, list, done.filter(o => o.zone === 'top')));
-  }
-  for (const o of pr.devices) if (!done.some(q => q.id === o.id)) {
-    const now = { ...pr, devices: done };
-    done.push(done.some(q => clash(o, q)) || (loose(o) && awkward(now, o)) ? settle(now, o) : o);
-  }
-  return [...pr.devices.map(o => done.find(q => q.id === o.id)!), done.find(o => o.id === d.id)!];
-}
-
-/** Po zmianie blatu: sprzęt ustawiony przez aplikację układa się od nowa, ustawiony przez użytkownika zostaje (poza blatem ostrzega o nim arrangeIssues). */
-export function resettle(pr: Project): Project {
-  const lo = pr.devices.filter(loose); if (!lo.length) return pr;
-  const riders = new Map(lo.filter(o => o.template !== 'monitor' && onMonitor(pr, o)).map(o => [o.id, pr.devices.find(m => m.zone === 'top' && m.template === 'monitor' && (inside(outline(m, rectOf(m), rotOf(m), 30), ...centre(o)) || Math.abs(m.lift + m.h - o.lift) < 15))!]));
-  // od prawej, bo każdy kolejny monitor staje po lewej
-  const order = [...lo.filter(o => o.template === 'monitor').sort((a, b) => centre(b)[0] - centre(a)[0]), ...lo.filter(o => o.template !== 'monitor' && !riders.has(o.id))];
-  let devices = pr.devices.filter(o => !loose(o));
-  for (const d of order) devices = place({ ...pr, devices }, { ...d, rot: 0, x: 0, y: 0 });
-  const at = new Map(devices.map(o => [o.id, o]));
-  for (const [id, m] of riders) { const o = lo.find(q => q.id === id)!, [ax, ay] = centre(m), [bx, by] = centre(at.get(m.id)!); at.set(id, { ...o, x: r2(o.x + bx - ax), y: r2(o.y + by - ay) }); }
-  const moved = new Set(pr.devices.filter(o => { const q = at.get(o.id)!; return q.x !== o.x || q.y !== o.y || q.rot !== o.rot; }).map(o => o.id)); if (!moved.size) return pr;
-  // zablokowana trasa nie pasuje do urządzenia w nowym miejscu
-  const own = new Set(pr.cables.filter(c => moved.has(c.from.device) || moved.has(c.to.device)).map(c => c.id));
-  return { ...pr, devices: pr.devices.map(o => at.get(o.id)!), locks: pr.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) };
+  return all;
 }
 
 export interface Snap { x: number; y: number; /** linie pomocnicze na blacie */ guides: [Pt, Pt][] }

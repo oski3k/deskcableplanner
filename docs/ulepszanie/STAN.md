@@ -19,6 +19,8 @@ Scalone na `auto/ulepszenia`: A (zakupy, wydruk, montaż), B (podpinanie, braki,
 3. Sterownik przeglądarki i Playwright są poza repozytorium, w katalogu tymczasowym.
 4. Wykonawcy pracują we własnych worktree, a ja przenoszę przyjęte zmiany na `auto/ulepszenia`. Zadania nie dzielą plików.
 5. Uproszczona siatka będzie domyślna w nowych projektach: aplikacja ma dawać plan niskim kosztem. Zapisane projekty trzymają swój wybór.
+6. Ustawianie sprzętu na blacie (monitory w rzędzie, symetryczne głośniki, porządkowanie po zmianie rozmiaru) wycofane na życzenie użytkownika. `arrange.ts` jest identyczny jak w `a961622`, a pozycje porównano na 24 zestawach i w przykładzie. Reszta zadania B zostaje.
+7. Na życzenie użytkownika testów uruchamiamy mniej: tylko te, których dotyczy zmiana.
 
 ## Uwagi
 
@@ -31,7 +33,7 @@ Scalone na `auto/ulepszenia`: A (zakupy, wydruk, montaż), B (podpinanie, braki,
 | 1.5 | 1 | Router bez sieci, głośniki bez dźwięku, bez informacji | poważne | przyjęta, B |
 | 1.6 | 1 | Domyślna pełna siatka zużywa dwa razy więcej filamentu | poważne | przyjęta, C |
 | 1.7 | 1 | Na telefonie kierunki w instrukcji nie zgadzają się z obróconym rysunkiem | poważne | przyjęta, A |
-| 1.8 | 1 | Drugi monitor staje pod kątem 46° i wystaje za blat | poważne | przyjęta, B |
+| 1.8 | 1 | Drugi monitor staje pod kątem 46° i wystaje za blat | poważne | wycofana na życzenie użytkownika: ustawianie sprzętu na blacie jest takie jak na początku |
 | 1.9 | 1 | Kabel lampki okrąża listwę, choć wystarczy inne gniazdo | drobne | przyjęta, D2 |
 | 1.10 | 1 | Piąty odbiornik trafia po cichu do ściany zamiast powiększyć listwę | drobne | przyjęta, B |
 | 1.11 | 1 | „Buy” przy kablach, które sprzęt zwykle ma na stałe | drobne | przyjęta, A |

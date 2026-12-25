@@ -1,7 +1,6 @@
 
 import type { Cable, Device, Project } from '../engine/types';
 import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable, isMains, withStrip } from './connect';
-import { arrangeIssues } from '../engine/arrange';
 import { autowire, SOUND, USB } from './autowire';
 import { CABLES } from './presets';
 import { emptyProject } from './sample';
@@ -47,9 +46,6 @@ export function addWired(p0: Project, template: string): Added {
   // o powiększonej listwie mówimy raz, z końcową liczbą gniazd
   const sockets = (d: Device) => d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length;
   for (const d of p.devices.filter(isMains)) { const was = first.project.devices.find(o => o.id === d.id); if (was && sockets(d) > sockets(was)) notes.push(`Sockets ran out, so “${d.name}” now has ${sockets(d)}. Correct this if yours differs.`); }
-  const clashes = arrangeIssues(p).filter(i => ['clash', 'off-desk', 'edge'].includes(i.code)), monitors = new Set(p.devices.filter(d => d.template === 'monitor').map(d => d.id));
-  if (template.startsWith('monitor') && clashes.some(i => i.refs?.some(r => monitors.has(r)))) notes.push('There is not enough room on this desk for the monitors without overlapping. Move them by hand, enter your real sizes or use an arm.');
-  else if (clashes.some(i => i.refs?.includes(first.id))) notes.push(`There was no free spot for “${p.devices.find(d => d.id === first.id)!.name}”, so it overlaps something. Move it by hand.`);
   return { project: p, id: first.id, notes };
 }
 
