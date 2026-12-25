@@ -122,17 +122,24 @@ export function minimalCells(g: Grid, need: Set<number>, ok: (k: number) => bool
   return out;
 }
 
-/** Dokłada pola wokół płytek, które mają za mało otworów na wkręty: najmniejszy prostokąt z tą płytką w środku, w którym otworów wystarczy. */
-export function firmCells(g: Grid, cells: Set<number>, weak: PlateInst[], ok: (k: number) => boolean, screws: number): Set<number> {
+/** Pola w przejściu szerokim na jedno pole. Płytka, która tam leży, nie ma żadnego otworu na wkręt, bo otwór jest dopiero w rogu wspólnym dla czterech pól. */
+export function thinCells(g: Grid, ok: (k: number) => boolean): Uint8Array {
+  const { nx, ny } = g, out = new Uint8Array(nx * ny); for (let k = 0; k < out.length; k++) if (ok(k)) out[k] = 1;
+  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) { const q = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]; if (q.every(ok)) for (const k of q) out[k] = 0; }
+  return out;
+}
+
+/** Dokłada pola wokół płytek, które mają za mało otworów na wkręty: najmniejszy prostokąt z tą płytką w środku, w którym otworów wystarczy. `foreign`: ile kosztuje pole, które należy już do innej płytki. Taki prostokąt podział może oddać sąsiadowi, a płytka zostaje za mała. */
+export function firmCells(g: Grid, cells: Set<number>, weak: PlateInst[], ok: (k: number) => boolean, screws: number, foreign: number): Set<number> {
   const out = new Set(cells), { nx, ny } = g;
   for (const p of weak) {
-    let best: number[] | null = null;
+    const mine = (k: number) => { const a = k % nx - p.i, b = ((k / nx) | 0) - p.j; return a >= 0 && b >= 0 && a < p.spec.nx && b < p.spec.ny; }; let best: number[] | null = null, bs = Infinity;
     for (let w = Math.max(2, p.spec.nx); w <= Math.max(3, p.spec.nx + 1); w++) for (let h = Math.max(2, p.spec.ny); h <= Math.max(3, p.spec.ny + 1); h++) {
       if ((w - 1) * (h - 1) < screws) continue;
       for (let j = p.j + p.spec.ny - h; j <= p.j; j++) for (let i = p.i + p.spec.nx - w; i <= p.i; i++) {
         if (i < 0 || j < 0 || i + w > nx || j + h > ny) continue;
         const q = Array.from({ length: w * h }, (_, n) => (j + ((n / w) | 0)) * nx + i + (n % w)); if (!q.every(ok)) continue;
-        const add = q.filter(k => !cells.has(k)); if (add.length && (!best || add.length < best.length)) best = add;
+        const add = q.filter(k => !cells.has(k)), s = add.length + foreign * q.filter(k => cells.has(k) && !mine(k)).length; if (add.length && s < bs) { bs = s; best = add; }
       }
     }
     best?.forEach(k => out.add(k));

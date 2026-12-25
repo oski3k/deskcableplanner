@@ -5,7 +5,11 @@ import { solve } from '../src/engine/solve';
 import { validate } from '../src/engine/validate';
 import { signature, withGrid } from '../src/state/store';
 import { multiboard } from '../src/systems/multiboard';
+import { buildGrid, OK } from '../src/engine/grid';
+import { thinCells } from '../src/engine/plates';
+import { resultSafety } from '../src/engine/safety';
 import { benchProject } from './biurko';
+import { randomProject } from './random';
 
 describe('uproszczenie siatki', () => {
   const p = benchProject(), q = { ...p, rules: { ...p.rules, minimalGrid: true } }, r = solve(p, undefined, 2);
@@ -23,6 +27,17 @@ describe('uproszczenie siatki', () => {
       const l = s.twin!; expect(l.plates.filter(x => x.screws.length < multiboard.plate.minScrews).map(x => x.id)).toEqual([]);
       expect(instructions(q, l, multiboard).some(x => x.lines.some(t => t.startsWith('These plates stand apart')))).toBe(true);
     }
+  });
+  // biurka, na których płytka rosła w stronę sąsiada, a podział i tak oddawał mu nowe pola, albo kanał szedł przejściem na jedno pole
+  it.each([1, 2, 5, 6, 16])('na losowym biurku %i też', n => {
+    const p = randomProject(n), l = solve(p, undefined, 2).solutions.map(s => (s.lean ? s : s.twin!)); expect(l.length).toBeGreaterThan(0);
+    for (const s of l) { expect(s.plates.filter(x => x.screws.length < multiboard.plate.minScrews).map(x => x.id)).toEqual([]); expect(s.issues.some(x => x.code === 'plate-mount')).toBe(false); }
+  });
+  it('przejście na jedno pole jest rozpoznane, a rada mówi, co je zwęża', () => {
+    const p = benchProject(), D = p.desk.depth, one = { ...p, desk: { ...p.desk, cutouts: [] }, obstacles: [{ id: 'x', name: 'Beam', kind: 'other' as const, x: 300, y: D - 100, w: 100, d: 60, h: 40, margin: 5 }] }, g = buildGrid(one, multiboard), t = thinCells(g, k => g.s[k] === OK);
+    const cells = [...t].flatMap((v, k) => (v ? [k] : [])); expect(cells.length).toBeGreaterThan(0); for (const k of cells) expect(g.oy + ((k / g.nx) | 0) * g.p).toBeGreaterThan(D - 60);
+    const [i, j] = [cells[0] % g.nx, (cells[0] / g.nx) | 0], q = resultSafety(one, [], [{ id: 'P1', i, j, screws: [], spec: { nx: 1, ny: 1 } } as never], multiboard).find(x => x.code === 'plate-mount')!;
+    expect(q.text).toContain('P1'); expect(q.fix).toContain('move “Beam” away or reduce its margin');
   });
   it('zepsuta druga siatka znika, a układ zostaje', () => {
     const [s] = r.solutions, bad = { ...s, twin: { ...s.twin!, plates: s.twin!.plates.slice(1) } };

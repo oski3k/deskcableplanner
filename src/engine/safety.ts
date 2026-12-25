@@ -3,11 +3,11 @@ import { warm } from './spools';
 import { liveBundles, tieKey, type Left } from './bundles';
 import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
-import { notchRect } from './grid';
+import { buildGrid, cellRect, notchRect } from './grid';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
-import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project } from './types';
-import { mm } from './util';
+import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project, Rect } from './types';
+import { grow, mm, overlap } from './util';
 
 export function projectSafety(pr: Project): Issue[] {
   const out: Issue[] = [], dev = new Map(pr.devices.map(d => [d.id, d])), n = notchRect(pr);
@@ -58,7 +58,13 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
     if (through.length && !through.every(c => plugFits(c.plugA, q) || plugFits(c.plugB, q))) out.push({ level: 'error', code: 'grommet-plug', refs: [q.id], text: `Not every plug fits through “${q.name}”.` });
   }
   const loose = plates.filter(p => p.screws.length < pack.plate.minScrews);
-  if (loose.length) out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`, fix: 'Remove these narrow strips or restore the cells next to them.' });
+  if (loose.length) {
+    // co zostawiło tam miejsce tylko na jedno pole
+    const g = buildGrid(pr, pack), near = (r: Rect, m = 0) => loose.some(p => overlap(grow(r, m), grow({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p }, g.p), 1)), list = (l: { name: string }[]) => l.map(o => `“${o.name}”`).join(', ');
+    const holes = pr.desk.cutouts.filter(o => near(o)), walls = pr.obstacles.filter(o => near(o, o.margin)), gone = pr.removed.some(k => { const [i, j] = k.split(',').map(Number); return near(cellRect(g, i, j)); });
+    const ways = [...(gone ? ['restore the removed grid cells next to them'] : []), ...(walls.length ? [`move ${list(walls)} away or reduce its margin`] : []), ...(holes.length ? [`check the position and size of ${list(holes)}`] : []), 'move the gear whose cables pass there'], say = ways.join(', or ');
+    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`, fix: `The free passage there is too narrow for a screw hole. You can ${say}.` });
+  }
   if (pr.desk.sitStand && routes.some(r => [...r.startFree, ...r.endFree].some(p => p[2] < -150))) out.push({ level: 'info', code: 'sit-stand', text: `Floor and wall cables are sized for the highest desk position (${mm(pr.desk.heightMax)}). Leave them loose and test the full travel.` });
   return out;
 }
