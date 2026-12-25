@@ -28,28 +28,28 @@ Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. Poprzednia: `S
 
 | Nr | Uwaga | Waga | Status |
 |---|---|---|---|
-| K1 | Wybrany wariant ginie po odświeżeniu i w pliku, a odhaczone kroki przechodzą na inny układ | blokujące | przyjęta, zadanie A |
-| K2, T2 | Odhaczone kroki zostają po zmianie układu, choć obejmują inne części | poważne | przyjęta, A |
-| K8 | Wynik liczony od zera przy każdym otwarciu | poważne | przyjęta, A |
-| K7 | „New desk” z późniejszego etapu liczy trasy pustego biurka | poważne | przyjęta, A |
-| T3 | Kabel o identyfikatorze `constructor` dostaje funkcję zamiast portu | drobne | przyjęta, A |
-| T4 | „Udostępnij link” może po cichu nic nie zrobić | drobne | przyjęta, A |
-| T1 | Po zmniejszeniu biurka punkty przejścia i blokady trafiają w inne pola, układ jest odrzucany | poważne | przyjęta, B |
-| K3 | Domyślny układ bywa gorszy od ukrytego wariantu; porównanie jest schowane | poważne | przyjęta, B (wybór) i C (porównanie) |
-| K5 | Przy cienkim blacie lista każe kupić wkręty, które go przebiją | poważne | przyjęta, B |
-| K9 | Zwój nadmiaru w miejscu, gdzie nie ma go do czego przypiąć | poważne | przyjęta, B |
-| K11 | Kabel sieciowy z gniazda za routerem ma prawie 3 m | poważne | przyjęta do zbadania, B |
-| K12 | Dwa warianty o tej samej nazwie | drobne | przyjęta, B |
-| K15 | Ostrzeżenia bez rady | drobne | przyjęta, B |
-| K4 | Zestaw próbny pojawia się za późno i bez szczegółów | poważne | przyjęta, C |
-| K6 | Układ radzi zamienić kable, a lista każe kupić nowy | poważne | przyjęta, C |
-| K13 | Długości nie da się poprawić w Układzie | drobne | przyjęta, C |
-| K14 | Skróty „check” i „buy” niewyjaśnione | drobne | przyjęta, C |
-| K10 | Rysunek przy układaniu kabla nie pokazuje numerów kanałów | poważne | przyjęta, D |
-| K16 | Ramka zaznaczenia obróconego sprzętu jest za duża | drobne | przyjęta, D |
-| K17 | Cale: bez ułamków przy wpisywaniu, niespójny odczyt | drobne | przyjęta, D |
-| K18 | Na telefonie rysunek biurka jest mały | drobne | przyjęta, D |
-| K19 | Drukarka wybrana z góry i łatwa do przeoczenia | drobne | przyjęta, D |
+| K1 | Wybrany wariant ginie po odświeżeniu i w pliku, a odhaczone kroki przechodzą na inny układ | blokujące | **naprawiona**, sprawdzona i scalona |
+| K2, T2 | Odhaczone kroki zostają po zmianie układu, choć obejmują inne części | poważne | **naprawiona**, sprawdzona i scalona |
+| K8 | Wynik liczony od zera przy każdym otwarciu | poważne | **naprawiona**, sprawdzona i scalona |
+| K7 | „New desk” z późniejszego etapu liczy trasy pustego biurka | poważne | **naprawiona**, sprawdzona i scalona |
+| T3 | Kabel o identyfikatorze `constructor` dostaje funkcję zamiast portu | drobne | **naprawiona**, sprawdzona i scalona |
+| T4 | „Udostępnij link” może po cichu nic nie zrobić | drobne | **naprawiona**, sprawdzona i scalona |
+| T1 | Po zmniejszeniu biurka punkty przejścia i blokady trafiają w inne pola, układ jest odrzucany | poważne | B: silnik sprawdzony, nie scalony |
+| K3 | Domyślny układ bywa gorszy od ukrytego wariantu; porównanie jest schowane | poważne | B (wybór) i C (porównanie): silnik sprawdzony, nie scalony |
+| K5 | Przy cienkim blacie lista każe kupić wkręty, które go przebiją | poważne | B: silnik sprawdzony, nie scalony |
+| K9 | Zwój nadmiaru w miejscu, gdzie nie ma go do czego przypiąć | poważne | B: raz odrzucona, druga poprawka czeka na weryfikację |
+| K11 | Kabel sieciowy z gniazda za routerem ma prawie 3 m | poważne | B: raz odrzucona, druga poprawka czeka na weryfikację |
+| K12 | Dwa warianty o tej samej nazwie | drobne | B: silnik sprawdzony, nie scalony |
+| K15 | Ostrzeżenia bez rady | drobne | B: raz odrzucona, druga poprawka czeka na weryfikację |
+| K4 | Zestaw próbny pojawia się za późno i bez szczegółów | poważne | C: gotowa, weryfikacja przerwana |
+| K6 | Układ radzi zamienić kable, a lista każe kupić nowy | poważne | C: gotowa, weryfikacja przerwana |
+| K13 | Długości nie da się poprawić w Układzie | drobne | C: gotowa, weryfikacja przerwana |
+| K14 | Skróty „check” i „buy” niewyjaśnione | drobne | C: gotowa, weryfikacja przerwana |
+| K10 | Rysunek przy układaniu kabla nie pokazuje numerów kanałów | poważne | **naprawiona**, sprawdzona i scalona |
+| K16 | Ramka zaznaczenia obróconego sprzętu jest za duża | drobne | **naprawiona**, sprawdzona i scalona |
+| K17 | Cale: bez ułamków przy wpisywaniu, niespójny odczyt | drobne | **naprawiona**, sprawdzona i scalona |
+| K18 | Na telefonie rysunek biurka jest mały | drobne | **naprawiona**, sprawdzona i scalona |
+| K19 | Drukarka wybrana z góry i łatwa do przeoczenia | drobne | **naprawiona**, sprawdzona i scalona |
 | K20 | PDF ma dużo stron w połowie pustych | drobne | odrzucona: duże rysunki kroków to celowa poprawka z serii 1 (1.2) |
 
 ## Sprawy dla Ciebie
