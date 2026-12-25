@@ -486,14 +486,14 @@ function settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference,
   const own = pr.devices.filter(q => q.zone === 'under' && !q.pinned && d.placement.placed.has(q.id) && pr.cables.some(c => c.from.device === q.id || c.to.device === q.id)); let best = d, shots = 0;
   for (;;) {
     const was = best;
-    for (const q of own) for (const at of places(pr, g, pack, best, q.id)) {
-      if (shots++ >= limit) return best; const keep = new Map(best.placement.placed).set(q.id, at), pl = placeDevices(pr, g, pack, 0, keep); if (pl.issues.length > d.placement.issues.length) continue;
-      const t = draft(pr, g, pack, d.W, p, seed, pl, best); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
-    }
-    // plecionka zdjęta w szkicu mogła przegrać tylko z ustawieniem sprzętu, więc próbujemy spiąć ją z powrotem
+    // plecionka zdjęta w szkicu mogła przegrać tylko z ustawieniem sprzętu, więc próbujemy spiąć ją z powrotem. Najpierw to, bo plecionkę wybrała osoba, a prób przestawiania jest ograniczona liczba
     for (let v = 0; v < WAYS && best.shed?.loose.size; v++) {
       if (shots++ >= limit) return best; const again: Draft = { ...best, shed: { skip: best.shed.skip, loose: new Set() } }, all = Array.from({ length: pr.bundles.length }, (_, k) => v * WAYS ** k).reduce((a, b) => a + b, 0);
       const t = draft(pr, g, pack, d.W, p, seed, placeDevices(pr, g, pack, 0, best.placement.placed), again, all); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
+    }
+    for (const q of own) for (const at of places(pr, g, pack, best, q.id)) {
+      if (shots++ >= limit) return best; const keep = new Map(best.placement.placed).set(q.id, at), pl = placeDevices(pr, g, pack, 0, keep); if (pl.issues.length > d.placement.issues.length) continue;
+      const t = draft(pr, g, pack, d.W, p, seed, pl, best); if (scoreOf(p, t.rough) < scoreOf(p, best.rough) - 1) best = t;
     }
     for (let k = 0; k < (best.placement.bundles?.length ?? 0); k++) for (let v = 1; v < WAYS; v++) {
       if (shots++ >= limit) return best; const unit = WAYS ** k, now = best.ties ?? 0, digit = Math.floor(now / unit) % WAYS, way = now + ((digit + v) % WAYS - digit) * unit;
