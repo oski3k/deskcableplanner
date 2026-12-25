@@ -499,7 +499,7 @@ function places(pr: Project, g: Grid, pack: SystemPack, d: Draft, id: string): P
 /** Zlecenie dla workera: szkic od zera, szlif gotowego szkicu albo układ po przestawieniu sprzętu. Szlif i przestawienie oddają szkic tylko wtedy, gdy ma mniej punktów niż `score`. */
 export type Job = { t: 'sketch'; p: Preference; W: number; seed: number }
   | { t: 'polish'; p: Preference; W: number; seed: number; placement: Placement; routes: Map<string, Route>; room: number; score: number }
-  | { t: 'shift'; p: Preference; W: number; seed: number; old: Old; score: number; placed: Placement['placed']; /** kable zostają w gniazdach z projektu */ stick: boolean; /** układ bez kompletu w plecionce: spięty na nowo najpierw szlifujemy */ slack?: Pick<Rough, 'untied' | 'failed' | 'short'>; /** więcej uwag do ustawienia od razu skreśla próbę */ most: number; way?: number };
+  | { t: 'shift'; p: Preference; W: number; seed: number; old: Old; score: number; placed: Placement['placed']; /** kable zostają w gniazdach z projektu */ stick: boolean; /** inne gniazda: układ zawsze najpierw szlifujemy */ fresh?: boolean; /** układ bez kompletu w plecionce: spięty na nowo najpierw szlifujemy */ slack?: Pick<Rough, 'untied' | 'failed' | 'short'>; /** więcej uwag do ustawienia od razu skreśla próbę */ most: number; way?: number };
 export type Made = Draft | null;
 /** Wykonuje zlecenia dla jednego projektu. Wynik zależy tylko od zlecenia, więc nieważne, gdzie i w jakiej kolejności powstał. */
 export function workshop(pr: Project, pack: SystemPack): (j: Job) => Made {
@@ -510,8 +510,8 @@ export function workshop(pr: Project, pack: SystemPack): (j: Job) => Made {
     if (j.t === 'polish') return better(attempt(pr, g, pack, j.W, j.p, j.seed, j.placement, j.routes, j.room));
     const pl = placeDevices(pr, g, pack, 0, j.placed, undefined, j.stick); if (pl.issues.length > j.most) return null;
     const d = draft(pr, g, pack, j.W, j.p, j.seed, pl, j.old, j.way), m = j.slack;
-    // spięty układ jest jeszcze surowy, a porównujemy go z dopracowanym, więc najpierw go szlifujemy
-    if (m && d.rough.untied < m.untied && d.rough.failed <= m.failed && d.rough.short <= m.short) { const q = attempt(pr, g, pack, j.W, j.p, j.seed, d.placement, d.routes); q.shed = d.shed; q.ties = d.ties; if (scoreOf(j.p, q.rough) < scoreOf(j.p, d.rough)) return better(q); }
+    // układ po zmianie gniazd albo spięciu jest jeszcze surowy, a porównujemy go z dopracowanym, więc najpierw go szlifujemy
+    if (j.fresh || (m && d.rough.untied < m.untied && d.rough.failed <= m.failed && d.rough.short <= m.short)) { const q = attempt(pr, g, pack, j.W, j.p, j.seed, d.placement, d.routes); q.shed = d.shed; q.ties = d.ties; if (scoreOf(j.p, q.rough) < scoreOf(j.p, d.rough)) return better(q); }
     return better(d);
   };
 }
@@ -536,7 +536,7 @@ function* settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference
       const jobs = function* (): Generator<Job> {
         for (let { kind, n } = from, left = limit - shots; kind < kinds.length && left > 0;) {
           const q = kinds[kind](n); if (!q) { kind++; n = 0; continue; } after.push({ kind, n: ++n, free: q.free }); if (!q.free) left--;
-          yield { t: 'shift', p, W: d.W, seed, old: q.old ?? { routes: best.routes, sum: best.sum, shed: best.shed, ties: best.ties }, score: scoreOf(p, best.rough) - 1, placed: q.placed, stick: q.stick ?? best.placement.stick, slack: q.slack && { untied: q.slack.untied, failed: q.slack.failed, short: q.slack.short }, most: q.most ?? Infinity, way: q.way };
+          yield { t: 'shift', p, W: d.W, seed, old: q.old ?? { routes: best.routes, sum: best.sum, shed: best.shed, ties: best.ties }, score: scoreOf(p, best.rough) - 1, placed: q.placed, stick: q.stick ?? best.placement.stick, fresh: q.stick !== undefined, slack: q.slack && { untied: q.slack.untied, failed: q.slack.failed, short: q.slack.short }, most: q.most ?? Infinity, way: q.way };
         }
       };
       yield { jobs: jobs(), take: (t: Made) => { const done = after.shift()!; at = done; if (!done.free) tick(++shots / limit); if (t) { best = t; hit = true; } return hit; } };

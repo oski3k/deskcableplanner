@@ -12,7 +12,8 @@ describe('kable na styk nie wiszą pod blatem', () => {
   it('kabel, któremu wystarcza długości, idzie kanałem, choć na skos miałby trochę więcej luzu', () => {
     const p = mixedProject(401), s = solve(p, undefined, 2).solutions[0], r = s.routes.find(q => q.id === 'k1')!, c = p.cables.find(q => q.id === 'k1')!;
     expect(validate(p, s, multiboard)).toEqual([]); expect(c.owned!).toBeGreaterThanOrEqual(r.length);
-    expect(r.channelLength).toBeGreaterThan(500); expect(Math.max(last(r.startFree), last([...r.endFree].reverse()))).toBeLessThan(300);
+    // odkąd kanał omija pole, pod którym płytki nie da się przykręcić, idzie nim 400 mm zamiast 725, a kabel jest dłuższy o 41 mm; luzem dalej wisi najwyżej 73 mm
+    expect(r.channelLength).toBeGreaterThan(300); expect(Math.max(last(r.startFree), last([...r.endFree].reverse()))).toBeLessThan(300);
   });
   it('długi odcinek luzem jest zawsze wymieniony w uwagach', () => {
     for (const i of [401, 408, 409]) {
