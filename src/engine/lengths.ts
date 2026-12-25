@@ -99,7 +99,7 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
 }
 
 /** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału.
- * hold: pola kanałów i uchwytów z ich numerami. Między nimi a płytką jest szczelina na opaskę, a sama płytka leży płasko na blacie, więc zwoju nie utrzyma. Dlatego zwój stoi tuż przy kanale albo uchwycie, a dopiero gdy się nie da, gdzie indziej. */
+ * hold: pola kanałów i uchwytów z ich numerami. Między nimi a płytką jest szczelina na opaskę, a sama płytka leży płasko na blacie, więc zwoju nie utrzyma. Dlatego zwój stoi tuż przy kanale albo uchwycie, a dopiero gdy się nie da, gdzie indziej. `tie` mówi zawsze, co naprawdę leży obok. */
 export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy }: Busy, W: number, hold: Map<number, { id: string; cables: string[] }> | null = null) {
   // pole przed cudzym wylotem zostaje wolne, żeby zwój przy kanale go nie zatkał
   const gate = new Map<number, Set<string>>(); if (hold) for (const r of routes) for (const e of [r.exitA, r.exitB]) if (e) for (let u = 0; u < W; u++) for (const [i, j] of [[e[0] + W, e[1] + u], [e[0] - 1, e[1] + u], [e[0] + u, e[1] + W], [e[0] + u, e[1] - 1]]) if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) gate.set(j * g.nx + i, (gate.get(j * g.nx + i) ?? new Set<string>()).add(r.id));
@@ -120,7 +120,7 @@ export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy 
         if (d > n * g.p / 2 + 200) continue; const s = d + Math.max(0, pr.desk.depth * 0.45 - y) * 0.4; if (s >= bs) continue;
         let free = true; for (let v = 0; v < n && free; v++) for (let u = 0; u < n; u++) { const k = (j + v) * g.nx + i + u, q = firm ? gate.get(k) : undefined; if (busy[k] || (q && [...q].some(o => o !== r.id))) { free = false; break; } }
         const box = { x: g.ox + i * g.p, y: g.oy + j * g.p, w: n * g.p, d: n * g.p }; if (!free || avoid.some(z => overlap(z, box, 1))) continue;
-        const tie = firm ? tieAt(r.id, i, j, n) : null; if (firm && !tie) continue;
+        const tie = hold ? tieAt(r.id, i, j, n) : null; if (firm && !tie) continue;
         bs = s; best = { end: near.end, at: [x, y], r: R, loops, spare, box, spools: [], left: 0, tie, why: null };
       }
       if (best) break;

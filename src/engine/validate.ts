@@ -178,10 +178,12 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, box = (l: readonly Cell[]): Rect => { const x = l.map(c => c[0]), y = l.map(c => c[1]), a = Math.min(...x), b = Math.min(...y); return { x: g.ox + a * P, y: g.oy + b * P, w: (Math.max(...x) - a + 1) * P, d: (Math.max(...y) - b + 1) * P }; };
   const coils = [...s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : [])), ...s.spools.map(q => ({ id: q.id, b: box(q.cells) }))];
-  // zwój przypięty do części musi leżeć tuż przy niej, a zwój bez niczego obok ma to mieć w uwagach
+  // zwój przypięty do części musi stykać się z nią bokiem, a zwój bez `tie` nie może mieć obok żadnej i ma to mieć w uwagach
   for (const r of s.routes) if (r.coil?.box && !r.coil.spools.length) {
-    const { tie, box: b } = r.coil, near = { x: b.x - P, y: b.y - P, w: b.w + 2 * P, d: b.d + 2 * P }, c = s.channels.find(q => q.id === tie), h = s.holders.find(q => q.id === tie);
-    if (tie ? !(c?.cells.some(q => hit(near, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P })) || (h && hit(near, h.rect))) : !s.issues.some(q => q.code === 'coil-loose')) err.push(`${r.id}: nothing to strap the coil to`);
+    const { tie, box: b } = r.coil, sides = [{ ...b, x: b.x - P, w: b.w + 2 * P }, { ...b, y: b.y - P, d: b.d + 2 * P }], next = (l: Rect[]) => l.some(q => sides.some(o => hit(o, q)));
+    const by = [...s.channels.filter(c => next(c.cells.map(q => ({ x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P })))), ...s.holders.filter(h => next([h.rect]))].map(q => q.id);
+    if (tie ? !by.includes(tie) : !s.issues.some(q => q.code === 'coil-loose')) err.push(`${r.id}: nothing to strap the coil to`);
+    if (!tie && by.length) err.push(`${r.id}: the coil could be strapped to ${by[0]}`);
   }
   coils.forEach(({ id, b }, i) => {
     for (const q of [...s.drops, ...s.bundles]) if (q.rect && hit(b, q.rect)) err.push(`${id}: coil on drop ${q.id}`);

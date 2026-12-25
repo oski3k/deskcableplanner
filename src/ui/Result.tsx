@@ -130,9 +130,9 @@ export function PartsPage() {
   const { project: pr, sel, running } = useStore(), sol = useSolution(), stale = useStale(), { set, mark } = useStore.getState(), pack = getSystem(pr.system);
   const cur = sel?.t === 'parts' ? sel.key ?? sol?.bom.find(r => sel.ids.some(i => r.ids.includes(i)))?.key ?? null : null;
   if (running || !sol || stale) return <div className="page wait"><Waiting title="Parts" /></div>;
-  const qty = (f: (r: BomRow) => boolean) => sol.bom.filter(f).reduce((a, r) => a + r.qty, 0), prints = qty(r => r.group !== 'buy' && r.group !== 'mounts'), snaps = qty(r => r.group === 'mounts'), screws = qty(r => !!r.thumb.screw), cords = shopping(pr, sol).filter(w => !w.row && w.act === 'buy' && w.use.length).reduce((a, w) => a + w.qty, 0), own = sol.bom.filter(r => r.group !== 'buy'), total = own.reduce((a, r) => a + r.qty, 0), done = own.reduce((a, r) => a + Math.min(r.qty, pr.progress[r.key]?.printed ?? 0), 0);
+  const qty = (f: (r: BomRow) => boolean) => sol.bom.filter(f).reduce((a, r) => a + r.qty, 0), prints = qty(r => r.group !== 'buy' && r.group !== 'mounts'), snaps = qty(r => r.group === 'mounts'), screws = qty(r => !!r.thumb.screw && !r.avoid), cords = shopping(pr, sol).filter(w => !w.row && w.act === 'buy' && w.use.length).reduce((a, w) => a + w.qty, 0), own = sol.bom.filter(r => r.group !== 'buy'), total = own.reduce((a, r) => a + r.qty, 0), done = own.reduce((a, r) => a + Math.min(r.qty, pr.progress[r.key]?.printed ?? 0), 0);
   return <div className="page">
-    <Head title={`Print ${prints} parts and ${snaps} connectors`}>{`To buy: ${screws} screws${cords ? ` and ${cords} ${cords === 1 ? 'cable' : 'cables'}` : ''}, listed below.`}{done > 0 && ` Printed: ${done} of ${total}.`}</Head>
+    <Head title={`Print ${prints} parts and ${snaps} connectors`}>{(screws > 0 || cords > 0) && `To buy: ${[...(screws ? [`${screws} screws`] : []), ...(cords ? [`${cords} ${cords === 1 ? 'cable' : 'cables'}`] : [])].join(' and ')}, listed below.`}{done > 0 && ` Printed: ${done} of ${total}.`}</Head>
     <First pr={pr} sol={sol} />
     <Shop pr={pr} sol={sol} cur={cur} />
     {SECTIONS.map(([gs, name]) => { const l = inOrder(sol.bom.filter(r => gs.includes(r.group))); if (!l.length) return null; return <section key={name}><h2>{name}{!gs.includes('mounts') && <span>{l.reduce((a, r) => a + r.qty, 0)} {gs.includes('spools') ? 'pcs' : 'pcs, same scale'}</span>}</h2><ul className="tiles">{l.flatMap(r => { const i = r.info, nm = i.name, p = pr.progress[r.key] ?? { printed: 0 }, on = cur === r.key, ids = [...new Set(r.ids)], sub = [rest(r, nm), kg(r.mass * r.qty)].filter(Boolean).join(', '), edit = r.thumb.plate?.custom ? sol.plates.find(q => q.id === r.ids[0]) : null;
@@ -148,7 +148,7 @@ export const PHASES: Record<Step['phase'], string> = { prepare: 'Preparation', p
 export function needed(s: Step, sol: Solution): { r: BomRow; n: number; /** które sztuki, gdy są numerowane */ ids: string[] }[] {
   if (s.phase === 'cables' || s.phase === 'lids') return []; const has = new Set(s.ids), out: ReturnType<typeof needed> = [];
   const screws = sol.plates.filter(p => has.has(p.id)).reduce((a, p) => a + p.screws.length, 0), snaps = [...sol.channels, ...sol.holders, ...sol.spools].filter(c => has.has(c.id)).reduce((a, c) => a + c.snaps.length, 0);
-  for (const r of sol.bom) { const ids = r.ids.filter(i => has.has(i)), n = r.key === 'screw' ? screws : r.key === 'snap' ? snaps : ids.length; if (n) out.push({ r, n, ids: [...new Set(ids)] }); }
+  for (const r of sol.bom) { if (r.avoid) continue; const ids = r.ids.filter(i => has.has(i)), n = r.key === 'screw' ? screws : r.key === 'snap' ? snaps : ids.length; if (n) out.push({ r, n, ids: [...new Set(ids)] }); }
   return out.sort((a, b) => Number(a.r.ids.length === 0) - Number(b.r.ids.length === 0) || span(b.r) - span(a.r));
 }
 const label = (r: BomRow) => { const p = r.thumb.plate, c = r.thumb.channel; return p ? `${p.nx}×${p.ny}` : c ? r.info.size.replace(/ H\d+$/, '') : r.thumb.spool ? `spool ${r.info.size}` : r.thumb.snap ? 'connector' : r.thumb.screw ? `screw ${r.info.size}` : r.thumb.drop ? r.info.name.replace(/^Hook-and-loop /, '') : 'holder'; };
