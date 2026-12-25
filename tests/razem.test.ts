@@ -50,7 +50,7 @@ describe('zapis i dodawanie', () => {
   it('sprzęt dodany w formularzu kabla nazywa się i stoi tak samo jak dodany z listy', () => { let p = emptyProject(); for (const t of ['monitor', 'monitor', 'speaker', 'speaker']) p = addDevice(p, t).project; expect(new Set(p.devices.map(d => d.name)).size).toBe(4); expect(p.devices[1].rot).not.toBe(0); });
   it('drugi monitor mieści się na blacie, a ręcznie ustawiony pierwszy zostaje w miejscu', () => {
     for (const W of [1200, 1400, 1600, 2000]) { let p = emptyProject(); p.desk.width = W; for (const t of ['monitor', 'monitor']) p = addDevice(p, t).project; const [a, b] = p.devices; expect(clash(a, b)).toBe(false); if (W > 1200) for (const d of [a, b]) { expect(d.x).toBeGreaterThanOrEqual(0); expect(d.x + footprint(d).w).toBeLessThanOrEqual(W); } }
-    let p = addDevice(emptyProject(), 'monitor').project; p.devices[0].x += 35; const x = p.devices[0].x; p = addDevice(p, 'monitor').project; expect(p.devices[0].x).toBe(x);
+    let p = addDevice(emptyProject(), 'monitor').project; p.devices[0].x += 35; p.devices[0].pinned = true; const x = p.devices[0].x; p = addDevice(p, 'monitor').project; expect(p.devices[0].x).toBe(x);
   });
   it('opis własnego biurka łączy obrót z rejonem', () => {
     const r = mojeBiurko({ blat: { szerokosc: 1400, glebokosc: 700, grubosc: 25 }, nogi: [], urzadzenia: [{ id: 's', wzor: 'strip', miejsce: 'prawy tył', obrot: 90 }, { id: 'w', wzor: 'wall-power', x: 200, y: 740 }], kable: [{ nazwa: 'L', wzor: 'strip-lead', od: 'w.o1', do: 's.in', mam_mm: 3000 }], drukarka: 'bambu-256' });
