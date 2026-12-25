@@ -13,6 +13,9 @@ export const freshProject = (): Project => ({ ...withStrip(emptyProject()).proje
 /** Sprzęt, który dodał użytkownik. Listwa i gniazdka mają osobne miejsce w kroku Sprzęt. */
 export const ownGear = (p: Project) => p.devices.filter(d => !isMains(d));
 
+/** Czy jest co układać. Sama listwa z przewodem, od której zaczyna się nowe biurko, to jeszcze za mało. */
+export const routable = (p: Project) => p.cables.length > 0 && ownGear(p).length > 0;
+
 export interface Added { project: Project; id: string; notes: string[] }
 /** Dodaje urządzenie razem z typowymi kablami. O wszystkim, czego użytkownik sam nie wybrał, mówi w notes. */
 export function addWired(p0: Project, template: string): Added {

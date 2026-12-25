@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BRAND } from '../config/brand';
-import { freshProject, ownGear } from '../data/guide';
+import { grab, paste, type Clip } from '../data/copy';
+import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
 import { encodeProject, LIMIT, readProject } from '../state/io';
 import { unreadable, type Kept } from '../state/shelf';
@@ -38,11 +39,11 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
   const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
   const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres), 'text/csv');
-  const shown = (p: Project, kept: boolean, lost: string[] = []) => { goTo(p.cables.length ? 'layout' : 'devices'); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
+  const shown = (p: Project, kept: boolean, lost: string[] = [], step: StepId = routable(p) ? 'layout' : 'devices') => { goTo(step); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
   const open = async (f?: File) => { if (!f) return; if (f.size > LIMIT) return set({ msg: 'This file is too large to be a project from this app.' }); try { const lost: string[] = [], p = readProject(JSON.parse(await f.text()), lost); shown(p, load(p), lost); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
   const [old, setOld] = useState<Kept[]>([]), back = (k: Kept) => { try { const lost = reopen(k); shown(useStore.getState().project, false, lost); } catch { set({ msg: 'This desk could not be read.' }); } };
   return <details className="menu" ref={ref} onToggle={() => { if (ref.current?.open) setOld(earlier()); }}><summary>Project</summary><div className="pop">
-    <button onClick={act(() => { const p = freshProject(); shown(p, load(p)); })}>New desk</button><button onClick={act(() => { const kept = openSample(); shown(useStore.getState().project, kept); })}>Open the example</button>
+    <button onClick={act(() => { const p = freshProject(); shown(p, load(p), [], 'devices'); })}>New desk</button><button onClick={act(() => { const kept = openSample(); shown(useStore.getState().project, kept, [], 'devices'); })}>Open the example</button>
     {old.length > 0 && <><hr /><p className="lab">Previous desks</p>{old.map(k => <button key={k.id} className="kept" onClick={act(() => back(k))}><span>{k.name || 'Unnamed desk'}</span><small>{new Date(k.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></button>)}</>}
     {unreadable() && <button onClick={act(saveBroken)}>Download damaged project</button>}<hr />
     <button onClick={act(() => saveProject(pr))}>Save project</button><button onClick={act(() => file.current?.click())}>Load project</button><button onClick={act(() => void share())}>Copy link</button><hr />
@@ -60,7 +61,7 @@ const ORDER: StepId[] = PHASES.flatMap(f => f.steps.map(s => s[0]));
 /** Ostatnio otwarty krok każdego etapu, żeby powrót do etapu trafiał tam, gdzie się skończyło. */
 const visited: Partial<Record<number, StepId>> = {};
 function PhaseNav({ className }: { className?: string }) {
-  const step = useStore(s => s.step), empty = useStore(s => !s.project.cables.length), all = PHASES, at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = 'Add devices and cables first.';
+  const step = useStore(s => s.step), empty = useStore(s => !routable(s.project)), all = PHASES, at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = 'Add devices and cables first.';
   useEffect(() => { visited[at] = step; }, [at, step]);
   return <nav className={className} aria-label="Stages">{all.map((f, i) => <button key={f.name} aria-current={i === at ? 'step' : undefined} disabled={i > 0 && i !== at && empty} title={i > 0 && i !== at && empty ? why : undefined} onClick={() => { if (i !== at) goTo(visited[i] ?? f.steps[0][0]); }}><i aria-hidden="true">{i + 1}</i><span data-t={f.name}>{f.name}</span></button>)}</nav>;
 }
@@ -78,11 +79,11 @@ function Intro() {
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
 /** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne. */
-const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && s.project.cables.length && (!s.result || isStale())) s.solve(); };
+const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && routable(s.project) && (!s.result || isStale())) s.solve(); };
 const isStale = () => { const s = useStore.getState(); return s.solvedFor === null || signature(s.project) !== s.solvedFor; };
 /** Jedyny główny przycisk: dokąd dalej. null, gdy krok ma własny (montaż) albo trwa liczenie. */
 function useNext(): { label: string; go: () => void; why: string | null } | null {
-  const pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = pr.cables.length ? null : 'Add at least one cable first.';
+  const pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = !ownGear(pr).length ? 'Add at least one device first.' : pr.cables.length ? null : 'Add at least one cable first.';
   if (step === 'devices') return { label: 'Next: cables', go: () => goTo('cables'), why: ownGear(pr).length ? null : 'Add at least one device first.' };
   if (step === 'cables') return { label: 'Next: underside', go: () => goTo('desk'), why: none };
   if (step === 'desk') return { label: old ? 'Route cables' : 'Next: layout', go: () => goTo('layout'), why: none };
@@ -129,6 +130,16 @@ function Warning({ warn }: { warn: Warn }) {
     : ['Your last desk is damaged and could not be opened. You can download what is left of it.', 'Download', saveBroken] as const;
   return <div className="toast ask" role="alert"><span>{text}</span><div><button className="act" onClick={() => { go(); close(); }}>{label}</button></div><button className="icon" aria-label="Close" onClick={close}><Icon n="close" /></button></div>;
 }
+/** Schowek aplikacji. Po wklejeniu trzyma nową sztukę, więc kolejne Ctrl+V stawia następną obok niej. */
+let clip: Clip | null = null;
+/** true: skrót został obsłużony. Zaznaczony tekst kopiuje przeglądarka. */
+function clipboard(key: string): boolean {
+  const s = useStore.getState(); if (s.intro) return false;
+  if (key === 'c') { const c = String(getSelection() ?? '') ? null : grab(s.project, s.sel); if (c) clip = c; return !!c; }
+  if (!clip || s.step === 'parts' || s.step === 'assembly') return false;
+  const t = clip.t, r = paste(s.project, clip), sel = { t, id: r.id }; s.edit(() => r.project); const zone = clip.t === 'device' ? clip.o.zone : 'under'; clip = grab(useStore.getState().project, sel);
+  s.set({ sel, tool: 'select', ...(s.view === '3d' || zone === 'floor' || zone === 'wall' ? {} : { view: zone === 'top' ? 'top' : 'bottom' }) }); return true;
+}
 export default function App() {
   const s = useStore(), sol = useSolution(), stale = useStale(), narrow = useNarrow(), [job, setJob] = useState<{ sol: Solution; k: number } | null>(null), [about, setAbout] = useState(false), { set, undo, redo, edit } = useStore.getState();
   useEffect(() => { if (!s.msg) return; const h = setTimeout(() => set({ msg: null }), 7000); return () => clearTimeout(h); }, [s.msg]);
@@ -137,6 +148,8 @@ export default function App() {
     const f = (e: KeyboardEvent) => {
       const inp = (e.target as HTMLElement).matches?.('input,select,textarea'), z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && !(inp && ['text', 'search'].includes((e.target as HTMLInputElement).type) && /* pole liczbowe cofa całą zmianę, a nie pojedyncze cyfry */ (e.target as HTMLInputElement).inputMode !== 'decimal')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      // pole wyboru i lista nie mają tekstu do skopiowania, więc skrót działa też z nich
+      const text = inp && !(e.target as HTMLElement).matches('select,[type=checkbox],[type=range]'), k = e.key.toLowerCase(); if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (k === 'c' || k === 'v') && !text) { if (!document.querySelector('dialog[open]') && clipboard(k)) e.preventDefault(); return; }
       if (inp) return; const { sel, step } = useStore.getState();
       if (e.key === 'Escape') set({ sel: null, tool: 'select' });
       // w kroku Kable zaznaczone urządzenie to tylko otwarta karta, więc klawisz go nie usuwa

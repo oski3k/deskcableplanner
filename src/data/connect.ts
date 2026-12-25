@@ -5,7 +5,7 @@ import { place } from '../engine/arrange';
 import { CABLES, DEVICES, newCable, type CableTemplate } from './presets';
 
 
-const fresh = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
+export const fresh = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 /** Źródło 230 V: listwa albo gniazdko w ścianie. */
 export const isMains = (d: Device) => d.strip || (d.zone === 'wall' && d.ports.some(p => p.kind === 'power' && p.dir === 'out'));
 const outs = (d: Device) => d.ports.filter(p => p.kind === 'power' && p.dir === 'out');
@@ -111,11 +111,18 @@ export function addDevice(p: Project, template: string): { project: Project; id:
   return { id, project: { ...p, devices: place(p, { ...tp.make(), id, name: base + (same ? ` ${same + 1}` : ''), x: 0, y: 0 }) } };
 }
 
-/** Rozkłada n gniazd równo. Zajętych nie usuwa, więc wynik może mieć ich więcej, niż wpisano. */
+/** Typowa szerokość listwy albo gniazdka z n gniazdami. */
+const typicalWidth = (d: Device, n: number) => (d.strip ? 80 + n * 50 : Math.max(80, n * 40));
+/** Szerokość idzie za liczbą gniazd w obie strony. Typowa zostaje typowa, a do wpisanej ręcznie dochodzi albo z niej ubywa tyle, ile zajmują gniazda. */
+function widthFor(d: Device, was: number, n: number): number {
+  if (was === n) return d.w; for (let k = 1; k <= 20; k++) if (d.w === typicalWidth(d, k)) return typicalWidth(d, n);
+  return Math.max(n * 30, d.w + typicalWidth(d, n) - typicalWidth(d, was));
+}
+/** Rozkłada n gniazd równo i dopasowuje szerokość. Zajętych nie usuwa, więc wynik może mieć ich więcej, niż wpisano. */
 export function withOutlets(p: Project, d: Device, n: number): Device {
   const own = outs(d), busy = own.filter(o => taken(p, d.id, o.id)), keep = own.filter(o => busy.includes(o)), rest = own.filter(o => !busy.includes(o)).slice(0, Math.max(0, n - busy.length)), list = own.filter(o => keep.includes(o) || rest.includes(o)), pre = own[0]?.id.replace(/\d+$/, '') || 'out', side = own[0]?.side ?? 'front';
   while (list.length < n) list.push({ id: fresh(pre, [...d.ports, ...list]), name: '', kind: 'power', dir: 'out', side, offset: 0 });
-  const w = d.zone === 'wall' ? Math.max(d.w, list.length * 40) : d.w, from = d.strip ? Math.min(60, w * 0.2) : w / list.length / 2, step = list.length > 1 ? (d.strip ? Math.min(50, (w - from - 30) / (list.length - 1)) : w / list.length) : 0, name = (i: number) => `Outlet ${i + 1}`;
+  const w = widthFor(d, own.length, list.length), from = d.strip ? Math.min(60, w * 0.2) : w / list.length / 2, step = list.length > 1 ? (d.strip ? Math.min(50, (w - from - 30) / (list.length - 1)) : w / list.length) : 0, name = (i: number) => `Outlet ${i + 1}`;
   // nazwy nadane przez użytkownika zostają
   const auto = (s: string) => !s || /^Outlet \d+$/.test(s);
   return { ...d, w, ports: [...d.ports.filter(o => !own.includes(o)), ...list.map((o, i) => ({ ...o, name: auto(o.name) ? name(i) : o.name, offset: Math.round(from + i * step) }))] };

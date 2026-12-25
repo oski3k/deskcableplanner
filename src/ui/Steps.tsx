@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isMains } from '../data/connect';
+import { paste } from '../data/copy';
 import { addWired, ownGear } from '../data/guide';
 import { ARM, DEVICES, GROUPS, OBSTACLES, PRINTERS } from '../data/presets';
-import { arrangeIssues, clampAt, duplicate, keepCentre, settle } from '../engine/arrange';
+import { arrangeIssues, clampAt, keepCentre, settle } from '../engine/arrange';
 import { maxStraight } from '../engine/channels';
 import { footprint } from '../engine/devices';
 import { buildGrid, gridIssues, gridKey } from '../engine/grid';
@@ -106,11 +107,12 @@ function AddDevice({ add }: { add: (id: string) => void }) {
       {!hit.length && <div className="none"><p className="note">No such preset. Add a custom device and enter its size.</p><div className="kinds"><button onClick={() => add('custom')}>+ Custom device</button></div></div>}
     </div>}</Reveal></div>;
 }
+const sockets = (d: Device) => { const n = d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length; return `${n} ${n === 1 ? 'socket' : 'sockets'}`; };
 /** Jedno urządzenie na liście: od razu miejsce i rozmiar, reszta pod „Więcej”. */
 function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   const pr = useStore(s => s.project), sel = useStore(s => s.sel), { edit, set } = useStore.getState();
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', 'On the desk'], ['under', 'Under the desk'], ['floor', 'On the floor'], ['wall', 'On the wall']], sides: [Side, string][] = [['front', 'front'], ['back', 'back'], ['left', 'left'], ['right', 'right'], ['bottom', 'bottom']];
-  const copy = (d: Device) => { const id = newId('d', pr.devices), stem = d.name.replace(/ \d+$/, ''); let n = 2; while (pr.devices.some(o => o.name === `${stem} ${n}`)) n++; edit(p => ({ ...p, devices: [...p.devices, duplicate(p, d, id, `${stem} ${n}`)] })); set({ sel: { t: 'device', id } }); };
+  const copy = (d: Device) => { const r = paste(pr, { t: 'device', o: d }); edit(() => r.project); set({ sel: { t: 'device', id: r.id } }); };
   /** Zmiana strefy: sprzęt trafia tam, gdzie da się go postawić, a uchwyt pod blatem i ściana prostują kąt. */
   const move = (d: Device, zone: Zone) => { edit(p => { const q: Device = { ...d, zone, pinned: zone !== 'under' || d.pinned, z: zone === 'wall' ? 300 : 0, lift: 0, arm: null }; return { ...p, devices: upd(p.devices, d.id, zone === 'wall' ? { ...q, rot: 0, y: p.desk.depth + p.desk.wallGap } : d.zone === 'wall' ? settle(p, q) : { ...q, ...keepCentre(d, { zone }) }) }; }, d.id + 'z'); set(side({ zone })); };
   /** Ekran na bok: panel zamienia szerokość z wysokością, stopa zostaje, a porty trzymają się środka. */
@@ -118,7 +120,7 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   const whole = (d: Device, v: number) => (d.rot % 90 ? Math.round(v) : v);
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
   const on = sel?.t === 'device' && sel.id === d.id;
-  return <Item name={d.name} info={hit ? 'clash' : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
+  return <Item name={d.name} info={hit ? 'clash' : isMains(d) ? sockets(d) : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
       {d.template === 'custom' && <Txt label="Name" value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
       <Pick label="Where it is" value={d.zone} set={v => move(d, v)} options={zones} />
       {d.zone === 'under' && <><AutoPlace d={d} />{d.pinned && <PlaceBox d={d} />}</>}
@@ -144,18 +146,18 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
     </>}</Item>;
 }
 export function DevicesStep() {
-  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), source = useStore(s => s.sel?.t === 'device' && mains.some(d => d.id === (s.sel as { id: string }).id)), [power, setPower] = useState(source), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
-  // listwa lub gniazdko wskazane na rysunku otwiera swoją listę
-  useEffect(() => { if (source) setPower(true); }, [source]);
-  const add = (id: string) => { const r = addWired(useStore.getState().project, id); edit(() => r.project); set({ sel: null, ...side(r.project.devices.find(d => d.id === r.id)!), msg: r.notes.length ? r.notes.join(' ') : null }); };
+  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  const add = (id: string) => { const r = addWired(useStore.getState().project, id); const d = r.project.devices.find(q => q.id === r.id)!; edit(() => r.project); /* listwa i gniazdko od razu się otwierają, bo trzeba w nich podać liczbę gniazd */ set({ sel: isMains(d) ? { t: 'device', id: d.id } : null, ...side(d), msg: r.notes.length ? r.notes.join(' ') : null }); };
   return <>
     <Head title="What is on your desk?">Click what you have. Then drag things on the drawing to where they stand.</Head>
     <DeskSize />
     <AddDevice add={add} />
     {own.length > 0 && <section><h2>Your devices <span>{own.length}</span></h2><ul className="list" aria-label="Devices">{own.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul></section>}
+    <section><h2>Power <span>{mains.length}</span></h2>{mains.length > 0 && <ul className="list" aria-label="Power strips and outlets">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}
+      <div className="kinds" role="group" aria-label="Add a power source"><button onClick={() => add('strip')}>+ Power strip</button><button onClick={() => add('wall-power')}>+ Wall outlet</button></div></section>
     <Issues list={projectSafety(pr).filter(i => i.level !== 'info')} />
     <div className="mores"><More title="Desk shape and thickness"><DeskShape /></More>
-      <More title={strip ? 'Power: from a strip' : 'Power: straight from the wall'} on={power} toggle={setPower}><PowerBox />{mains.length > 0 && <ul className="list">{mains.map(d => <DeviceItem key={d.id} d={d} hit={hit.has(d.id)} />)}</ul>}</More></div>
+      <More title={strip ? 'Power: from a strip' : 'Power: straight from the wall'}><PowerBox /></More></div>
     {own.length > 0 && <p className="note">Device sizes are typical. Click a device to enter yours. {pack.plannerNotes[1] && pack.plannerNotes[1]}</p>}
   </>;
 }

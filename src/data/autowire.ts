@@ -11,8 +11,8 @@ const joins = (c: Cable, a: string, b: string) => (c.from.device === a && c.to.d
 
 /** Powiększa listwę (albo gniazdko) o jedno gniazdo. */
 function grown(p: Project, d: Device): Project {
-  const n = d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length + 1, q = { ...d, w: d.strip ? Math.max(d.w, 80 + n * 50) : d.w };
-  return { ...p, devices: p.devices.map(o => (o.id === d.id ? withOutlets(p, q, n) : o)) };
+  const n = d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length + 1;
+  return { ...p, devices: p.devices.map(o => (o.id === d.id ? withOutlets(p, d, n) : o)) };
 }
 
 /** added: nowe kable; moved: ile z nich zastąpiło kable od stacji bez komputera; notes: co aplikacja założyła albo czego zabrakło */

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { dropRefs, followNames, onWall } from '../data/connect';
-import { freshProject, ownGear } from '../data/guide';
+import { freshProject, ownGear, routable } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import { wired } from '../engine/outlets';
 import type { WorkerOut } from '../engine/worker';
@@ -44,7 +44,7 @@ export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.l
 
 const STEPS: readonly StepId[] = ['devices', 'cables', 'desk', 'layout', 'parts', 'assembly'];
 /** Wracamy tam, gdzie ktoś skończył. Bez kabli nie ma czego układać, więc zaczynamy od sprzętu. */
-const step0: StepId = !saved ? 'devices' : (s => (s && (saved.cables.length || s === 'devices') ? s : ownGear(saved).length && saved.cables.length ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
+const step0: StepId = !saved ? 'devices' : (s => (s && (routable(saved) || s === 'devices') ? s : routable(saved) ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
 const project0 = saved ?? freshProject(); if (saved) tag(saved, stampOf(raw0).from); lines.set(project0, saved ? stampOf(raw0).line : newMark());
 export const useStore = create<State>((set, get) => ({
   project: project0, past: [], future: [], tag: '', tagAt: 0,
@@ -123,7 +123,7 @@ function adopt(raw: string) {
   // inna karta sama odkłada biurko, z którego wychodzi, i ma jego nowszą wersję
   if (s.line !== line && !shelf().some(k => k.id === line)) keepOld(line, last);
   const same = signature(p) === signature(last), was = last; lines.set(p, s.line); rev = s.rev; touched = false; last = p; if (!same) st.cancel();
-  useStore.setState({ project: p, past: [...st.past.slice(-99), was], future: [], tag: '', sel: null, stepId: null, intro: st.intro && !p.cables.length && !ownGear(p).length, ...(s.line !== line ? { result: null, solvedFor: null, variant: 0 } : {}), ...(!p.cables.length && st.step !== 'devices' ? { step: 'devices', view: 'top' } as const : {}), msg: 'Updated with the changes from your other tab.' });
+  useStore.setState({ project: p, past: [...st.past.slice(-99), was], future: [], tag: '', sel: null, stepId: null, intro: st.intro && !p.cables.length && !ownGear(p).length, ...(s.line !== line ? { result: null, solvedFor: null, variant: 0 } : {}), ...(!routable(p) && st.step !== 'devices' ? { step: 'devices', view: 'top' } as const : {}), msg: 'Updated with the changes from your other tab.' });
   return true;
 }
 /** Inna karta coś zapisała. Jej wersja powstała z naszej, bo każda karta sprawdza pamięć przed zapisem, więc bez własnych niezapisanych zmian można ją po prostu wziąć. O zamianę całego biurka na inne pytamy, gdy ktoś w tej karcie pracował. */
@@ -170,7 +170,7 @@ async function openLink() {
     const lost: string[] = [], p = await decodeProject(m[1], lost), bare = (q: Project) => print({ ...q, progress: {} });
     // ten sam link otwarty drugi raz: zostają odhaczone części
     if (bare(p) === bare(useStore.getState().project)) { s.set({ intro: false, msg: 'This link holds the desk you already have open.' }); return false; }
-    const kept = s.load(p, undefined, 'link'); s.set({ step: p.cables.length ? 'layout' : 'devices', view: p.cables.length ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
+    const kept = s.load(p, undefined, 'link'); s.set({ step: routable(p) ? 'layout' : 'devices', view: routable(p) ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
   } catch { s.set({ msg: 'The link is damaged or incomplete. Showing your last project.' }); return false; }
 }
 const solveLate = () => { if (LATE.includes(useStore.getState().step)) useStore.getState().solve(); };
