@@ -14,7 +14,7 @@ import { newId, useSolution, useStale, useStore, type View } from '../state/stor
 import { getSystem } from '../systems';
 import type { SceneOptions } from '../three/model';
 import type { Pick, World } from '../three/world';
-import { deskPath, Drawing } from './Drawing';
+import { Chip, deskPath, Drawing } from './Drawing';
 import { Switch } from './fields';
 import { useUnits } from './units';
 import { Icon } from './icons';
@@ -61,7 +61,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
   /* ---- kadr ---- */
   const [w, h] = sz ?? [1000, 600], ruler = !turn && w > 520, M = turn ? { l: 14, r: 14, t: 14, b: 14 } : ruler ? { l: 42, r: 64, t: 62, b: 66 } : { l: 36, r: 24, t: 44, b: 40 };
   // podpisy sprzętu stoją nad gniazdkiem w ścianie, więc przy głębokim blacie kadr zostawia na nie miejsce
-  const high = step === 'layout' && !turn && !three ? Math.max(0, ...pr.devices.filter(d => d.zone === 'wall').map(d => d.y + d.d - pr.desk.depth)) : 0;
+  const high = (step === 'layout' || step === 'devices') && !turn && !three ? Math.max(0, ...pr.devices.filter(d => d.zone === 'wall').map(d => d.y + d.d - pr.desk.depth)) : 0;
   const fit = useMemo((): Cam => { const wide = q.W / Math.max(60, w - M.l - M.r), k = Math.max(wide, q.H / Math.max(60, h - M.t - M.b), high ? (q.H + high) / Math.max(60, h - 62 - M.b) : 0, room ? (q.H + room) / Math.max(60, h - M.t) : 0), low = Math.max(M.b, room / k), top = high ? Math.max(M.t, high / k + 62) : M.t; return { x: q.W / 2 + (M.r - M.l) / 2 * k, y: q.H / 2 + (low - top) / 2 * k, k }; }, [q, w, h, ruler, room, high]);
   // Telefon, montaż: blat na całą wysokość, a w poziomie kadr trzyma się części z bieżącego kroku.
   const crop = useMemo((): Cam | null => {
@@ -220,8 +220,8 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       <svg className="under" style={slide} viewBox={vb} aria-hidden="true"><path d={deskPath(pr, q)} transform={`translate(${q.W * 0.01} ${q.H * 0.01}) scale(.98)`} /></svg>
       <canvas ref={canvas} onPointerDownCapture={e => { press.current = [e.clientX, e.clientY]; }} onPointerUp={tap} role="img" aria-label="3D model of the desk" aria-hidden={!three} />
       <svg ref={svg} className={`over tool-${tool} step-${step}${drag ? ' dragging' : ''}`} style={slide} viewBox={vb} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label={bottom ? 'Desk drawing from below' : 'Desk drawing from above'}>
-        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} loose={!live} at={step === 'cables' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={(step === 'devices' || (step === 'layout' && live)) && sel?.t === 'device' && !lifted ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={step === 'layout' && live && !parts.size && sel?.t !== 'device'} marks={build || parts.size > 0} spin={!!chosen && !chosen.fixed && chosen.zone !== 'wall'} angle={drag?.k === 'spin' ? `${drag.rot}°${drag.d.zone === 'top' && drag.rot === facing(pr, drag.d) ? ' facing you' : ''}` : null} bad={bad} seat={placing ? seat : null} ghosts={bottom ? step === 'devices' || wiring : step === 'cables' && !three} focus={step === 'cables' && sel?.t === 'device' ? sel.id : null} only={only} ruler={ruler} inch={unit === 'in'} len={len}>
-          {top}
+        <Drawing pr={pr} pack={pack} sol={live || step === 'devices' ? sol : null} loose={!live} at={step === 'cables' ? sol : null} q={q} k={k} photo={photo} ids={parts} cable={wiring ? (sel?.t === 'cable' ? sel.id : null) : cable} device={(step === 'devices' || (step === 'layout' && live)) && sel?.t === 'device' && !lifted ? sel.id : null} other={step === 'desk' || step === 'cables' ? other : null} from={from?.join(':')} desk={step === 'desk' && !mesh} mesh={step === 'desk' && mesh} ports={step === 'cables' && !turn ? true : undefined} rats={wiring} names={((step === 'layout' && live && !parts.size) || step === 'devices') && sel?.t !== 'device'} marks={build || parts.size > 0} spin={!!chosen && !chosen.fixed && chosen.zone !== 'wall'} angle={drag?.k === 'spin' ? `${drag.rot}°${drag.d.zone === 'top' && drag.rot === facing(pr, drag.d) ? ' facing you' : ''}` : null} bad={bad} seat={placing ? seat : null} ghosts={bottom ? step === 'devices' || wiring : step === 'cables' && !three} focus={step === 'cables' && sel?.t === 'device' ? sel.id : null} only={only} ruler={ruler} inch={unit === 'in'} len={len}>
+          {placing && <DeviceNames pr={pr} q={q} k={k} skip={sel?.t === 'device' ? sel.id : null} />}{top}
         </Drawing>
       </svg>
       {hint && <p className="hint" role="status">{hint}</p>}
@@ -230,5 +230,16 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       <div className="zoom"><button aria-label="Zoom out" onClick={() => zoom(1.4)}><Icon n="minus" /></button><button aria-label="Zoom in" onClick={() => zoom(0.7)}><Icon n="plus" /></button><button aria-label="Fit" onClick={() => { if (three && world) world.freeView(near ? world.boxOf(cable ? { cable } : { device: pr.devices.find(d => d.zone === 'under')?.id ?? null }) : null, undefined, above, airy); else glide(null); }}><Icon n="fit" /></button></div></div>}
     {running && <i className="busyline" />}
   </div>;
+}
+/** Krok Sprzęt, widok z góry: podpisy tego, co stoi na blacie (resztę podpisuje rysunek). Nie łapią kliknięć, a gdyby na siebie weszły, szukają wolnego miejsca obok. */
+function DeviceNames({ pr, q, k, skip }: { pr: Project; q: ReturnType<typeof projection>; k: number; skip: string | null }) {
+  // zajęte są już podpisy gniazdek: rysunek stawia je obok, po prawej
+  const size = 12, done: { x: number; y: number; w: number }[] = pr.devices.filter(d => d.zone === 'wall').map(d => { const r = q.r(placedNow(d, null)!.rect), w = d.name.length * 13 * 0.56 * k; return { x: r.x + r.width + 8 * k + w / 2, y: r.y + r.height / 2, w }; });
+  return <g style={{ pointerEvents: 'none' }}>{pr.devices.filter(d => d.zone === 'top' && d.id !== skip).map(d => {
+    const a = placedNow(d, null); if (!a) return null; const [x, y0] = q.p(a.rect.x + a.rect.w / 2, a.rect.y + a.rect.d / 2), w = d.name.length * size * 0.56 * k + size * k; let y = y0;
+    // najbliższe wolne miejsce: raz wyżej, raz niżej, żeby podpis nie odjechał od swojego sprzętu
+    for (let n = 1; done.some(o => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - y) < size * 1.8 * k); n++) y = y0 + (n % 2 ? -(n + 1) / 2 : n / 2) * size * 1.8 * k;
+    done.push({ x, y, w }); return <Chip key={d.id} x={x} y={y} s={d.name} k={k} size={size} mono={false} />;
+  })}</g>;
 }
 const okCells = (g: ReturnType<typeof buildGrid>): Cell[] => { const l: Cell[] = []; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (g.s[j * g.nx + i] === OK) l.push([i, j]); return l; };
