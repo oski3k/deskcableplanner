@@ -3,7 +3,7 @@ import { bundleKey, channelKey, holderKey, plateKey, straps } from './bom';
 import { buildGrid } from './grid';
 import type { Step } from './instructions';
 import { wired } from './outlets';
-import type { BomRow, Cell, Project, Solution } from './types';
+import type { BomRow, Cell, Progress, Project, Solution } from './types';
 
 /** Krótki odcisk tekstu (cyrb53). Ten sam tekst daje go zawsze i wszędzie taki sam, więc można go zapisać w projekcie. */
 export function hash(s: string): string {
@@ -53,8 +53,8 @@ export function stepKeys(pr0: Project, s: Solution, pack: SystemPack, steps: Ste
   return steps.map(st => { const k = `${STEP}${mark(what(st))}:${st.id}`; all.push(k); return k; });
 }
 /** Klucz licznika zamontowanych sztuk jednej pozycji listy. Wydrukowana część istnieje bez względu na układ, więc jej licznik zostaje przy rodzaju części, ale zamontowana jest tylko w swoim miejscu. */
-export function mountKey(pr: Project, s: Solution, pack: SystemPack, r: BomRow): string { const { m, of } = pieces(pr, s, pack); return `mont@${mark(r.ids.length ? of(r.ids) : [...m])}:${r.key}`; }
-const STEP = 'krok@';
+export function mountKey(pr: Project, s: Solution, pack: SystemPack, r: BomRow): string { const { m, of } = pieces(pr, s, pack); return `${MOUNT}${mark(r.ids.length ? of(r.ids) : [...m])}:${r.key}`; }
+const STEP = 'krok@', MOUNT = 'mont@';
 export const isStep = (key: string) => key.startsWith(STEP);
-/** Odhaczenie z dawnej wersji. Nie wiadomo, którego układu dotyczyło, więc nie liczy się jako zrobione. */
-export const isOldStep = (key: string) => key.startsWith('krok:');
+/** Odhaczony krok albo licznik zamontowanych z dawnej wersji. Nie wiadomo, którego układu dotyczyły, więc się nie liczą. */
+export const isOldTick = (key: string, v: Progress) => v.mounted > 0 && !isStep(key) && !key.startsWith(MOUNT);

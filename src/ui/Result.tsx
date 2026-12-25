@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gaps } from '../data/gaps';
 import { placedNow } from '../engine/devices';
-import { isOldStep, isStep, layoutPrint, mountKey, stepKeys } from '../engine/imprint';
+import { isOldTick, isStep, layoutPrint, mountKey, stepKeys } from '../engine/imprint';
 import { instructions, type Step } from '../engine/instructions';
-import type { BomRow, Issue, Project, Solution } from '../engine/types';
+import type { BomRow, Issue, Progress, Project, Solution } from '../engine/types';
 import { backToBuilt, useSolution, useStale, useStore, useWayBack, withGrid, type View } from '../state/store';
 import { getSystem } from '../systems';
 import type { SystemPack } from '../systems/types';
@@ -139,9 +139,9 @@ export function useAssembly() {
 export const Segments = () => { const { steps, ok, n, go } = useAssembly(); return <div className="segs" role="group" aria-label="Assembly steps">{steps.map((s, i) => <button key={s.id} className={ok(s) || i < n ? 'ok' : ''} aria-current={i === n ? 'step' : undefined} aria-label={`Step ${i + 1}: ` + s.title} title={`${i + 1}. ${s.title}`} onClick={() => go(i)} />)}</div>; };
 /** Odhaczenia, których na ekranie nie widać, bo dotyczyły innego układu. Znika z pierwszym krokiem odhaczonym w tym. */
 function Unticked({ pr, sol, keys }: { pr: Project; sol: Solution; keys: string[] }) {
-  const cur = useStore(s => s.result?.solutions[s.variant]), way = useWayBack(), b = pr.built, gone = (f: (k: string) => boolean) => Object.entries(pr.progress).some(([k, v]) => v.mounted > 0 && f(k) && !keys.includes(k));
+  const cur = useStore(s => s.result?.solutions[s.variant]), way = useWayBack(), b = pr.built, gone = (f: (k: string, v: Progress) => boolean) => Object.entries(pr.progress).some(([k, v]) => v.mounted > 0 && f(k, v) && !keys.includes(k));
   if (b && cur && (b.layout !== layoutPrint(cur) || b.lean !== sol.lean) && gone(isStep)) return <p className="note" role="status">You ticked steps for a different layout. Steps that changed are not ticked here.{way && <> <button className="link" onClick={backToBuilt}>Go back to that layout</button></>}</p>;
-  return gone(isOldStep) ? <p className="note" role="status">Your earlier ticks are not shown, because an older version of the app did not save which layout they were for. Tick the steps you have done again.</p> : null;
+  return gone(isOldTick) ? <p className="note" role="status">Your earlier ticks and “Mounted” counts are not shown, because an older version of the app did not save which layout they were for. Tick the steps you have done again.</p> : null;
 }
 export function AssemblyPanel({ part }: { part?: 'top' | 'text' | 'nav' }) {
   const { msg } = useUnits(), { pr, sol, steps, keys, ok, n, go, done, undo } = useAssembly(), { running } = useStore(), stale = useStale(), s = steps[n], all = part === undefined, ph = PHASES, pack = getSystem(pr.system), [list, setList] = useState(false);
