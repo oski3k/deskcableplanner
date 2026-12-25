@@ -2,12 +2,10 @@
  * Pakiet systemu: wszystko, co odróżnia Multiboard od innej siatki.
  * Silnik (`src/engine`) zna tylko ten interfejs, więc nowy system to nowy pakiet, bez zmian w algorytmie.
  */
-export interface Text { pl: string; en: string }
-
 /** measured: zmierzone na prawdziwym elemencie; documented: ze źródła; assumed: nasze założenie. */
 export type Certainty = 'measured' | 'documented' | 'assumed';
 
-export interface Dim { v: number; c: Certainty; src: string; note?: Text }
+export interface Dim { v: number; c: Certainty; src: string; note?: string }
 
 export interface Source { id: string; title: string; url: string; author: string; licence: string }
 
@@ -34,16 +32,16 @@ export interface HolderSpec { iw: number; id: number; ih: number; openLeft: bool
 export interface SpoolSpec { n: number }
 
 export interface PartInfo {
-  name: Text; size: string; author: string; licence: string; source: string;
-  where: Text; settings: [string, string][]; print: Text; certainty: Certainty;
+  name: string; size: string; author: string; licence: string; source: string;
+  where: string; settings: [string, string][]; print: string; certainty: Certainty;
 }
 
 export interface DropPart { size: Size3; mass: number; info: PartInfo }
 
 export interface CatalogEntry {
-  id: string; group: Text; name: Text; source: string;
+  id: string; group: string; name: string; source: string;
   use: 'used' | 'catalog' | 'announced';
-  lengths: Text; capacity: Text; mounting: Text; printing: Text; dims: { label: Text; dim: Dim }[]; note?: Text;
+  lengths: string; capacity: string; mounting: string; printing: string; dims: { label: string; dim: Dim }[]; note?: string;
 }
 
 export interface SystemPack {
@@ -93,6 +91,6 @@ export interface SystemPack {
     /** najmniejszy łuk osi nieruchomego przewodu zasilającego o tej średnicy */ leadBend(d: number): number; /** opór obu żył przewodu [Ω/m] */ ohm(d: number): number; /** ile ciepła [W] może zostać w zamkniętej szpuli */ heat(s: SpoolSpec): number;
     prints(s: SpoolSpec): { base: Size3; lid: Size3 }; mass(s: SpoolSpec): number; info(s: SpoolSpec): PartInfo;
   };
-  plannerNotes: Text[];
+  plannerNotes: string[];
   catalog: CatalogEntry[];
 }

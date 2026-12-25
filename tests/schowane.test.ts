@@ -15,7 +15,7 @@ import { multiboard as pack } from '../src/systems/multiboard';
 /** Przykład z komputerem na podłodze zamiast laptopa; kable obrazu mają zapas na wspólne zejście. */
 function withPc(): Project {
   let p = benchProject(); p = { ...p, devices: p.devices.filter(d => d.id !== 'lap'), cables: p.cables.filter(c => c.from.device !== 'lap' && c.to.device !== 'lap') };
-  const a = addDevice(p, 'pl', 'pc-floor'); p = autowire(a.project, 'pl', a.id).project; p.cables.forEach(c => { if (c.kind === 'video') c.owned = 3000; }); return p;
+  const a = addDevice(p, 'pc-floor'); p = autowire(a.project, a.id).project; p.cables.forEach(c => { if (c.kind === 'video') c.owned = 3000; }); return p;
 }
 const best = (p: Project, n = 3): Solution => { const r = solve(p, undefined, n); for (const s of r.solutions) expect(validate(p, s, pack)).toEqual([]); return r.solutions[0]; };
 const p = benchProject(), s = best(p, 8);

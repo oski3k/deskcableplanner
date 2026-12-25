@@ -2,7 +2,6 @@ import { bodyPoly, footprint, placedNow } from './devices';
 import { clamps, notchRect } from './grid';
 import { bounds, depth, frontEnds, inside, norm, outline, placedSolids, rectPoly, rotOf, toDesk, type Pt } from './shape';
 import type { Device, Issue, Project, Rect } from './types';
-import { T } from './util';
 
 /** Ustawianie sprzętu: obrót, przyciąganie, wolne miejsca i kolizje poza spodem blatu. Bez DOM, żeby dało się testować. */
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -50,18 +49,18 @@ const covers = (pr: Project, d: Device) => pr.desk.cutouts.filter(q => q.kind ==
 
 export function arrangeIssues(pr: Project): Issue[] {
   const out: Issue[] = [], l = pr.devices, W = pr.desk.width, D = pr.desk.depth, wall = D + pr.desk.wallGap, n = notchRect(pr);
-  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (clash(l[i], l[j])) out.push({ level: 'warn', code: 'clash', refs: [l[i].id, l[j].id], text: T(`„${l[i].name}” i „${l[j].name}” zajmują to samo miejsce.`, `“${l[i].name}” and “${l[j].name}” take up the same space.`), fix: T('Odsuń jedno z nich, obróć je albo zmień wysokość nad blatem.', 'Move one of them, rotate it, or change its height above the desk.') });
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (clash(l[i], l[j])) out.push({ level: 'warn', code: 'clash', refs: [l[i].id, l[j].id], text: `“${l[i].name}” and “${l[j].name}” take up the same space.`, fix: 'Move one of them, rotate it, or change its height above the desk.' });
   for (const d of l) {
-    if (d.zone === 'floor') { const own = placedSolids(d, rectOf(d), rotOf(d))[0], o = pr.obstacles.find(q => q.kind === 'leg' && depth(own.p, rectPoly(q)) > TOUCH); if (o) out.push({ level: 'warn', code: 'clash', refs: [d.id, o.id], text: T(`„${d.name}” i „${o.name}” zajmują to samo miejsce.`, `“${d.name}” and “${o.name}” take up the same space.`), fix: T('Odsuń urządzenie od nogi biurka.', 'Move the device away from the desk leg.') }); continue; }
+    if (d.zone === 'floor') { const own = placedSolids(d, rectOf(d), rotOf(d))[0], o = pr.obstacles.find(q => q.kind === 'leg' && depth(own.p, rectPoly(q)) > TOUCH); if (o) out.push({ level: 'warn', code: 'clash', refs: [d.id, o.id], text: `“${d.name}” and “${o.name}” take up the same space.`, fix: 'Move the device away from the desk leg.' }); continue; }
     if (d.zone !== 'top') continue; const [x, y] = centre(d), away = x < 0 || y < 0 || x > W || y > D || !!n && x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.d;
     if (d.arm) {
       const c = clamps(pr).find(q => q.id === d.id)!, hit = c.x < 0 || c.x + c.w > W, o = [...pr.obstacles, ...pr.desk.cutouts].find(q => depth(rectPoly(c), rectPoly(q)) > TOUCH);
-      if (hit) out.push({ level: 'warn', code: 'clamp', refs: [d.id], text: T(`Zacisk ramienia „${d.name}” wystaje poza blat.`, `The arm clamp of “${d.name}” hangs off the desk.`), fix: T('Przesuń zacisk wzdłuż tylnej krawędzi.', 'Move the clamp along the rear edge.') });
-      else if (o) out.push({ level: 'warn', code: 'clamp', refs: [d.id, o.id], text: T(`Zacisk ramienia „${d.name}” trafia w „${o.name}”.`, `The arm clamp of “${d.name}” hits “${o.name}”.`), fix: T('Przesuń zacisk wzdłuż tylnej krawędzi.', 'Move the clamp along the rear edge.') });
-    } else if (away) out.push({ level: 'warn', code: 'off-desk', refs: [d.id], text: T(`„${d.name}” leży poza blatem.`, `“${d.name}” lies outside the desk.`), fix: T('Przesuń na blat albo usuń.', 'Move it onto the desk or delete it.') });
-    else if (offEdge(pr, d)) out.push({ level: 'warn', code: 'edge', refs: [d.id], text: T(`„${d.name}” wystaje podstawą poza blat.`, `The base of “${d.name}” hangs over the edge of the desk.`), fix: T('Odsuń od krawędzi.', 'Move it away from the edge.') });
-    if (placedSolids(d, rectOf(d), rotOf(d)).some(s => s.p.some(p => p[1] > wall + 1))) out.push({ level: 'warn', code: 'wall', refs: [d.id], text: T(`„${d.name}” wchodzi w ścianę za biurkiem.`, `“${d.name}” runs into the wall behind the desk.`), fix: T('Przysuń do siebie, zmniejsz kąt albo odsuń biurko od ściany.', 'Pull it closer, reduce the angle, or move the desk away from the wall.') });
-    for (const q of covers(pr, d)) out.push({ level: 'warn', code: 'covered', refs: [d.id, q.id], text: T(`„${d.name}” zasłania „${q.name}”.`, `“${d.name}” covers “${q.name}”.`), fix: T('Odsuń urządzenie, żeby kable mogły tamtędy przejść.', 'Move the device so cables can pass there.') });
+      if (hit) out.push({ level: 'warn', code: 'clamp', refs: [d.id], text: `The arm clamp of “${d.name}” hangs off the desk.`, fix: 'Move the clamp along the rear edge.' });
+      else if (o) out.push({ level: 'warn', code: 'clamp', refs: [d.id, o.id], text: `The arm clamp of “${d.name}” hits “${o.name}”.`, fix: 'Move the clamp along the rear edge.' });
+    } else if (away) out.push({ level: 'warn', code: 'off-desk', refs: [d.id], text: `“${d.name}” lies outside the desk.`, fix: 'Move it onto the desk or delete it.' });
+    else if (offEdge(pr, d)) out.push({ level: 'warn', code: 'edge', refs: [d.id], text: `The base of “${d.name}” hangs over the edge of the desk.`, fix: 'Move it away from the edge.' });
+    if (placedSolids(d, rectOf(d), rotOf(d)).some(s => s.p.some(p => p[1] > wall + 1))) out.push({ level: 'warn', code: 'wall', refs: [d.id], text: `“${d.name}” runs into the wall behind the desk.`, fix: 'Pull it closer, reduce the angle, or move the desk away from the wall.' });
+    for (const q of covers(pr, d)) out.push({ level: 'warn', code: 'covered', refs: [d.id, q.id], text: `“${d.name}” covers “${q.name}”.`, fix: 'Move the device so cables can pass there.' });
   }
   return out;
 }

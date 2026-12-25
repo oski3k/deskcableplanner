@@ -29,7 +29,7 @@ if (full) for (const preference of goals.length ? goals : GOALS) {
   for (const s of res.solutions) {
     const l = look(pr, s); console.log(`\n== ${preference} ${s.id} W${s.width} ok=${s.ok} ${Date.now() - t0} ms, kabli ${s.routes.length}/${pr.cables.length}, kontrola: ${validate(pr, s, multiboard).length}, kanał ${sum(l, 'chan')}, po blacie ${sum(l, 'top')}, luzem ${sum(l, 'open')}, długość ${sum(l, 'len')}`);
     for (const r of l) console.log(`  ${r.id.padEnd(4)}${r.name.padEnd(28)}${r.why.padEnd(8)} blat ${String(R(r.top)).padStart(5)}  luzem ${String(R(r.open)).padStart(5)}  kanał ${String(R(r.chan)).padStart(5)}  razem ${String(R(r.len)).padStart(5)}${r.out > 1 ? `  WYSTAJE ${R(r.out)}` : ''}`);
-    for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'side-exit', 'cut'].includes(i.code)) console.log(`  [${i.level}] ${i.code}: ${i.text.pl}`);
+    for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'side-exit', 'cut'].includes(i.code)) console.log(`  [${i.level}] ${i.code}: ${i.text}`);
   }
 } else {
   const make = args.includes('spiete') ? tiedProject : args.includes('mieszane') ? mixedProject : args.includes('scisle') ? strictProject : randomProject, why: Record<string, number> = {}, bad: string[] = []; let all: Row[] = [], want = 0, wrong = 0;

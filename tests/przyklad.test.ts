@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesIn } from '../src/data/names';
+import { inEnglish } from '../src/data/names';
 import { device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { bundleable } from '../src/engine/bundles';
@@ -62,9 +62,9 @@ describe('przykład na start', () => {
       expect(s.issues.find(i => i.code === 'side-exit')?.refs).toContain('k17');
     }
   });
-  it('po angielsku nie zostają polskie nazwy', () => { const en = namesIn('en', p); for (const q of [en, ...en.obstacles, ...en.devices, ...en.cables, ...en.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
+  it('nie ma polskich nazw', () => { for (const q of [p, ...p.obstacles, ...p.devices, ...p.cables, ...p.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('rozpoznaje zapamiętany stary przykład, a cudzych projektów nie rusza', () => {
-    const o = benchProject(); expect([o, namesIn('en', o), { ...p, devices: p.devices.map(d => (d.id === 'strip' ? { ...d, x: 1060, y: 575 } : d)) }, { ...p, devices: [...p.devices.map(d => (d.id === 'strip' ? { ...d, x: 950, y: 550 } : d)), device('mouse', 'd16', 'Mysz', 640, 265)] }].map(isOldSample)).toEqual([true, true, true, true]);
+    const o = inEnglish(benchProject()); expect([o, { ...p, devices: p.devices.map(d => (d.id === 'strip' ? { ...d, x: 1060, y: 575 } : d)) }, { ...p, devices: [...p.devices.map(d => (d.id === 'strip' ? { ...d, x: 950, y: 550 } : d)), device('mouse', 'd16', 'Mysz', 640, 265)] }].map(isOldSample)).toEqual([true, true, true]);
     expect(isOldSample({ ...p, bundles: [], rules: { ...p.rules, mode: 'auto' } })).toBe(true);
     expect([p, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });

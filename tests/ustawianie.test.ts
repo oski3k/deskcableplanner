@@ -102,7 +102,7 @@ describe('silnik pod kątem', () => {
     for (const rot of [15, 45, 133, 250, 315]) {
       const p = desk([device('strip', 's', 'Listwa', 700, 300, { pinned: true, rot, mount: 'own' }), device('wall-power', 'w', 'Gniazdko', 1200, 850), device('monitor', 'm', 'Monitor', 100, 250, { rot: 45 }), device('monitor', 'n', 'Na ramieniu', 800, 500, { rot, arm: { x: 1100, w: 60, d: 90 } }), device('hub', 'h', 'Hub', 300, 500, { pinned: true, rot, mount: 'own' }), device('psu', 'z', 'Zasilacz', 0, 0)]);
       p.cables = [cable('strip-lead', 'k1', 'Listwa', 'w.o1', 's.in'), cable('c13', 'k2', 'M', 's.out1', 'm.ac'), cable('c13', 'k3', 'N', 's.out2', 'n.ac'), cable('usbc', 'k4', 'H', 'h.p1', 'm.usb'), cable('flat', 'k5', 'Z', 's.out4', 'z.ac')];
-      const r = solve(p, undefined, 2); expect(r.solutions.length).toBeGreaterThan(0); for (const s of r.solutions) { expect(validate(p, s, multiboard), `${rot}`).toEqual([]); expect(s.failed.map(f => f.issue.text.pl), `${rot}`).toEqual([]); }
+      const r = solve(p, undefined, 2); expect(r.solutions.length).toBeGreaterThan(0); for (const s of r.solutions) { expect(validate(p, s, multiboard), `${rot}`).toEqual([]); expect(s.failed.map(f => f.issue.text), `${rot}`).toEqual([]); }
     }
   }, 60000);
   it('bryły każdego wzoru są wypukłe i obiegane w jedną stronę', () => {

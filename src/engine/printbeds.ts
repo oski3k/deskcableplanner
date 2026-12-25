@@ -1,8 +1,8 @@
-import type { Text } from '../systems/types';
+
 import type { BomRow, Printer } from './types';
 import { fits } from './util';
 
-export interface BedItem { key: string; name: Text; size: string; label: Text; x: number; y: number; w: number; d: number }
+export interface BedItem { key: string; name: string; size: string; label: string; x: number; y: number; w: number; d: number }
 export interface Bed { items: BedItem[]; diagonal: boolean }
 const GAP = 4;
 

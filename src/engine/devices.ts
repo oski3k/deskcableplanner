@@ -3,7 +3,7 @@ import { cellMid, clamps, OK, type Grid } from './grid';
 import { floorZ } from './heights';
 import type { Area, BundleInst, Cable, Device, DropInst, HolderPlan, Issue, P3, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
 import { cosSin, monitorParts, outline, polyHit, quarter, rectPoly, rotOf, segPoly, toDesk, type Pt } from './shape';
-import { DX, DY, fits, grow, overlap, polyLen, rng, segHits, SIDES, T } from './util';
+import { DX, DY, fits, grow, overlap, polyLen, rng, segHits, SIDES } from './util';
 
 /** Obrót o wielokrotność 90°, liczony bez zaokrągleń. */
 type Rot = number;
@@ -219,7 +219,7 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
   for (const d of under.filter(q => q.pinned)) {
     const p = at(d, rotOf(d), d.x, d.y), bad = problem(d, p);
     if (d.mount === 'holder' && !planOf(d)) issues.push(noHolder(d));
-    if (bad) issues.push({ level: 'error', code: 'device-pinned', refs: [d.id], text: bad === 'grid' ? T(`„${d.name}” stoi na brakującej siatce albo poza nią.`, `“${d.name}” sits on missing grid cells or outside the grid.`) : T(`„${d.name}” nachodzi na inne urządzenie lub miejsce na jego wtyczkę.`, `“${d.name}” overlaps another device or its plug space.`), fix: T('Przesuń urządzenie albo odepnij je, a aplikacja znajdzie miejsce.', 'Move the device, or unpin it and let the app find a place.') });
+    if (bad) issues.push({ level: 'error', code: 'device-pinned', refs: [d.id], text: bad === 'grid' ? `“${d.name}” sits on missing grid cells or outside the grid.` : `“${d.name}” overlaps another device or its plug space.`, fix: 'Move the device, or unpin it and let the app find a place.' });
     commit(d, p);
   }
   const auto = under.filter(q => !q.pinned).sort((a, b) => Number(!!b.area) - Number(!!a.area) || b.w * b.d - a.w * a.d || (a.id < b.id ? -1 : 1));
@@ -255,9 +255,9 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
         if (s < bs) { bs = s; best = p; }
       }
     }
-    if (best) { commit(d, best); if (d.area && !inArea(pr, best.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: T(`„${d.name}” nie zmieści się w wybranym rejonie, więc stoi w najbliższym wolnym miejscu.`, `“${d.name}” does not fit in the chosen area, so it sits in the nearest free place.`), fix: T('Zwolnij ten rejon, zmniejsz margines przeszkody albo ustaw urządzenie ręcznie.', 'Clear that area, reduce an obstacle margin, or place the device by hand.') }); }
-    else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: T(`Pod blatem nie ma wolnego miejsca na „${d.name}” (${d.w}×${d.d} mm z uchwytem i miejscem na wtyczki).`, `There is no free space under the desk for “${d.name}” (${d.w}×${d.d} mm plus holder and plug space).`), fix: T('Przywróć część siatki, zmniejsz margines przeszkód albo postaw urządzenie na podłodze.', 'Restore some grid, reduce obstacle margins, or put the device on the floor.') });
+    if (best) { commit(d, best); if (d.area && !inArea(pr, best.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: `“${d.name}” does not fit in the chosen area, so it sits in the nearest free place.`, fix: 'Clear that area, reduce an obstacle margin, or place the device by hand.' }); }
+    else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: `There is no free space under the desk for “${d.name}” (${d.w}×${d.d} mm plus holder and plug space).`, fix: 'Restore some grid, reduce obstacle margins, or put the device on the floor.' });
   }
   return { placed, issues, used, plug };
 }
-const noHolder = (d: Device): Issue => ({ level: 'error', code: 'holder-size', refs: [d.id], text: T(`Uchwyt na „${d.name}” nie zmieści się na wybranej drukarce.`, `The holder for “${d.name}” does not fit the selected printer.`), fix: T('Wybierz „mocuję po swojemu” w ustawieniach urządzenia albo większą drukarkę.', 'Choose “my own mounting” in the device settings or a larger printer.') });
+const noHolder = (d: Device): Issue => ({ level: 'error', code: 'holder-size', refs: [d.id], text: `The holder for “${d.name}” does not fit the selected printer.`, fix: 'Choose “my own mounting” in the device settings or a larger printer.' });

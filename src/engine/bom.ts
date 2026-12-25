@@ -1,6 +1,5 @@
 import type { ChannelSpec, SystemPack } from '../systems/types';
 import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, SpoolInst } from './types';
-import { T } from './util';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
 export const channelKey = (s: ChannelSpec) => `K:${s.kind}:${s.w}:${s.h}:${s.len ?? ''}:${s.lx ?? ''}x${s.ly ?? ''}:${s.r ?? ''}:${cutKey(s)}`;
@@ -17,11 +16,11 @@ export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
 export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = []): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
-  const one = T('Element', 'Part');
+  const one = 'Part';
   for (const p of plates) add(plateKey(p), p.id, () => ({ group: 'plates', info: pack.plate.info(p.spec), mass: p.mass, prints: [{ label: one, size: pack.plate.size(p.spec) }], thumb: { plate: p.spec } }));
-  for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: T('Podstawa', 'Base'), size: q.base }, { label: T('Pokrywa', 'Lid'), size: q.lid }], thumb: { channel: c.spec } }; });
+  for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { channel: c.spec } }; });
   for (const h of holders) add(holderKey(h), h.id, () => ({ group: 'holders', info: pack.holder.info(h.spec, h.pair), mass: h.mass, prints: [{ label: one, size: pack.holder.size(h.spec) }], thumb: { holder: h.spec } }));
-  for (const s of spools) add(spoolKey(s), s.id, () => { const q = pack.spool!.prints(s.spec); return { group: 'spools', info: pack.spool!.info(s.spec), mass: s.mass, prints: [{ label: T('Podstawa', 'Base'), size: q.base }, { label: T('Pokrywa', 'Lid'), size: q.lid }], thumb: { spool: s.spec } }; });
+  for (const s of spools) add(spoolKey(s), s.id, () => { const q = pack.spool!.prints(s.spec); return { group: 'spools', info: pack.spool!.info(s.spec), mass: s.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { spool: s.spec } }; });
   const C = pack.drop.chain, what: Record<string, (q: DropInst) => Omit<BomRow, 'key' | 'qty' | 'ids'>> = {
     link: () => ({ group: 'holders', info: C.link.info, mass: C.link.mass, prints: [{ label: one, size: C.link.size }], thumb: { drop: 'link' } }),
     top: () => ({ group: 'holders', info: C.top.info, mass: C.top.mass, prints: [{ label: one, size: C.top.size }], thumb: { drop: 'top' } }),

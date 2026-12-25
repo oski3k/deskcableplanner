@@ -1,6 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import type { Cell, Device, Issue, Project, Rect } from './types';
-import { grow, overlap, T } from './util';
+import { grow, overlap } from './util';
 
 export const OFF = 0, OK = 1, REMOVED = 2, OBSTACLE = 3, CUT = 4;
 export interface Grid { nx: number; ny: number; ox: number; oy: number; p: number; s: Uint8Array; rest: { left: number; right: number; front: number; back: number } }
@@ -69,12 +69,12 @@ export function islands(g: Grid, has: (k: number) => boolean): number[][] {
 export function gridIssues(pr: Project, g: Grid, pack: SystemPack): Issue[] {
   const out: Issue[] = [];
   const isl = islands(g, k => g.s[k] === OK);
-  if (!isl.length) out.push({ level: 'error', code: 'grid-empty', text: T('Na biurku nie ma ani jednego pola siatki.', 'There is not a single grid cell on the desk.'), fix: T('Powiększ blat albo przywróć usunięte pola.', 'Enlarge the desk or restore removed cells.') });
+  if (!isl.length) out.push({ level: 'error', code: 'grid-empty', text: 'There is not a single grid cell on the desk.', fix: 'Enlarge the desk or restore removed cells.' });
   if (isl.length > 1) {
     const small = isl.slice(1).reduce((s, c) => s + c.length, 0);
-    out.push({ level: 'warn', code: 'grid-islands', text: T(`Siatka jest rozdzielona na ${isl.length} fragmenty (${small} pól poza największym). Kable nie przejdą między nimi kanałem.`, `The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`), fix: T('Przywróć pola łączące albo usuń oderwany fragment.', 'Restore connecting cells or remove the detached part.') });
+    out.push({ level: 'warn', code: 'grid-islands', text: `The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`, fix: 'Restore connecting cells or remove the detached part.' });
   }
   const need = pack.screw.length - pack.screw.seat;
-  if (pr.desk.thickness < need + 3) out.push({ level: 'warn', code: 'screw-long', text: T(`Wkręt ${pack.screw.length} mm może przebić blat grubości ${pr.desk.thickness} mm (wchodzi ok. ${need} mm).`, `A ${pack.screw.length} mm screw may go through a ${pr.desk.thickness} mm desktop (it enters about ${need} mm).`), fix: T('Użyj krótszych wkrętów i sprawdź głębokość na próbnym otworze.', 'Use shorter screws and test the depth first.') });
+  if (pr.desk.thickness < need + 3) out.push({ level: 'warn', code: 'screw-long', text: `A ${pack.screw.length} mm screw may go through a ${pr.desk.thickness} mm desktop (it enters about ${need} mm).`, fix: 'Use shorter screws and test the depth first.' });
   return out;
 }

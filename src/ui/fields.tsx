@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useT } from './i18n';
+import { useUnits } from './units';
 import { Icon } from './icons';
 import { Reveal, useGlide } from './motion';
-
 /** Pole liczbowe. Dane są zawsze w mm, pole pokazuje mm albo cale. */
 export function Num({ label, value, set, min = 0, max = 99999, unit = 'len', step }: { label: string; value: number; set: (v: number) => void; min?: number; max?: number; unit?: 'len' | string; step?: number }) {
-  const { unit: u, lang } = useT(), id = useId(), inch = unit === 'len' && u === 'in', /* m: długie kable, dalej trzymane w mm */ f = inch ? 25.4 : unit === 'm' ? (u === 'in' ? 304.8 : 1000) : 1, mark = unit === 'len' ? (inch ? 'in' : 'mm') : unit === 'm' && u === 'in' ? 'ft' : unit, show = (v: number) => { const s = String(Math.round(v / f * 100) / 100); return lang === 'pl' ? s.replace('.', ',') : s; };
+  const { unit: u } = useUnits(), id = useId(), inch = unit === 'len' && u === 'in', /* m: długie kable, dalej trzymane w mm */ f = inch ? 25.4 : unit === 'm' ? (u === 'in' ? 304.8 : 1000) : 1, mark = unit === 'len' ? (inch ? 'in' : 'mm') : unit === 'm' && u === 'in' ? 'ft' : unit, show = (v: number) => { const s = String(Math.round(v / f * 100) / 100); return s; };
   const [txt, setTxt] = useState(show(value)), [foc, setFoc] = useState(false);
   // w trakcie pisania pole pokazuje to, co wpisano, chyba że wartość zmieniło coś innego, na przykład Cofnij
-  const mine = useRef(value); useEffect(() => { if (!foc || value !== mine.current) setTxt(show(value)); mine.current = value; }, [value, foc, u, lang]);
+  const mine = useRef(value); useEffect(() => { if (!foc || value !== mine.current) setTxt(show(value)); mine.current = value; }, [value, foc, u]);
   const parse = (s: string) => { const v = Number(s.replace(',', '.')); return s.trim() === '' || !Number.isFinite(v) ? null : Math.min(max, Math.max(min, v * f)); };
   const bump = (d: number) => { const n = Math.min(max, Math.max(min, value + d * (step ?? (inch ? 25.4 / 8 : unit === 'm' ? f / 10 : 1)))); mine.current = n; set(n); setTxt(show(n)); };
   return <div className="field num"><label htmlFor={id}>{label}</label><span className="inp"><input id={id} inputMode="decimal" value={txt} onFocus={e => { setFoc(true); e.target.select(); }} onBlur={() => setFoc(false)} onChange={e => { setTxt(e.target.value); const v = parse(e.target.value); if (v !== null && v !== value) { mine.current = v; set(v); } }} onKeyDown={e => { if (e.key === 'ArrowUp') { e.preventDefault(); bump(e.shiftKey ? 10 : 1); } if (e.key === 'ArrowDown') { e.preventDefault(); bump(e.shiftKey ? -10 : -1); } if (e.key === 'Enter') e.currentTarget.blur(); }} />{mark && <i>{mark}</i>}</span></div>;

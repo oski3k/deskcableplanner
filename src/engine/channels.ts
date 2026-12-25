@@ -41,7 +41,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   /** Rząd W pól w odległości k (od 1) poza blokiem węzła w stronę d. */
   const row = (n: number, d: number, k: number): Cell[] => { const [i, j] = org(n), r: Cell[] = []; for (let a = 0; a < W; a++) r.push(DX[d] ? [DX[d] > 0 ? i + W - 1 + k : i - k, j + a] : [i + a, DY[d] > 0 ? j + W - 1 + k : j - k]); return r; };
   const lanes = (c: Cell[]) => c.length > 1 ? [c[0], c[c.length - 1]] : c;
-  const add = (p: Omit<ChannelInst, 'id' | 'mass'>) => { if (!fitsBoth(pack, p.spec, printer)) tooBig = pack.channel.info(p.spec).name.pl; out.push({ ...p, id: '', mass: pack.channel.mass(p.spec) }); };
+  const add = (p: Omit<ChannelInst, 'id' | 'mass'>) => { if (!fitsBoth(pack, p.spec, printer)) tooBig = pack.channel.info(p.spec).name; out.push({ ...p, id: '', mass: pack.channel.mass(p.spec) }); };
 
   const legs = new Map<string, number>(); // dodatkowe pola ramion L: "węzeł:kierunek"
   const nodes = [...net.nodeCables.keys()].sort((a, b) => a - b);
@@ -71,7 +71,7 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
         if (t) { const o = legs.get(`${t[0]}:${(t[1] + 1) & 3}`) ?? legs.get(`${t[0]}:${(t[1] + 3) & 3}`) ?? 0; if (fitsBoth(pack, { kind: 'L', w: W, h, lx: arm + n, ly: arm + o }, printer) && fitsBoth(pack, { kind: 'L', w: W, h, lx: arm + o, ly: arm + n }, printer)) { legs.set(`${t[0]}:${t[1]}`, n); continue; } }
       }
       const max = maxStraight(pack, W, h, printer);
-      if (!max) { tooBig = pack.channel.info({ kind: 'I', w: W, h, len: 1 }).name.pl; continue; }
+      if (!max) { tooBig = pack.channel.info({ kind: 'I', w: W, h, len: 1 }).name; continue; }
       const seam = (e: number) => { const c = body[e][0]; return horiz ? seamX.has(`${c[0]},${c[1]}`) : seamY.has(`${c[0]},${c[1]}`); };
       let s = 0;
       for (const l of splitRun(n, max, cutRows, pack.channel.maxCuts, seam)) {

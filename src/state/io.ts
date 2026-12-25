@@ -1,5 +1,6 @@
 import { emptyProject } from '../data/sample';
 import { onWall } from '../data/connect';
+import { inEnglish } from '../data/names';
 import { ARM, DEVICES } from '../data/presets';
 import { SYSTEMS } from '../systems';
 import { norm } from '../engine/shape';
@@ -33,8 +34,8 @@ export function readProject(raw: unknown): Project {
   const rect = (v: Record<string, unknown>) => ({ x: num(v.x, 0), y: num(v.y, 0), w: num(v.w, 50, 1, 6000), d: num(v.d, 50, 1, 6000) });
   const prog: Project['progress'] = {}; for (const [k, v] of Object.entries(obj(q.progress)).slice(0, 2000)) { const o = obj(v); prog[k] = { printed: num(o.printed, 0, 0, 1e4), mounted: num(o.mounted, 0, 0, 1e4) }; }
   // starsze zapisy mogły zostawić gniazdko pod blatem po zmianie jego głębokości
-  return onWall({
-    version: 1, name: str(q.name, b.name), system: SYSTEMS[str(q.system, b.system)] ? str(q.system, b.system) : b.system,
+  const project = onWall({
+    version: 2, name: str(q.name, b.name), system: SYSTEMS[str(q.system, b.system)] ? str(q.system, b.system) : b.system,
     desk: { width: num(d.width, 1400, 100, 4000), depth: num(d.depth, 700, 100, 3000), thickness: num(d.thickness, 25, 5, 100), shape: one(d.shape, ['rect', 'L'], 'rect'), notch: { side: one(n.side, ['left', 'right'], 'left'), w: num(n.w, 700, 0, 3900), d: num(n.d, 300, 0, 2900) },
       cutouts: arr(d.cutouts).map((v, i) => ({ ...rect(v), id: uid(v.id, `g${i}`), name: str(v.name, `G${i + 1}`), kind: one(v.kind, ['grommet', 'cutout'], 'grommet'), round: v.round === true })),
       wallGap: num(d.wallGap, 50, 0, 1000), sitStand: d.sitStand === true, heightMin: num(d.heightMin, 740, 300, 1500), heightMax: num(d.heightMax, 740, 300, 1500), alignX: one(d.alignX, ['left', 'center', 'right'], 'center'), alignY: one(d.alignY, ['front', 'center', 'back'], 'center'), seat: d.seat && typeof d.seat === 'object' ? { x: num(obj(d.seat).x, 700, -3000, 7000), y: num(obj(d.seat).y, -250, -3000, 6000) } : null },
@@ -46,6 +47,7 @@ export function readProject(raw: unknown): Project {
     locks: arr(q.locks).map((v, i) => ({ id: uid(v.id, `l${i}`), kind: one(v.kind, ['cable', 'run'], 'run'), cables: Array.isArray(v.cables) ? v.cables.filter((c): c is string => typeof c === 'string') : [], cells: cells(v.cells), w: num(v.w, 1, 1, 4) })).filter(l => l.cells.length && l.cables.length),
     progress: prog,
   });
+  return q.version === 2 ? project : inEnglish(project);
 }
 
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };

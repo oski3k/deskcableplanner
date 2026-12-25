@@ -1,7 +1,6 @@
-import type { Size3, Text } from '../systems/types';
+import type { Size3 } from '../systems/types';
 import type { Printer, Rect, Side } from './types';
 
-export const T = (pl: string, en: string): Text => ({ pl, en });
 /** Kierunki w widoku z góry, przeciwnie do ruchu wskazówek: prawo, tył, lewo, przód. */
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 export const opp = (d: number) => (d + 2) & 3;

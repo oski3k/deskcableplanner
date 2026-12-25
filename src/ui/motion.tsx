@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-
 /** Jedna krzywa i trzy czasy dla całej aplikacji. Te same wartości są w styles.css (--ease, --t1, --t2, --t3). */
 export const EASE = 'cubic-bezier(.2, 0, 0, 1)';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden;
@@ -13,7 +12,6 @@ export function tween(ms: number, step: (k: number) => void, done?: () => void):
   const f = (now: number) => { if (last) sum += Math.min(34, now - last); last = now; const k = Math.min(1, sum / ms); step(k); if (k < 1) id = requestAnimationFrame(f); else done?.(); };
   id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
 }
-
 /** Płynne dochodzenie do celu, który może się zmieniać w trakcie, np. przy kółku myszy. `step` dostaje część drogi do pokonania w tej klatce i zwraca true, gdy jest na miejscu. */
 export function chase(step: (share: number) => boolean, ms = 60): () => void {
   if (calm()) { step(1); return () => {}; }
@@ -21,7 +19,6 @@ export function chase(step: (share: number) => boolean, ms = 60): () => void {
   const f = (now: number) => { const dt = Math.min(34, Math.max(1, now - last)); last = now; if (!step(1 - Math.exp(-dt / ms))) id = requestAnimationFrame(f); };
   id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
 }
-
 /** Wskaźnik, który przejeżdża pod wybrany przycisk grupy (klasa `glide`). Położenie trafia do zmiennych CSS. */
 export function useGlide<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -33,7 +30,6 @@ export function useGlide<T extends HTMLElement>() {
   useEffect(() => { const el = ref.current!, ro = new ResizeObserver(place), id = requestAnimationFrame(() => el.classList.add('live')); ro.observe(el); void document.fonts?.ready.then(place); return () => { ro.disconnect(); cancelAnimationFrame(id); }; }, []);
   return ref;
 }
-
 /** Rozwijanie w pionie. Przy zamykaniu treść zostaje do końca ruchu, potem znika z drzewa. */
 export type Lazy = ReactNode | (() => ReactNode);
 export function Reveal({ open, children }: { open: boolean; /** funkcja, gdy treści nie warto tworzyć, póki jest zwinięta */ children: Lazy }) {

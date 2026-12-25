@@ -99,7 +99,7 @@ Stan na 2026-12-24.
 
 ## Sprawdzone ręcznie na zrzutach
 
-Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, milimetry i cale. Tylko w Chromium.
+Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, milimetry i cale. Tylko w Chromium. Od usunięcia polskiej wersji aplikacja jest tylko po angielsku.
 
 ## Wygląd i ruch
 
@@ -174,4 +174,4 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.
 - Kształty S, Y, ukośne i Branch Split są w katalogu, ale planer ich nie układa: nie mamy potwierdzonych obrysów.
 - Modele 3D są nasze, zrobione z wymiarów. Drobne szczegóły (zatrzaski, faza gwintu, kształt sprzętu) są poglądowe.
-- Zmiana języka nie tłumaczy nazw w już otwartym projekcie.
+- Projekty zapisane w wersji 1 (z polskimi nazwami) dostają angielskie nazwy raz, przy pierwszym otwarciu. Nazwy spoza tabeli w `src/data/names.ts` zostają.

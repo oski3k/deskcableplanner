@@ -9,7 +9,7 @@ step-by-step assembly instructions.
 ![Best layout found for the example desk, seen from below](docs/img/layout-en.jpg)
 
 > **Early version.** Nothing has been printed yet, and no dimension has been checked on a real part.
-> Print the [test set](zestaw-probny/CZYTAJ.md) (in Polish) before you print a whole desk.
+> Print the [test set](zestaw-probny/CZYTAJ.md) before you print a whole desk.
 
 GridRoute is **unofficial**. It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files.
 
@@ -21,7 +21,7 @@ GridRoute is **unofficial**. It is not made or endorsed by MultiBuild or the Und
 - Winds spare cable onto spools and leads cables down to the floor together.
 - Splits parts to fit your printer.
 - Shows the result from above, from below and in 3D, and prints it or saves it as a PDF.
-- Runs in the browser, with no account or server. Interface in English and Polish, in millimetres or inches.
+- Runs in the browser, with no account or server. Interface in English, in millimetres or inches.
 
 The result is the best layout found in many attempts, not proof that no better one exists.
 
@@ -59,7 +59,7 @@ Open the address shown in the terminal. The start screen lets you plan your own 
 
 ## Documentation
 
-The documents and code comments are in Polish.
+Most documents and the code comments are in Polish.
 
 - [What works, what is assumed, what is left](docs/03-stan.md)
 - [Part catalogue with sources and confidence of each dimension](docs/katalog-czesci.md)

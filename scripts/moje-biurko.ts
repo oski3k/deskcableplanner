@@ -12,6 +12,6 @@ const { project, missing, assumed } = mojeBiurko(JSON.parse(readFileSync(file, '
 if (assumed.length) console.log(`Przyjęte wartości typowe (sprawdź je):\n- ${assumed.join('\n- ')}\n`);
 if (!project) { console.log(`Brakuje danych:\n- ${missing.join('\n- ')}`); process.exit(1); }
 const r = solve(project), s = r.solutions[0], out = `moje-biurko/projekt.${BRAND.fileExt}`;
-for (const i of s?.issues ?? r.issues) console.log(`[${i.level}] ${i.text.pl}${i.fix ? ` ${i.fix.pl}` : ''}`);
-if (s) { const e = validate(project, s, getSystem(project.system)); console.log(`\n${s.title.pl}: ${(s.metrics.cableLength / 1000).toFixed(1)} m kabla, ${s.metrics.parts} wydruków, ${s.failed.length} kabli bez drogi. Kontrola układu: ${e.length ? e.join('; ') : 'bez błędów'}.`); }
+for (const i of s?.issues ?? r.issues) console.log(`[${i.level}] ${i.text}${i.fix ? ` ${i.fix}` : ''}`);
+if (s) { const e = validate(project, s, getSystem(project.system)); console.log(`\n${s.title}: ${(s.metrics.cableLength / 1000).toFixed(1)} m kabla, ${s.metrics.parts} wydruków, ${s.failed.length} kabli bez drogi. Kontrola układu: ${e.length ? e.join('; ') : 'bez błędów'}.`); }
 writeFileSync(out, JSON.stringify(project, null, 1)); console.log(`Projekt zapisany w ${out}. W aplikacji: Projekt, Wczytaj projekt.`);
