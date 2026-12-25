@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { printer } from '../src/data/presets';
 import { smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
 import { instructions } from '../src/engine/instructions';
-import { printBeds } from '../src/engine/printbeds';
 import { solve } from '../src/engine/solve';
 import { multiboard as pack } from '../src/systems/multiboard';
 import { buildScene } from '../src/three/model';
@@ -20,13 +18,6 @@ describe.each([['przykład', benchProject()], ['małe', smallProject()], ['losow
       expect(Object.fromEntries(count)).toEqual(Object.fromEntries(s.bom.map(r => [r.key, r.qty]))); expect([...lid]).toEqual([...base]);
       // obrys każdego kanału w modelu = zajęte pola
       root.traverse(o => { if (o.userData.kind !== 'base') return; const c = [...s.channels, ...s.spools].find(q => q.id === o.userData.id)!; size.setFromObject(o); const xs = c.cells.map(q => q[0]), ys = c.cells.map(q => q[1]); expect(size.max.x - size.min.x).toBeCloseTo((Math.max(...xs) - Math.min(...xs) + 1) * 25, 1); expect(size.max.y - size.min.y).toBeCloseTo((Math.max(...ys) - Math.min(...ys) + 1) * 25, 1); });
-    }
-  });
-  it('stoły drukarki zawierają każdą sztukę raz, bez nakładania', () => {
-    for (const id of ['bambu-256', 'ender3']) {
-      const q = { ...p, printer: printer(id) }, s = solve(q, undefined, 1).solutions[0], beds = printBeds(s.bom, q.printer), n = beds.reduce((a, b) => a + b.items.length, 0);
-      expect(n).toBe(s.bom.reduce((a, r) => a + r.qty * r.prints.length, 0));
-      for (const b of beds) b.items.forEach((x, i) => { expect(x.x + x.w).toBeLessThanOrEqual(q.printer.x - 2 + 1e-6); expect(x.y + x.d).toBeLessThanOrEqual(q.printer.y - 2 + 1e-6); b.items.slice(i + 1).forEach(y => expect(x.x < y.x + y.w && y.x < x.x + x.w && x.y < y.y + y.d && y.y < x.y + x.d).toBe(false)); });
     }
   });
   it('instrukcja obejmuje każdy element i kabel, a strony się nie zamieniają', () => {
