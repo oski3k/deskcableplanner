@@ -12,7 +12,7 @@ Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. Poprzednia: `S
 ## Punkt odniesienia
 
 - Build z `tsc`: przechodzi. Lintera w projekcie nie ma. `npm audit`: 0 podatności.
-- Testy: w toku.
+- Testy: 357, przechodzi 353, 4 przekroczyły limit czasu przy obciążonej maszynie (`mieszane-0`, `-2`, `-3` i `przyklad`: „kable wychodzą na blat dopiero przy sprzęcie”). Żaden nie zwrócił złego wyniku. 50 minut na dwóch procesach.
 
 ## Decyzje
 

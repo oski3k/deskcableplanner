@@ -6,6 +6,6 @@
 - Do poprawek dodaj testy, gdy ma to sens. Nie zmieniaj testów tylko po to, żeby przeszły.
 - Komputer ma 4 rdzenie na kilku agentów: vitest zawsze z `--maxWorkers=1` i tylko dla plików, których dotyczy zmiana. Bez testów losowych, mieszanych, ścisłych i spiętych, chyba że zadanie mówi inaczej.
 - Interfejs sprawdź w działaniu: `npm run build`, w tle `node /tmp/claude-0/s/389526303962/scratchpad/ui/serve.mjs dist <port>` i sterowanie według /tmp/claude-0/s/389526303962/scratchpad/ui/JAK.md. Obejrzyj zrzuty (1440×900 i telefon 390×844) narzędziem Read. Zamknij swoją przeglądarkę i serwer, tylko te.
-- Nie używaj `git stash`, nie wypychaj, nie twórz podagentów. Na koniec `npm run typecheck`, testy i commit(y) na swojej gałęzi: osobny na uwagę, gdy się da, opis po polsku, na końcu linie `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` i `Claude-Session: https://claude.ai/code/session_01Hwqz3wkW9fER6mZStCzZFb`.
+- Nie używaj `git stash`, nie wypychaj, nie twórz podagentów. Na koniec `npm run typecheck` i testy. Nie commituj: robi to dyrygent po weryfikacji.
 - Oszczędzaj limit: czytaj tylko potrzebne fragmenty, skracaj wyniki poleceń.
-- Raport po polsku, zwięźle: SHA, przyczyna i zmiana dla każdej uwagi, wynik testów, ścieżki zrzutów, czego nie sprawdziłeś lub nie zrobiłeś.
+- Raport po polsku, zwięźle: przyczyna i zmiana dla każdej uwagi, wynik testów, ścieżki zrzutów, czego nie sprawdziłeś lub nie zrobiłeś.
