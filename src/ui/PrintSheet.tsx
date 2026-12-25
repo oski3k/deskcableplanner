@@ -21,7 +21,7 @@ const PX = 640;
 /** Mapka całego biurka: gdzie leży kadr i części z tego kroku. */
 const DeskMap = ({ pr, q, f, parts }: { pr: Project; q: Proj; f: Box; parts: Box[] }) => <figure className="pmap"><svg viewBox={`-20 -20 ${q.W + 40} ${q.H + 40}`}><path className="pm-desk" d={deskPath(pr, q)} />{pr.obstacles.map(o => <rect key={o.id} className="pm-obs" {...q.r(o)} />)}{parts.map((b, i) => <rect key={i} className="pm-part" x={b.x} y={b.y} width={b.w} height={b.h} />)}<rect className="pm-frame" x={Math.max(-12, f.x)} y={Math.max(-12, f.y)} width={Math.min(q.W + 12, f.x + f.w) - Math.max(-12, f.x)} height={Math.min(q.H + 12, f.y + f.h) - Math.max(-12, f.y)} /></svg><figcaption><span>right</span><span>front</span><span>left</span></figcaption></figure>;
 /** Wersja do druku lub zapisu jako PDF: te same zdjęcia modelu i ten sam rysunek co na ekranie, na białym papierze. */
-export default function PrintSheet({ sol, step }: { sol: Solution; step: (k: number) => void }) {
+export default function PrintSheet({ sol, step, fail }: { sol: Solution; step: (k: number) => void; fail: () => void }) {
   const { msg, len, long, metres, unit } = useUnits(), pr = useStore(s => s.project), pack = getSystem(pr.system), steps = useMemo(() => instructions(pr, sol, pack), [sol, pr]), q = useMemo(() => projection(pr, true), [pr]), [img, setImg] = useState<Map<string, string>>(new Map());
   const wall = pr.devices.some(d => d.zone === 'wall'), back = wall ? Math.max(100, pr.desk.wallGap + 60) : 70, f: Box = { x: -10, y: -back, w: pr.desk.width + 20, h: pr.desk.depth + 10 + back };
   // każdy krok ma własny kadr: jego części z zapasem, na całą szerokość strony. Krok, którego od spodu nie widać, nie dostaje rysunku
@@ -36,15 +36,16 @@ export default function PrintSheet({ sol, step }: { sol: Solution; step: (k: num
     }));
   }, [steps, q]);
   useEffect(() => {
-    let on = true;
-    void (async () => {
-      const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {}, f }, ...steps.flatMap((s, i) => { const p = shots.get(s.id); return p ? [{ id: s.id, f: p.f, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []; })], got = new Map<string, string>();
+    let on = true; const got = new Map<string, string>(), free = () => { for (const u of got.values()) URL.revokeObjectURL(u); got.clear(); };
+    (async () => {
+      const m = await import('../three/thumbs'), jobs = [{ id: 'all', o: {}, f }, ...steps.flatMap((s, i) => { const p = shots.get(s.id); return p ? [{ id: s.id, f: p.f, o: { ids: new Set(steps.slice(0, i + 1).flatMap(x => x.ids)), cables: new Set(steps.slice(0, i + 1).flatMap(x => x.cables)) } }] : []; })];
       const all = sol.bom.length + jobs.length; let n = 0; const tick = () => { if (on) step(++n / all); };
       for (const r of sol.bom) { if (!on) return; await m.thumb(r, pack); tick(); }
-      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, jobs[i].f, jobs[i].id === 'all' ? 1800 : 1500, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); tick(); }
-      if (!on) return; setImg(got); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
-    })();
-    return () => { on = false; };
+      for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, jobs[i].f, jobs[i].id === 'all' ? 1800 : 1500, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); if (!on) free(); tick(); }
+      if (!on) return; setImg(new Map(got)); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
+    })().catch(e => { console.error(e); if (on) fail(); });
+    // zdjęcia kroków są potrzebne tylko temu arkuszowi
+    return () => { on = false; free(); };
   }, []);
   /** Podpisy krawędzi: gdy krawędź jest w kadrze, stoją przy niej, a gdy nie, strzałka pokazuje, w którą stronę do niej jest. */
   const sides = (b: Box) => <p className="psides"><span>{b.x > 5 ? '← right side' : 'right side'}</span><span>{b.y + b.h < q.H - 5 ? '↓ front edge' : 'front edge, you sit here'} (seen from below)</span><span>{b.x + b.w < q.W - 5 ? 'left side →' : 'left side'}</span></p>;

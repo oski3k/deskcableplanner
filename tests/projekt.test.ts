@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { mojeBiurko } from '../src/data/mojeBiurko';
 import { freshProject } from '../src/data/guide';
@@ -24,6 +25,28 @@ describe('zapis, wczytanie i link', () => {
     await expect(decodeProject('zzz')).rejects.toThrow();
     const p = readProject({ desk: { width: 'x', depth: 1e9 }, devices: [{ template: 'strip' }, null, 7], cables: [{ from: 1 }], removed: ['1,2', 'zły'] });
     expect(p.desk.width).toBe(1400); expect(p.desk.depth).toBe(3000); expect(p.devices).toHaveLength(1); expect(p.removed).toEqual(['1,2']); expect(() => solve(p, undefined, 1)).not.toThrow();
+  });
+});
+describe('uszkodzone dane', () => {
+  const copy = (f: (p: ReturnType<typeof sampleProject>) => void) => { const p = JSON.parse(JSON.stringify(sampleProject())); f(p); return p; };
+  it('kabel do nieistniejącego sprzętu lub portu odpada razem z odwołaniami do niego', () => {
+    const lost: string[] = [], p = readProject(copy(q => {
+      const [a, b] = q.cables; q.cables.find(c => c.id === 'k7')!.from.device = 'brak'; q.cables.find(c => c.id === 'k9')!.to.port = 'brak'; q.bundles.push({ device: 'brak', cables: [a.id, b.id] });
+      q.rules.pairs = [{ a: 'k7', b: 'k2', rule: 'apart' }, { a: 'k1', b: 'k2', rule: 'apart' }]; q.locks = [{ id: 'l1', kind: 'cable', cables: ['k9'], cells: [[1, 1]], w: 1 }, { id: 'l2', kind: 'run', cables: ['k9', 'k2'], cells: [[1, 1]], w: 1 }];
+      q.avoid = [{ id: 'z1', name: 'a', x: 0, y: 0, w: 50, d: 50, cables: ['k7'] }, { id: 'z2', name: 'b', x: 0, y: 0, w: 50, d: 50, cables: [] }];
+    }), lost);
+    expect(lost).toEqual(['Left video', 'Speaker power']); expect(p.cables).toHaveLength(sampleProject().cables.length - 2); expect(p.bundles.map(b => b.device)).toEqual(['mon2', 'dock']);
+    expect(p.rules.pairs).toEqual([{ a: 'k1', b: 'k2', rule: 'apart' }]); expect(p.locks.map(l => [l.id, l.cables])).toEqual([['l2', ['k2']]]); expect(p.avoid.map(z => z.id)).toEqual(['z2']);
+  });
+  it('punkty pośrednie: najwyżej 50 i tylko z siatki', () => {
+    const via = (l: unknown[]) => readProject(copy(q => { (q.cables[0] as { via: unknown }).via = l; })).cables[0].via; // siatka 70 × 30
+    expect(via([[0, 0], [69, 29], [70, 0], [0, 30], [-1, 2], [1.5, 2], [1e300, 1]])).toEqual([[0, 0], [69, 29]]); expect(via(Array.from({ length: 2000 }, (_, i) => [i % 40, i % 20]))).toHaveLength(50);
+    expect(readProject(copy(q => { q.locks = [{ id: 'l', kind: 'run', cables: ['k1'], cells: [[1, 1], [999, 1]], w: 1 }]; })).locks).toEqual([]);
+  });
+  it('nieznany system, także o nazwie z prototypu, daje domyślny', () => { for (const system of ['constructor', '__proto__', 'x', 5]) expect(readProject({ ...sampleProject(), system }).system).toBe(sampleProject().system); });
+  it('link, który rozwija się do setek megabajtów, jest przerywany', async () => {
+    const js = Buffer.concat([Buffer.from('{"version":2,"desk":{},"devices":[],"x":"'), Buffer.alloc(3e8, 97), Buffer.from('"}')]), bomb = deflateRawSync(js).toString('base64url'), m = process.memoryUsage().rss, t = performance.now();
+    expect(bomb.length).toBeLessThan(4e5); await expect(decodeProject(bomb)).rejects.toThrow('size'); expect(performance.now() - t).toBeLessThan(2000); expect(process.memoryUsage().rss - m).toBeLessThan(1e8);
   });
 });
 describe('moje biurko', () => {
