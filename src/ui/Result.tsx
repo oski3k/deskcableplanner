@@ -75,12 +75,14 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   const said = sol.ok ? (n === 1 ? 'The cable has a route.' : `All ${n} ${gaps(pr).length ? 'cables you added' : 'cables'} have a route.`) : sol.failed.length ? `Cables without a route: ${sol.failed.length} of ${pr.cables.length}.` : 'This layout needs the fixes described below.';
   const shown = part && <div className="picked"><b>{part.info.name}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>See in the part list</button></div>;
   const open = gaps(pr), miss = open.length > 0 && <Missing list={open} />;
+  const printer = <p className="note printer">{`Parts fit the printer: ${pr.printer.name}. `}<button className="link" onClick={() => set({ step: 'desk', sel: null })}>Change printer</button></p>;
   const list = <More title={`Cables and lengths (${pr.cables.length})`} on={cables} toggle={setCables}><CableList sol={sol} /></More>;
   const change = <More title="Change the layout" on={place} toggle={setPlace}><section><span className="lab">{`Variants and filament, ${sol.lean ? 'simplified' : 'full'} grid`}</span><Variants /></section><UnderList sol={sol} /><ChannelChoice short /><BundleBox short /></More>;
   const notes = (l: Issue[]) => l.length > 0 && <More title={`Notes (${l.length})`}><Issues list={l} /></More>;
-  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>Best layout found</h1><p>{`${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Details'}</button></div><Issues list={issues.filter(i => i.level === 'error')} />{miss}<Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><Issues list={issues.filter(i => i.level === 'warn')} /><div className="mores">{list}{change}{notes(infos)}</div></Reveal></div>;
+  if (narrow) return <div className="phone-sum"><div className="ps-t"><div><h1>Best layout found</h1><p>{`${m.parts} parts`}, {kg(m.filament)}</p></div><button className="second" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Details'}</button></div>{printer}<Issues list={issues.filter(i => i.level === 'error')} />{miss}<Simplify sol={sol} />{shown}<Reveal open={more}><p className="note">{said}</p><Issues list={issues.filter(i => i.level === 'warn')} /><div className="mores">{list}{change}{notes(infos)}</div></Reveal></div>;
   return <>
     <Head title="Best layout found">{said} {`To print: ${m.parts} parts, about ${kg(m.filament)} of filament.`}</Head>
+    {printer}
     <Issues list={issues.filter(i => i.level === 'error')} />
     {miss}{shown}<Issues list={issues.filter(i => i.level === 'warn')} />
     {pr.locks.length > 0 && <p className="note">{`Locked sections: ${pr.locks.length}.`} <button className="link" onClick={() => { clearLocks(); solve(); }}>Unlock and route again</button></p>}
