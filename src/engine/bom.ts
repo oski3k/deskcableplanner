@@ -1,4 +1,5 @@
-import type { ChannelSpec, SystemPack } from '../systems/types';
+import type { ChannelSpec, Screw, SystemPack } from '../systems/types';
+import { screwFor, screwNote } from './screws';
 import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, Solution, SpoolInst } from './types';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
@@ -15,10 +16,10 @@ export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
 export const straps = (s: Pick<Solution, 'routes' | 'bundles'>) => s.routes.filter(q => q.coil && !q.coil.spools.length).length + 2 * s.bundles.length;
 
 /** Lista powstaje z tych samych instancji, z których rysowany jest model 3D. */
-export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = []): BomRow[] {
+export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = [], /** grubość blatu: od niej zależy długość wkrętów */ thickness = Infinity): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
-  const one = 'Part';
+  const one = 'Part', drill = (q: Screw) => { const { length } = screwFor(q, thickness), info = q.info(length), more = screwNote(q, thickness); return { group: 'buy' as const, info: more ? { ...info, print: `${info.print} ${more}` } : info, mass: 0, prints: [], thumb: { screw: length } }; };
   for (const p of plates) add(plateKey(p), p.id, () => ({ group: 'plates', info: pack.plate.info(p.spec), mass: p.mass, prints: [{ label: one, size: pack.plate.size(p.spec) }], thumb: { plate: p.spec } }));
   for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { channel: c.spec } }; });
   for (const h of holders) add(holderKey(h), h.id, () => ({ group: 'holders', info: pack.holder.info(h.spec, h.pair), mass: h.mass, prints: [{ label: one, size: pack.holder.size(h.spec) }], thumb: { holder: h.spec } }));
@@ -27,14 +28,14 @@ export function makeBom(pack: SystemPack, plates: PlateInst[], channels: Channel
     link: () => ({ group: 'holders', info: C.link.info, mass: C.link.mass, prints: [{ label: one, size: C.link.size }], thumb: { drop: 'link' } }),
     top: () => ({ group: 'holders', info: C.top.info, mass: C.top.mass, prints: [{ label: one, size: C.top.size }], thumb: { drop: 'top' } }),
     foot: () => ({ group: 'holders', info: C.foot.info, mass: C.foot.mass, prints: [{ label: one, size: C.foot.size }], thumb: { drop: 'foot' } }),
-    screw: () => ({ group: 'buy', info: C.screw, mass: 0, prints: [], thumb: { screw: true } }),
+    screw: () => drill(C.screw),
     sleeve: q => ({ group: 'buy', info: pack.drop.sleeve(q.d, q.length), mass: 0, prints: [], thumb: { drop: 'sleeve' } }),
   };
   for (const q of drops) for (const [key, n] of dropParts(q, pack)) for (let i = 0; i < n; i++) add(key, q.id, () => what[key.split(':')[1]](q));
   for (const b of bundles) add(bundleKey(b), b.id, () => ({ group: 'buy', info: pack.drop.braid(b.d, b.length), mass: 0, prints: [], thumb: { drop: 'braid' } }));
   const snaps = [...channels, ...holders, ...spools].reduce((s, c) => s + c.snaps.length, 0), screws = plates.reduce((s, p) => s + p.screws.length, 0);
   if (snaps) rows.set('snap', { key: 'snap', group: 'mounts', info: pack.snap.info, qty: snaps, ids: [], mass: pack.snap.mass, prints: [{ label: one, size: pack.snap.size }], thumb: { snap: true } });
-  if (screws) rows.set('screw', { key: 'screw', group: 'buy', info: pack.screw.info, qty: screws, ids: [], mass: 0, prints: [], thumb: { screw: true } });
+  if (screws) rows.set('screw', { key: 'screw', qty: screws, ids: [], ...drill(pack.screw) });
   const order = ['plates', 'mounts', 'straight', 'joints', 'spools', 'holders', 'buy'];
   return [...rows.values()].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || b.qty * b.mass - a.qty * a.mass || (a.key < b.key ? -1 : 1));
 }

@@ -8,6 +8,8 @@ import type { Cable, Cell, DropInst, Project, Rect } from './types';
 const SPAN = 2;
 /** Krótszego zejścia nie ma po co osłaniać. */
 const SHORT = 150;
+/** Kabel, który przez wspólne zejście nadkłada więcej niż tyle milimetrów, dostaje własne, blisko siebie. Osłonę, a nie drugi łańcuch: kilkadziesiąt wydruków dla jednego kabla to za dużo. */
+const FAR = 1000;
 const outside = (z?: string) => z === 'floor' || z === 'wall';
 const ends = (pr: Project, pl: Placement, c: Cable) => [c.from, c.to].map(e => { const d = pr.devices.find(q => q.id === e.device), o = d?.ports.find(q => q.id === e.port), at = d && pl.placed.get(d.id); return d && o && at ? { d, w: portWorld(d, o, at.rect, at.rot), plug: e === c.from ? c.plugA : c.plugB } : null; });
 
@@ -69,6 +71,12 @@ export function planDrops(pr: Project, g: Grid, pack: SystemPack, pl: Placement,
       return Math.abs(m.z - foot) + Math.hypot(x - m.lo.w.x, y - m.lo.w.y) + zc - foot + onward(m, x, y) + 2 * pr.rules.slack - m.c.owned;
     };
     let at = put(q);
+    // gniazdko za routerem i komputer po drugiej stronie biurka nie potrzebują wspólnego zejścia
+    const run = (m: (typeof list)[number], n: { i: number; j: number }) => { const x = g.ox + (n.i + SPAN / 2) * g.p, y = g.oy + (n.j + SPAN / 2) * g.p; return Math.hypot(x - m.lo.w.x, y - m.lo.w.y) + onward(m, x, y); };
+    const alone = new Map<string, number>(), extra = (m: (typeof list)[number], n: { i: number; j: number }) => { const k = run(m, n); /* krócej niż w linii prostej się nie da, więc zwykle nie trzeba szukać osobnego miejsca */ if (k - Math.min(...goals(m).map(t => Math.hypot(m.lo.w.x - t[0], m.lo.w.y - t[1]) + t[2])) <= FAR) return 0; let own = alone.get(m.c.id); if (own === undefined) { const o = put([m]); alone.set(m.c.id, own = o ? run(m, o) : k); } return k - own; };
+    const apart: typeof q = [];
+    while (at && q.length > 1) { const n = at, worst = q.map(m => ({ m, k: extra(m, n) })).sort((a, b) => b.k - a.k)[0]; if (worst.k <= FAR) break; apart.push({ ...worst.m, thread: false }); q = q.filter(m => m !== worst.m); at = put(q); }
+    if (apart.length) groups.push(apart);
     while (at && q.length) { const n = at, worst = q.map(m => ({ m, k: lack(m, n) })).sort((a, b) => b.k - a.k)[0]; if (worst.k <= 0) break; if (q.length > 1) groups.push([worst.m]); q = q.filter(m => m !== worst.m); at = q.length ? put(q) : null; }
     if (!at) continue;
     const cells: Cell[] = []; for (let v = 0; v < SPAN; v++) for (let u = 0; u < SPAN; u++) { cells.push([at.i + u, at.j + v]); used[(at.j + v) * g.nx + at.i + u] = 1; }

@@ -178,6 +178,11 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, box = (l: readonly Cell[]): Rect => { const x = l.map(c => c[0]), y = l.map(c => c[1]), a = Math.min(...x), b = Math.min(...y); return { x: g.ox + a * P, y: g.oy + b * P, w: (Math.max(...x) - a + 1) * P, d: (Math.max(...y) - b + 1) * P }; };
   const coils = [...s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : [])), ...s.spools.map(q => ({ id: q.id, b: box(q.cells) }))];
+  // zwój przypięty do części musi leżeć tuż przy niej, a zwój bez niczego obok ma to mieć w uwagach
+  for (const r of s.routes) if (r.coil?.box && !r.coil.spools.length) {
+    const { tie, box: b } = r.coil, near = { x: b.x - P, y: b.y - P, w: b.w + 2 * P, d: b.d + 2 * P }, c = s.channels.find(q => q.id === tie), h = s.holders.find(q => q.id === tie);
+    if (tie ? !(c?.cells.some(q => hit(near, { x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P })) || (h && hit(near, h.rect))) : !s.issues.some(q => q.code === 'coil-loose')) err.push(`${r.id}: nothing to strap the coil to`);
+  }
   coils.forEach(({ id, b }, i) => {
     for (const q of [...s.drops, ...s.bundles]) if (q.rect && hit(b, q.rect)) err.push(`${id}: coil on drop ${q.id}`);
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > pr.desk.width + 0.5 || b.y + b.d > pr.desk.depth + 0.5) err.push(`${id}: coil outside the desk`);
@@ -217,5 +222,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('the part list does not match the model');
   const snaps = [...s.channels, ...s.holders, ...s.spools].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);
   if ((s.bom.find(r => r.key === 'snap')?.qty ?? 0) !== snaps) err.push('wrong number of snaps'); if ((s.bom.find(r => r.key === 'screw')?.qty ?? 0) !== screws) err.push('wrong number of screws');
+  // wkręt nie może przebić blatu bez słowa ostrzeżenia
+  for (const [key, q, code] of [['screw', pack.screw, 'screw-long'], ['Z:screw', pack.drop.chain.screw, 'chain-screw']] as const) { const l = s.bom.find(r => r.key === key)?.thumb.screw; if (l && l - q.seat + q.margin > pr.desk.thickness && !s.issues.some(i => i.code === code)) err.push(`${key}: ${l} mm may go through the desktop without a warning`); }
   return [...new Set(err)];
 }

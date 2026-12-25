@@ -16,7 +16,7 @@ const checked = (s: Stage, url: string) => { if (url && !s.gl.getContext().isCon
 const cache = new Map<string, Promise<string | null>>();
 
 export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
-  const hit = cache.get(r.key); if (hit) return hit;
+  /* wkręt ma ten sam klucz przy każdej długości */ const id = r.thumb.screw ? `${r.key}:${r.thumb.screw}` : r.key, hit = cache.get(id); if (hit) return hit;
   const p = queue(async () => {
     const s = ready(); if (!s) return null;
     const o = thumbObject(r, pack), box = new THREE.Group(), w = new THREE.Group(); box.add(o); w.add(box); w.rotation.x = Math.PI; const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()); o.position.sub(c); s.scene.add(w); w.updateMatrixWorld(true);
@@ -27,8 +27,8 @@ export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
     try { return checked(s, await s.photo(480, 360, 16)); } finally { s.scene.remove(w); disposeTree(o); }
   });
   // nieudana miniatura nie zostaje w pamięci, żeby następne wejście mogło ją zrobić
-  const forget = () => { if (cache.get(r.key) === p) cache.delete(r.key); };
-  cache.set(r.key, p); p.then(u => { if (!u) forget(); }, forget); return p;
+  const forget = () => { if (cache.get(id) === p) cache.delete(id); };
+  cache.set(id, p); p.then(u => { if (!u) forget(); }, forget); return p;
 }
 /** Zdjęcie blatu od spodu do wydruku. Kadr to dokładnie podany prostokąt rysunku w mm. */
 export const deskPhoto = (pr: Project, sol: Solution, pack: SystemPack, o: SceneOptions, f: { x: number; y: number; w: number; h: number }, width = 1800, lids = false): Promise<string | null> => queue(async () => {

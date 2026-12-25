@@ -32,8 +32,8 @@ export const catalog: CatalogEntry[] = [
     note: 'New generation, unthreaded large holes. Fit with Underware snaps is unconfirmed, so the planner does not use it.',
   },
   {
-    id: 'screw', group: G.mount, name: 'Screw 4.0 × 15 mm', source: 'mb-mounting', use: 'used', lengths: '15 mm', capacity: none, mounting: 'Small plate hole', printing: none,
-    dims: [L('Length', D.screwLength), L('Stays in the plate', D.screwSeat), L('Per plate', D.screwsPerPlate)],
+    id: 'screw', group: G.mount, name: 'Screw 4.0 × 15 mm', source: 'mb-mounting', use: 'used', lengths: '15 mm; 12 mm in a thin desktop', capacity: none, mounting: 'Small plate hole', printing: none,
+    dims: [L('Length', D.screwLength), L('Length for a thin desktop', D.screwShort), L('Stays in the plate', D.screwSeat), L('Desktop left under the tip', D.screwMargin), L('Per plate', D.screwsPerPlate)],
   },
   {
     id: 'snap', group: G.mount, name: 'Threaded Snap Connector', source: 'uw-code', use: 'used', lengths: 'one size', capacity: none,
@@ -74,7 +74,7 @@ export const catalog: CatalogEntry[] = [
   {
     id: 'chain', group: G.hold, name: 'Cable Drag Chain for Adjustable Height Desk', source: 'mw-chain', use: 'used', lengths: 'Any number of links', capacity: '30 × 19 mm opening',
     mounting: 'Top with 4 screws, bottom taped to the desk leg', printing: 'as in the file',
-    dims: [L('Inner width', D.chainInnerW), L('Inner height', D.chainInnerH), L('Outer width', D.chainOuterW), L('Outer height', D.chainOuterH), L('Link pitch', D.chainPitch), L('Link length', D.chainLinkLength), L('Base outline', D.chainBase), L('Top base screws', D.chainScrews), L('Screw length', D.chainScrew), L('Spare links', D.chainSpare)],
+    dims: [L('Inner width', D.chainInnerW), L('Inner height', D.chainInnerH), L('Outer width', D.chainOuterW), L('Outer height', D.chainOuterH), L('Link pitch', D.chainPitch), L('Link length', D.chainLinkLength), L('Base outline', D.chainBase), L('Top base screws', D.chainScrews), L('Screw length', D.chainScrew), L('Screw length for a thin desktop', D.chainScrewShort), L('Screw part in the base and plate', D.chainScrewSeat), L('Spare links', D.chainSpare)],
     note: 'For height-adjustable desks. The plug must pass through a link, so cables with larger plugs get a hook-and-loop sleeve.',
   },
   ...([['hooks', 'Hooks'], ['cable-loop', 'Cable Loop Holder'], ['keyhole', 'Snap Keyhole']] as const).map(([id, n]): CatalogEntry => ({

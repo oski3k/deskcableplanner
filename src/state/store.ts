@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { dropRefs, followNames, onWall } from '../data/connect';
+import { dropRefs, fitDesk, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import { wired } from '../engine/outlets';
@@ -52,10 +52,10 @@ export const useStore = create<State>((set, get) => ({
   unit: (read('unit') as Unit) || 'mm', lids: false, msg: null, warn: raw0 && !saved ? 'unreadable' : null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), n = q.desk === s.project.desk ? q : onWall(q); if (n === s.project) return;
+    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), moved = q.desk !== s.project.desk; if (q === s.project) return;
     // przeciąganie i pisanie w jednym polu to jeden krok cofania
-    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200;
-    keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now() });
+    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200, fit = moved ? fitDesk(onWall(q), merge ? s.past[s.past.length - 1] : undefined) : null, n = fit?.project ?? q;
+    keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now(), ...(fit && (fit.note || merge) ? { msg: fit.note || null } : {}) });
   },
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
   redo() { const s = get(), p = s.future[0]; if (p) set({ project: across(s.project, p), past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },

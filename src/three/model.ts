@@ -6,6 +6,7 @@ import { baseZ, drawnAt, plugFit } from '../engine/plugs';
 import { monitorParts, toDesk } from '../engine/shape';
 import { buildGrid, notchRect } from '../engine/grid';
 import { wired } from '../engine/outlets';
+import { screwFor } from '../engine/screws';
 import { bundleShape, cableShapes } from '../engine/paths';
 import { spoolCorner } from '../engine/spools';
 import type { BomRow, Cable, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
@@ -81,7 +82,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     many(get(['ring'], () => ringGeometry(pack)), fdm(BOARD, 0.5), ring, { kind: 'plates', ids, plates: s ? s.plates.filter(p => on(p.id)).map(p => ({ id: p.id, key: plateKey(p) })) : [] }, get(['ring-'], () => ringLite(pack))); many(get(['node'], () => nodeGeometry(pack)), fdm(BOARD, 0.5), node, { kind: 'nodes', ids: nid }, get(['node-'], () => nodeLite(pack))); rim.forEach((l, d) => many(get(['edge', d], () => edgeGeometry(d, pack)), fdm(BOARD, 0.5), l, { kind: 'nodes', ids: rid[d] }));
   }
   if (s) {
-    const sc = plates.flatMap(p => p.screws.map(c => ({ c, id: p.id }))), at = sc.map(({ c }) => new THREE.Matrix4().makeTranslation(g.ox + c[0] * P, g.oy + c[1] * P, -th)), q = pair(['screw'], ['head', 'slot'], () => screwGeometry(pack.screw.length)), end = th + pack.channel.standoff + 1.4;
+    const long = screwFor(pack.screw, pr.desk.thickness).length, sc = plates.flatMap(p => p.screws.map(c => ({ c, id: p.id }))), at = sc.map(({ c }) => new THREE.Matrix4().makeTranslation(g.ox + c[0] * P, g.oy + c[1] * P, -th)), q = pair(['screw', long], ['head', 'slot'], () => screwGeometry(long)), end = th + pack.channel.standoff + 1.4;
     many(q.head, steel(), at, { kind: 'screws', ids: sc.map(x => x.id) }); many(q.slot, dark(), at, { kind: 'slots', ids: sc.map(x => x.id) });
     const sn = o.glass ? [] : /* bez płytek łączniki wisiałyby w powietrzu */ [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
     many(get(['snap'], () => snapGeometry(pack, end)), fdm(WHITE), sn.map(({ n }) => new THREE.Matrix4().makeTranslation(g.ox + (n[0] + 0.5) * P, g.oy + (n[1] + 0.5) * P, 0)), { kind: 'snaps', ids: sn.map(x => x.id) }, get(['snap-'], () => snapLite(pack, end)));
@@ -147,7 +148,7 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
   } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); }
   else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
-  else if (t.screw) { const q = screwGeometry(pack.screw.length, true); put(q.head, steel()); put(q.slot, dark()); }
+  else if (t.screw) { const q = screwGeometry(t.screw, true); put(q.head, steel()); put(q.slot, dark()); }
   return g;
 }
 export const disposeTree = (o: THREE.Object3D) => o.traverse(q => { const m = q as THREE.Mesh; m.geometry?.dispose(); for (const k of ['lite', 'full']) (q.userData[k] as THREE.BufferGeometry | undefined)?.dispose(); const a = m.material; (Array.isArray(a) ? a : a ? [a] : []).forEach(x => x.dispose()); });

@@ -1,10 +1,11 @@
-import type { SystemPack } from '../systems/types';
+import type { Screw, SystemPack } from '../systems/types';
 import { straps } from './bom';
 import { buildGrid } from './grid';
 import { sideExit } from './ends';
 import { onRim } from './lengths';
 import { floorZ } from './heights';
 import { wired } from './outlets';
+import { screwFor, screwNote } from './screws';
 import type { Coil, PlateInst, Project, Rect, Solution, SpoolInst } from './types';
 import { mm } from './util';
 
@@ -23,10 +24,10 @@ const join = (a: string, b: string, c: string = ''): string => (a + b + c);
 
 /** Czy kabel poza kanałem schodzi z blatu za tylną krawędź. */
 const over = (pr: Project, c: Project['cables'][number]) => { const z = [c.from, c.to].map(e => pr.devices.find(d => d.id === e.device)?.zone); return z.filter(q => q === 'top').length === 1; };
-const coilLine = (pr: Project, k: Coil, power: boolean, near: string): string => {
+const coilLine = (pr: Project, k: Coil, power: boolean): string => {
   if (k.spools.length) { const l = k.spools, left = k.left >= 20;
     return `Wind the spare length, about ${mm(k.spare - k.left)}, onto spool ${l.map(q => `${q.id} (${q.loops} loose ${q.loops === 1 ? 'loop' : 'loops'})`).join(', then ')}: enter one end of the straight side, wrap the cable around the core and leave through the other end. ${l.some(q => q.under) ? 'Lay the cables that only pass straight through on the floor first, below the coil. ' : ''}${left ? `Leave the other ${mm(k.left)} as slack at the plugs. ` : ''}Then fit the spool lids.`; }
-  const a = `${mm(k.spare)} will be left over. `, b = k.at ? join(`Coil it loosely (${k.loops} ${k.loops === 1 ? 'loop' : 'loops'}) and strap it near “${near}”: `, where(pr, ...k.at), '.') : 'There is no room for it under the desk, so coil it elsewhere.';
+  const a = `${mm(k.spare)} will be left over. `, b = k.at ? join(`Coil it loosely (${k.loops} ${k.loops === 1 ? 'loop' : 'loops'}) and ${k.tie ? `strap it to ${k.tie.startsWith('U') ? 'holder' : 'channel'} ${k.tie}, with the strap passed behind it` : 'hold it with a strap on an adhesive cable clip, because no channel or holder is next to it'}. Coil centre: `, where(pr, ...k.at), '.') : 'There is no room for it under the desk, so coil it elsewhere.';
   return join(a, b, power ? ' Do not coil a power lead tightly, it can heat up.' : '');
 };
 
@@ -44,7 +45,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     `Label the parts with the numbers from the list: ${letters(s)}.`] });
   const ties = straps(s);
   if (ties) out[0].lines.push(`Have ${ties} hook-and-loop ${ties === 1 ? 'strap' : 'straps'} ready.`);
-  let first = true;
+  let first = true; const drive = (q: Screw) => { const n = screwNote(q, pr.desk.thickness); return n && `Screw length: ${screwFor(q, pr.desk.thickness).length} mm. ${n}`; }, thin = drive(pack.screw), deep = drive(pack.drop.chain.screw);
   for (let k = 0; k < s.plates.length; k += 6) {
     const part = s.plates.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
     const lines: string[] = [];
@@ -54,6 +55,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     const alone = part.filter((q, i) => k + i > 0 && !s.plates.slice(0, k + i).some(o => touch(o, q)));
     if (alone.length) { const at = (q: PlateInst) => [mm(g.ox + q.i * g.p), mm(pr.desk.depth - g.oy - (q.j + q.spec.ny) * g.p)]; lines.push(`These plates stand apart, so measure their left rear corner from the left and from the rear desk edge: ${alone.map(q => `${q.id} ${at(q).join(' and ')}`).join('; ')}.`); }
     lines.push(`Drill shallow pilot holes and drive ${n} ${n === 1 ? 'screw' : 'screws'} into the marked small holes. Do not overtighten.`);
+    if (thin) lines.push(thin);
     out.push({ id: `plates-${k}`, phase: 'plates', ids: part.map(q => q.id), cables: [], title: part.length > 1 ? `Screw on plates ${part[0].id}–${part[part.length - 1].id}` : `Screw on plate ${part[0].id}`, lines }); first = false;
   }
   for (const d of s.devices) {
@@ -94,7 +96,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
       r.direct ? r.why === 'near' ? 'The devices sit side by side, so this cable runs directly, without a channel.' : onRim(pr, r) ? 'This cable is too short to go under the desk. Right behind the device, take it over the rear edge and clip it to the edge every 20–30 cm.' : over(pr, c) ? 'This cable does not go under the desk. Run it on the desktop and then behind the rear edge.' : 'This cable does not go under the desk. Run it straight between the devices.' : `Lay it in the bases: ${parts.join(' → ')}.`,
       ...(sideExit(pr, r) ? ['Bring it onto the desktop over the side edge, right next to the device.'] : []),
       `Length needed including slack: ${mm(r.needed)}. Leave ${mm(pr.rules.slack)} loose at each plug and do not bend tighter than ${mm(c.minBend)}${r.coil?.spools.length && r.coil.r < c.minBend ? ` (on the spool it will be ${mm(r.coil.r)})` : ''}.`,
-      ...(r.coil ? [coilLine(pr, r.coil, c.kind === 'power', dev.get((r.coil.end === 'a' ? c.from : c.to).device)!.name)] : [])] });
+      ...(r.coil ? [coilLine(pr, r.coil, c.kind === 'power')] : [])] });
   }
   if (s.channels.length || s.spools.length) out.push({ id: 'lids', phase: 'lids', ids: [...s.channels, ...s.spools].map(c => c.id), cables: [], title: 'Fit the lids', lines: ['Check that no cable sticks out and press the lids onto the bases with the same numbers.'] });
   for (const b of s.bundles) {
@@ -109,7 +111,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
   for (const q of s.drops) {
     const at = where(pr, q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), names = q.cables.map(cname).join(', '), up = mm(q.foot - floorZ(pr));
     out.push({ id: `drop-${q.id}`, phase: 'hide', ids: [q.id], cables: [], title: q.kind === 'chain' ? `Fit the cable chain ${q.id}` : `Close the cable sleeve ${q.id}`, lines: [`Inside: ${names}.`, join('Place under the desk: ', at, '.'),
-      ...(q.kind === 'chain' ? [`Join ${q.links} links and thread the cables, smaller plug first.`, `Screw the top base into the desk with ${pack.drop.chain.screws} screws through the grid openings. Tape the bottom base to the desk leg, ${up} above the floor.`]
+      ...(q.kind === 'chain' ? [`Join ${q.links} links and thread the cables, smaller plug first.`, `Screw the top base into the desk with ${pack.drop.chain.screws} screws through the grid openings. Tape the bottom base to the desk leg, ${up} above the floor.`, ...(deep ? [deep] : [])]
         : [`Gather the cables into one bundle, wrap the ⌀${q.d} mm sleeve around it and close it from the channel exit down to ${up} above the floor (${mm(q.length)}).`, pr.desk.sitStand ? 'Leave a loose bend so the desk can rise.' : 'Halfway down, strap the bundle to the desk leg if one is near.'])] });
   }
   const last: string[] = ['Pull each part down gently. Check again after a day.'];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDevice } from '../src/data/connect';
+import { addDevice, onWall } from '../src/data/connect';
+import { addWired, freshProject } from '../src/data/guide';
 import { autowire } from '../src/data/autowire';
 import { smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
@@ -51,3 +52,8 @@ describe('zejścia do podłogi i ściany', () => {
 });
 
 it('wyłączone chowanie wraca do zwojów na opasce', () => { const q = benchProject(); q.rules.hide = false; const t = best(q); expect(t.drops).toEqual([]); expect(t.spools).toEqual([]); expect(t.routes.some(r => r.coil?.at)).toBe(true); });
+it('gniazdko tuż za routerem ma własną osłonę, zamiast iść do odległego łańcucha i wracać', () => {
+  let q = freshProject(); q.desk = { ...q.desk, width: 1200, depth: 1219, shape: 'L', notch: { side: 'left', w: 610, d: 610 }, sitStand: true, heightMin: 720, heightMax: 1180 }; q = onWall(q); for (const t of ['pc-floor', 'monitor', 'speaker', 'printer', 'router', 'wall-lan', 'hub']) q = addWired(q, t).project;
+  const t = best(q, 1), c = q.cables.find(o => q.devices.find(d => d.id === o.from.device)!.template === 'wall-lan' || q.devices.find(d => d.id === o.to.device)!.template === 'wall-lan')!; expect(t.routes.find(r => r.id === c.id)!.length).toBeLessThan(1500);
+  expect(t.drops.find(d => d.cables.includes(c.id))).toMatchObject({ kind: 'sleeve', cables: [c.id] }); expect(t.drops.find(d => d.kind === 'chain')!.cables.length).toBeGreaterThan(3);
+});
