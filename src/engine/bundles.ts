@@ -11,6 +11,8 @@ import { polyLen } from './util';
 const GATHER = 45, REACH = 110;
 /** Odcinek na widoku kosztuje więcej niż ten sam odcinek schowany pod blatem. */
 const VISIBLE = 3;
+/** Z tylu najlepszych przejść wybiera każda plecionka; numer przejścia to jej cyfra w `seed` zapisanym w tym systemie. */
+export const WAYS = 3;
 /** Bok miejsca pod blatem, w którym pęk z podłogi dochodzi do siatki, w polach. */
 const SPAN = 2;
 /** Dlaczego kabel został poza plecionką: zasada „zawsze osobno”, brak przejścia, za krótki, brak drogi do kanału. */
@@ -51,7 +53,7 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
   // najlepsze miejsce przy zacisku lub krawędzi dostaje pęk, w którym kabel ma najmniej zapasu na okrężną drogę
   const roam = (b: (typeof live)[number]) => Math.min(...b.cables.map(c => { const p = [c.from, c.to].map(e => pl.placed.get(e.device)?.rect); return c.owned === null || !p[0] || !p[1] ? Infinity : c.owned - Math.abs(p[0].x + p[0].w / 2 - p[1].x - p[1].w / 2) - Math.abs(p[0].y + p[0].d / 2 - p[1].y - p[1].d / 2); }));
   const rank = new Map(live.map(b => [b.device, roam(b)])); live.sort((a, b) => { const p = rank.get(a.device)!, q = rank.get(b.device)!; return p === q ? 0 : p - q; });
-  for (const { device, cables } of live) {
+  for (const [turn, { device, cables }] of live.entries()) {
     const dv = pr.devices.find(d => d.id === device)!, at = pl.placed.get(device); if (!at) continue;
     const top = dv.zone === 'top', port = (d: Device, c: Cable) => { const e = c.from.device === d.id ? c.from : c.to, o = d.ports.find(p => p.id === e.port), q = pl.placed.get(d.id); return o && q ? { o, w: portWorld(d, o, q.rect, q.rot) } : null; };
     let l: Member[] = [];
@@ -101,7 +103,7 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
       }
       // kolejne próby biorą inne, prawie równie dobre przejście, więc wystarczą trzy najlepsze oddalone od siebie
       const apart: Way[] = []; for (const w of list.sort((a, b) => a.score - b.score)) {
-        if (apart.length > 2 || (apart.length && w.score > apart[0].score * 1.25 + 100)) break; const e = w.path[w.path.length - 1];
+        if (apart.length >= WAYS || (apart.length && w.score > apart[0].score * 1.25 + 100)) break; const e = w.path[w.path.length - 1];
         if (apart.every(o => { const f = o.path[o.path.length - 1]; return Math.hypot(e[0] - f[0], e[1] - f[1]) > 3 * g.p; }) && roomy(w)) apart.push(w);
       }
       return apart;
@@ -113,7 +115,7 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
     while (l.length > 1) {
       const all = ways(l); if (!all.length) { // najgrubszy kabel albo największa wtyczka najczęściej blokuje przejście
         drop([...l].sort((a, b) => Math.max(b.c.diameter, Math.min(b.c.plugA.w, b.c.plugB.w)) - Math.max(a.c.diameter, Math.min(a.c.plugA.w, a.c.plugB.w)))[0], 'pass'); continue; }
-      const w = all[seed % all.length], worst = l.map(m => ({ m, k: lack(m, w) })).sort((a, b) => b.k - a.k)[0];
+      const w = all[Math.floor(seed / WAYS ** turn) % WAYS % all.length], worst = l.map(m => ({ m, k: lack(m, w) })).sort((a, b) => b.k - a.k)[0];
       if (worst.k > 0) { drop(worst.m, 'short'); continue; }
       best = w; break;
     }

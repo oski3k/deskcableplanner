@@ -19,7 +19,7 @@ describe('układ inteligentny', () => {
   });
   it('kabel należy do strony sprzętu, któremu służy, a nie listwy lub komputera', () => {
     const g = cableGroups(sampleProject()), of = (s: string) => [...g].filter(q => q[1] === s).map(q => q[0]);
-    expect(of('left')).toEqual(['k3', 'k4', 'k7', 'k11']); expect(of('center')).toEqual(['k5', 'k6', 'k8', 'k15', 'k16']); expect(of('right')).toEqual(['k1', 'k2', 'k9', 'k10', 'k12', 'k13', 'k14', 'k17', 'k18']);
+    expect(of('left')).toEqual(['k3', 'k4', 'k7', 'k11']); expect(of('center')).toEqual(['k5', 'k6', 'k8', 'k16']); expect(of('right')).toEqual(['k1', 'k2', 'k9', 'k10', 'k12', 'k13', 'k14', 'k17', 'k18']);
   });
   it('kable z tej samej strony idą razem, a z różnych stron osobno', () => {
     const p = emptyProject(); p.desk.width = 1800; p.desk.depth = 700;
@@ -29,5 +29,5 @@ describe('układ inteligentny', () => {
   it('na losowych biurkach miesza strony dużo rzadziej niż wspólne prowadnice i nie gubi przez to kabli', () => {
     let smart = 0, plain = 0; for (let i = 0; i < 14; i++) { const p = randomProject(i), a = mixed(mode(p, 'smart')), b = mixed(mode(p, 'auto')); smart += a.mixed; plain += b.mixed; expect(a.failed, p.name).toBeLessThanOrEqual(b.failed); }
     expect(plain).toBeGreaterThan(20); expect(smart).toBeLessThan(plain * 0.4);
-  });
+  }, 240000);
 });

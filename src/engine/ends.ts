@@ -44,10 +44,15 @@ export function astray(pr: Project, r: Pick<CableRoute, 'startFree' | 'endFree'>
 }
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }
 
+/** Łuki zależą tylko od wtyczki i wylotu, a te same pary wracają w każdym szkicu, więc liczymy je raz na projekt. */
+const ARCS = new WeakMap<Project, Map<string, Float64Array>>();
+const arcsFor = (pr: Project, tip: NonNullable<Cand['tip']>, c: P3, half: number) => {
+  let m = ARCS.get(pr); if (!m) ARCS.set(pr, m = new Map()); const k = `${tip.p} ${tip.u} ${tip.r} ${c} ${half}`; let a = m.get(k); if (!a) m.set(k, a = new Float64Array(8).fill(-1)); return a;
+};
 /** Miejsca, w których kabel może wejść do kanału po stronie jednego urządzenia. */
 export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Omit<Cand, 'over'>[]; issue?: Issue } {
   const r = rawCands(pr, g, pack, pl, lat, avail, c, e);
-  return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l] }; }) };
+  return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l], ...(q.tip ? { face: { c: b, half: lat.W * g.p / 2 }, arcs: arcsFor(pr, q.tip, b, lat.W * g.p / 2) } : {}) }; }) };
 }
 type Raw = Omit<Cand, 'dir' | 'over'>;
 function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Raw[]; issue?: Issue } {
@@ -69,9 +74,9 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
   if (dv.zone === 'under') {
     for (let n = 0; n < N; n++) {
       if (!avail[n]) continue;
-      const [x, y] = lat.mid(n), tip = entry(w, plug.l, x, y, half, g.p, dv, at, free); if (!tip) continue;
-      out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, u: w.u, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
-        : { n, cost: Math.hypot(x - w.x, y - w.y) * LOOSE + plug.l, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - Math.min(plug.l, 30)], [x, y, zc]] });
+      const [x, y] = lat.mid(n), tip = entry(w, plug.l, x, y, half, g.p, dv, at, free); if (!tip) continue; const low = Math.min(plug.l, 30);
+      out.push(w.u ? { n, cost: plug.l + Math.hypot(x - tip[0], y - tip[1]) * LOOSE, u: w.u, tip: { p: [tip[0], tip[1], w.z], u: [w.u[0], w.u[1], 0], r: c.minBend }, path: [[w.x, w.y, w.z], [tip[0], tip[1], w.z], [x, y, zc]] }
+        : { n, cost: Math.hypot(x - w.x, y - w.y) * LOOSE + plug.l, tip: { p: [w.x, w.y, w.z - low], u: [0, 0, -1], r: c.minBend }, path: [[w.x, w.y, w.z], [w.x, w.y, w.z - low], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: T(`Przy porcie „${port.name}” urządzenia „${dv.name}” nie ma wolnego pola siatki na początek kanału (wtyczka potrzebuje ${mm(plug.l)}).`, `Near port “${port.name}” of “${dv.name}” there is no free cell to start a channel (the plug needs ${mm(plug.l)}).`), fix: T('Odsuń urządzenie od przeszkód, obróć je albo przywróć siatkę obok portu.', 'Move the device away from obstacles, rotate it, or restore the grid next to the port.') } };
   } else if (dv.zone === 'top') {

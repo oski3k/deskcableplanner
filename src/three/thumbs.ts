@@ -28,7 +28,7 @@ export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
 /** Zdjęcie blatu od spodu do wydruku. Kadr to dokładnie podany prostokąt rysunku w mm. */
 export const deskPhoto = (pr: Project, sol: Solution, pack: SystemPack, o: SceneOptions, f: { x: number; y: number; w: number; h: number }, width = 1800, lids = false): Promise<string | null> => queue(async () => {
   const s = ready(); if (!s) return null; const q = projection(pr, true), c = q.u(f.x + f.w / 2, f.y + f.h / 2), root = buildScene(pr, sol, pack, { gear: true, ...o }), D = pr.desk;
-  root.children.forEach(n => { const u = n.userData; if ((u.kind === 'lid' && !lids) || (u.kind === 'cap' && u.side === 'above') || u.zone === 'top') n.visible = false; });
+  root.children.forEach(n => { const u = n.userData; if ((u.kind === 'lid' && !lids) || (u.kind === 'cap' && u.side === 'above') || u.zone === 'top' || u.zone === 'floor') n.visible = false; });
   const keep = [CUT.uTop.value, CUT.uBack.value, CUT.uLow.value]; s.scene.add(root); s.size(width, width * f.h / f.w); const fov = 0.6, d = f.h / 2 / Math.tan(fov * Math.PI / 360);
   s.cam.fov = fov; s.cam.up.set(0, 1, 0); s.cam.position.set(c[0], c[1], -d); s.cam.lookAt(c[0], c[1], 0); s.cam.near = d - 1500; s.cam.far = d + 1500; s.cam.updateProjectionMatrix(); s.cam.updateMatrixWorld();
   s.axis.set(0, 0.02, -1).normalize(); s.key.set(0.55, 0.62, -1).normalize(); s.focus.set(D.width / 2, D.depth / 2, 0); s.exposure = 1.08;

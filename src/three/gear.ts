@@ -1,28 +1,35 @@
 import * as THREE from 'three';
+import { LEDGE, socketOn } from '../engine/plugs';
 import { cosSin, monitorParts } from '../engine/shape';
 import type { Device } from '../engine/types';
 import { plain } from './materials';
+import { sockets } from './plug';
 import { kept, box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './shapes';
 
 const ALU = 0xc3c5c8, INK = 0x17181b, WHITE = 0xe6e4df;
 /** Sprzęt rysowany z wymiarów użytkownika. Początek w lewym przednim rogu, z=0 to powierzchnia mocowania; pod blatem bryła schodzi w dół. */
 export function gear(d: Device, used: Set<string>): THREE.Group {
+  const g = shell(d), put = (geo: THREE.BufferGeometry | null, color: number, rough: number, metal = 0) => { if (geo) g.add(new THREE.Mesh(geo, plain(color, rough, metal))); }, screen = d.template === 'monitor' && d.zone === 'top';
+  // gniazda leżą dokładnie tam, gdzie kończą się wtyczki kabli
+  const s = sockets(d, used, (p, geo) => { const q = socketOn(d, p), x = new THREE.Vector3(...q.w), z = new THREE.Vector3(...q.u); return geo.applyMatrix4(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z).setPosition(...q.p)); });
+  put(s.rim, 0x2c2e33, 0.45); put(s.dark, 0x070708, 0.7); put(s.metal, 0xd4d6d9, 0.36, 0.55);
+  const back = d.ports.filter(p => p.side === 'back').map(p => socketOn(d, p).p), xs = back.map(p => p[0]);
+  // monitor ma gniazda skierowane w dół, w listwie na plecach
+  if (screen && back.length) { const [, y, z] = back[0], a = Math.min(...xs) - 18, b = Math.max(...xs) + 18; put(box(a, y - LEDGE / 2 - 1, z, b - a, LEDGE + 1, z + 26, 3, 1.5), INK, 0.6); }
+  return g;
+}
+/** Tył komputera: blaszka z gniazdami, wentylator i kratka. `z` to wysokość gniazd, `z0` spód obudowy. */
+function rear(d: Device, z0: number): [THREE.BufferGeometry, THREE.BufferGeometry[]] {
+  const { w, d: D, h } = d, l = d.ports.filter(p => p.side === 'back'), z = l.length ? socketOn(d, l[0]).p[2] : z0 + h / 2, xs = l.map(p => p.offset), a = l.length ? Math.max(4, Math.min(...xs) - 17) : w * 0.2, b = l.length ? Math.min(w - 4, Math.max(...xs) + 12) : w * 0.8, dark: THREE.BufferGeometry[] = [];
+  const R = Math.min(56, w * 0.27), fz = z + 28 + R, slot = (y: number) => dark.push(box(w * 0.2, D - 0.6, y, w * 0.6, 1.1, y + 4, 0.4, 0)); if (fz + R < z0 + h - 12) for (const q of [1, 0.78, 0.56, 0.34]) dark.push(loft(40, [[R * q, 0.5], [R * q - 3, 0.5]]).rotateX(-Math.PI / 2).translate(w / 2, D, fz));
+  for (let y = z - 38; y > z0 + 24 && y > z - 140; y -= 10) slot(y); return [box(a, D - 0.6, z - 17, b - a, 1.1, z + 17, 2, 0.2), dark];
+}
+/** Sama obudowa, bez gniazd. */
+function shell(d: Device): THREE.Group {
   const g = new THREE.Group(), { w, d: D, h } = d, put = (geo: THREE.BufferGeometry, color: number, rough = 0.5, metal = 0) => { const m = new THREE.Mesh(geo, plain(color, rough, metal)); g.add(m); return m; };
   if (d.zone === 'wall') { put(box(0, 0, 0, w, D, h, 3, 1), WHITE, 0.45); return g; }
   const under = d.zone === 'under', z0 = under ? -h : 0, z1 = under ? 0 : h, r = Math.min(11, w * 0.12, D * 0.16);
-  const ports = (z: number, t: number) => { const l = d.ports.filter(p => p.side === 'back' || p.side === 'front').map(p => box(p.offset - 6, p.side === 'front' ? -0.25 : D - 0.75, z, 12, 1, z + t, 0.4, 0)); if (l.length) put(merge(l), 0x050505, 0.8); };
-  if (d.strip || d.template === 'strip') {
-    put(box(0, 0, z0, w, D, z1, 9, 2.2), 0x1d1e21, 0.45);
-    const out = d.ports.filter(p => p.dir === 'out'), row = out.filter(p => p.side !== 'left' && p.side !== 'right'), at = row.length ? row.map(p => p.offset).sort((a, b) => a - b) : out.map((_, i) => (i + 0.5) * w / out.length), gap = Math.min(...at.slice(1).map((v, i) => v - at[i]), 50), R = Math.min(21.5, gap / 2 - 1, D / 2 - 4), k = R / 21.5, zf = under ? z0 : h, up = under ? 1 : -1;
-    if (R < 6) return g; const face = (geo: THREE.BufferGeometry, x: number, y = D / 2, z = 0) => geo.scale(k, k, up).translate(x, y, zf + z * up), rim: THREE.BufferGeometry[] = [], well: THREE.BufferGeometry[] = [], pins: THREE.BufferGeometry[] = [], earth: THREE.BufferGeometry[] = [], plug: THREE.BufferGeometry[] = [];
-    at.forEach(x => {
-      const p = row.find(q => q.offset === x);
-      rim.push(face(loft(36, [[21.5, 0.15], [21.5, -0.9], [19.6, -0.9], [19.4, 0.1], [0.01, 0.1]]), x)); well.push(face(loft(36, [[19.4, 0.12], [0.01, 0.12]]), x, D / 2, -0.15));
-      if (p && used.has(p.id)) plug.push(face(loft(40, [[18.6, 0], [18.6, -9], [17.4, -12], [14.2, -19], [12.8, -21], [0.01, -21]]), x));
-      else { for (const e of [-9.5, 9.5]) pins.push(face(loft(16, [[2.5, 0], [0.01, 0]]), x + e * k, D / 2, -0.3)); earth.push(face(loft(16, [[2.4, 0], [2.4, -3.5], [0.01, -4.5]]), x, D / 2 + 10 * k)); }
-    });
-    put(merge(rim), 0x1d1e21, 0.45); put(merge(well), 0x0c0d0e, 0.6); if (pins.length) { put(merge(pins), 0x050505, 0.8); put(merge(earth), 0xd4d6d9, 0.36, 0.55); } if (plug.length) put(merge(plug), 0x101113, 0.5); return g;
-  }
+  if (d.strip || d.template === 'strip') { put(box(0, 0, z0, w, D, z1, 9, 2.2), 0x1d1e21, 0.45); return g; }
   if (d.template === 'monitor' && !under) {
     const m = monitorParts(d), cx = w / 2, { zs, foot } = m, arc = (x0: number, x1: number, a: number, b: number): V2[] => { const n = 28, l = Array.from({ length: n + 1 }, (_, i) => x0 + (x1 - x0) * i / n); return [...l.map((x): V2 => [x, a - m.sag(x)]), ...l.reverse().map((x): V2 => [x, b - m.sag(x)])]; };
     if (!d.arm) put(merge([box(cx - foot.w / 2, D / 2 - foot.d / 2, 0, foot.w, foot.d, 7, 14, 1.5), box(cx - 27, D / 2 + 4, 7, 54, 30, h * 0.73, 8, 2)]), ALU, 0.42, 0.45);
@@ -50,13 +57,13 @@ export function gear(d: Device, used: Set<string>): THREE.Group {
     put(loft(64, prof).scale(w, D, 1).translate(w / 2, D / 2, 0), INK, 0.5); put(box(w / 2 - 0.5, D * 0.55, h * 0.5, 1, D * 0.38, h * 0.93, 0.4, 0), 0x050505, 0.8); put(new THREE.CylinderGeometry(9, 9, 7, 24).rotateZ(Math.PI / 2).translate(w / 2, D * 0.74, h * 0.76), 0x3a3c40, 0.7); return g;
   }
   if (d.template === 'mat' && !under) { put(box(0, 0, 0, w, D, h, 12, 0.8), 0x3a3c41, 0.95); put(ext(rounded2([[3, 3], [w - 3, 3], [w - 3, D - 3], [3, D - 3]], 10), h, h + 0.25), 0x44464c, 0.98); return g; }
-  if ((d.template === 'pc-desk' || d.template === 'pc-floor') && !under) {
+  if (d.template === 'pc-desk' || d.template === 'pc-floor') {
     put(box(0, 0, 8, w, D, h, 8, 2.5), INK, 0.55); put(merge([[16, 18], [w - 46, 18], [16, D - 48], [w - 46, D - 48]].map(([x, y]) => box(x, y, 0, 30, 30, 9, 6, 1))), 0x050505, 0.8);
     put(box(0.8 - 1.4, 22, 34, 1.6, D - 60, h - 26, 0.4, 0), 0x24262b, 0.12); put(merge(Array.from({ length: Math.floor((h - 90) / 9) }, (_, i) => box(16, -0.4, 40 + i * 9, w - 32, 1, 44 + i * 9, 0.4, 0))), 0x050505, 0.85);
-    const fan = (y: number) => [box(w * 0.18, y, h - 0.2, w * 0.64, 1.6, h + 0.4, 0.6, 0)]; put(merge(Array.from({ length: Math.floor(D * 0.62 / 9) }, (_, i) => fan(D * 0.2 + i * 9)).flat()), 0x050505, 0.85); put(new THREE.CylinderGeometry(8, 8, 2, 28).rotateX(Math.PI / 2).translate(w - 24, 14, h + 0.4).rotateX(0), 0xc3c5c8, 0.4, 0.5); ports(h * 0.62, 12); return g;
+    const fan = (y: number) => [box(w * 0.18, y, h - 0.2, w * 0.64, 1.6, h + 0.4, 0.6, 0)]; put(merge(Array.from({ length: Math.floor(D * 0.62 / 9) }, (_, i) => fan(D * 0.2 + i * 9)).flat()), 0x050505, 0.85); put(new THREE.CylinderGeometry(8, 8, 2, 28).rotateX(Math.PI / 2).translate(w - 24, 14, h + 0.4).rotateX(0), 0xc3c5c8, 0.4, 0.5); const m = new THREE.Vector3(0, 0, z0); if (under) g.children.forEach(q => q.position.copy(m)); const [io, dark] = rear(d, z0); put(io, 0x8d9095, 0.42, 0.5); if (dark.length) put(merge(dark), 0x050505, 0.85); return g;
   }
-  if (d.template === 'console' && !under) { const m = h * 0.46; put(merge([box(0, 0, 4, w, D, m, 16, 3), box(0, 0, m + 5, w, D, h, 16, 3)]), WHITE, 0.42); put(box(5, 5, 0, w - 10, D - 10, h - 6, 12, 0.5), INK, 0.4); put(box(w * 0.2, -0.3, m + 1.2, w * 0.34, 1.2, m + 3.6, 0.4, 0), 0x9a9da1, 0.4, 0.4); ports(h * 0.3, 9); return g; }
-  if (d.template === 'soundbar' && !under) { put(box(0, 0, 3, w, D, h, Math.min(18, D * 0.3), 4), INK, 0.6); put(merge(Array.from({ length: Math.floor((w - 40) / 5) }, (_, i) => box(20 + i * 5, -0.4, 11, 2.2, 1.2, h - 9, 0.5, 0))), 0x34363b, 0.9); put(merge([[24, 12], [w - 74, 12]].map(([x, y]) => box(x, y, 0, 50, D - 24, 4, 6, 0.6))), 0x050505, 0.9); ports(h * 0.4, 9); return g; }
+  if (d.template === 'console' && !under) { const m = h * 0.46; put(merge([box(0, 0, 4, w, D, m, 16, 3), box(0, 0, m + 5, w, D, h, 16, 3)]), WHITE, 0.42); put(box(5, 5, 0, w - 10, D - 10, h - 6, 12, 0.5), INK, 0.4); put(box(w * 0.2, -0.3, m + 1.2, w * 0.34, 1.2, m + 3.6, 0.4, 0), 0x9a9da1, 0.4, 0.4); return g; }
+  if (d.template === 'soundbar' && !under) { put(box(0, 0, 3, w, D, h, Math.min(18, D * 0.3), 4), INK, 0.6); put(merge(Array.from({ length: Math.floor((w - 40) / 5) }, (_, i) => box(20 + i * 5, -0.4, 11, 2.2, 1.2, h - 9, 0.5, 0))), 0x34363b, 0.9); put(merge([[24, 12], [w - 74, 12]].map(([x, y]) => box(x, y, 0, 50, D - 24, 4, 6, 0.6))), 0x050505, 0.9); return g; }
   if (d.template === 'subwoofer') { put(box(0, 0, 12, w, D, h, 8, 3), INK, 0.6); put(loft(48, [[w * 0.38, 0], [w * 0.35, 2], [w * 0.16, -w * 0.08], [0.01, -w * 0.05]]).rotateX(Math.PI / 2).translate(w / 2, -0.2, h * 0.52), 0x303236, 0.4); return g; }
   if (d.template === 'mic' && !under) {
     const R = Math.min(w, D) / 2, cx = w / 2, cy = D / 2, b = Math.min(30, R * 0.55), z = h * 0.42; put(loft(56, [[R, 0], [R, 9], [R - 3, 12], [0.01, 12]]).translate(cx, cy, 0), INK, 0.5); put(new THREE.CylinderGeometry(5, 5, z, 18).rotateX(Math.PI / 2).translate(cx, cy, z / 2 + 6), ALU, 0.36, 0.55);
@@ -69,14 +76,14 @@ export function gear(d: Device, used: Set<string>): THREE.Group {
   }
   if (d.template === 'webcam' && !under) { put(box(0, D * 0.18, h * 0.34, w, D * 0.5, h, Math.min(16, D * 0.2), 5), INK, 0.45); put(box(w * 0.3, D * 0.3, 0, w * 0.4, D * 0.6, h * 0.36, 3, 1.5), 0x24262a, 0.6); const y = D * 0.18; put(new THREE.CylinderGeometry(h * 0.22, h * 0.22, 3, 32).translate(w / 2, y - 0.6, h * 0.67), 0x3a3c40, 0.4, 0.4); put(new THREE.CylinderGeometry(h * 0.15, h * 0.15, 3.4, 32).translate(w / 2, y - 0.8, h * 0.67), 0x050608, 0.08); return g; }
   if (d.template === 'tablet' && !under) { const L = h / Math.sin(1.22), s = new THREE.Group(); s.add(new THREE.Mesh(box(0, 0, 0, w, L - 6, 7, 10, 2.5), plain(ALU, 0.42, 0.45)), new THREE.Mesh(box(7, 7, 6.9, w - 14, L - 20, 7.4, 5, 0.1), plain(0x050608, 0.2))); s.position.set(0, D * 0.2, 5); s.rotation.x = 1.22; g.add(s); put(merge([box(w * 0.25, D * 0.06, 0, w * 0.5, D * 0.9, 5, 10, 1.5), box(w * 0.25, D * 0.06, 0, w * 0.5, 7, 16, 3, 1.5), box(w / 2 - 22, D * 0.62, 4, 44, 9, h * 0.62, 3, 1.5)]), INK, 0.5); return g; }
-  if (d.template === 'printer' && !under) { put(box(0, 0, 0, w, D, h * 0.8, 14, 4), WHITE, 0.5); put(box(w * 0.05, D * 0.1, h * 0.79, w * 0.9, D * 0.82, h, 12, 4), 0x2a2c30, 0.5); put(box(w * 0.14, -0.4, h * 0.2, w * 0.72, 1.4, h * 0.5, 0.6, 0), 0x0c0d0e, 0.8); put(box(w * 0.18, -Math.min(60, D * 0.18), h * 0.19, w * 0.64, Math.min(70, D * 0.2), h * 0.22, 4, 0.8), 0x2a2c30, 0.6); put(box(w * 0.72, D * 0.02, h * 0.8, w * 0.2, D * 0.07, h * 0.83, 3, 0.5), 0x0b0c0e, 0.25); ports(h * 0.25, 10); return g; }
-  if (d.template === 'nas') { put(box(0, 0, z0, w, D, z1, 6, 2), INK, 0.6); const n = Math.max(1, Math.round(w / 52)), a = z0 + h * 0.12, b = z0 + h * 0.86, u = (w - 12) / n; put(merge(Array.from({ length: n }, (_, i) => box(6 + i * u + 1.5, -1.2, a, u - 3, 3, b, 2, 0.8))), 0x2c2e33, 0.5); put(merge(Array.from({ length: n }, (_, i) => box(6 + i * u + 6, -1.6, a + 8, u - 12, 1, a + 13, 0.4, 0))), 0x8d9095, 0.4, 0.4); ports((z0 + z1) / 2 - 5, 10); return g; }
-  if (d.template === 'switch') { put(box(0, 0, z0, w, D, z1, 5, 2), 0x2c3036, 0.5, 0.2); ports((z0 + z1) / 2 - 5, 10); return g; }
+  if (d.template === 'printer' && !under) { put(box(0, 0, 0, w, D, h * 0.8, 14, 4), WHITE, 0.5); put(box(w * 0.05, D * 0.1, h * 0.79, w * 0.9, D * 0.82, h, 12, 4), 0x2a2c30, 0.5); put(box(w * 0.14, -0.4, h * 0.2, w * 0.72, 1.4, h * 0.5, 0.6, 0), 0x0c0d0e, 0.8); put(box(w * 0.18, -Math.min(60, D * 0.18), h * 0.19, w * 0.64, Math.min(70, D * 0.2), h * 0.22, 4, 0.8), 0x2a2c30, 0.6); put(box(w * 0.72, D * 0.02, h * 0.8, w * 0.2, D * 0.07, h * 0.83, 3, 0.5), 0x0b0c0e, 0.25); return g; }
+  if (d.template === 'nas') { put(box(0, 0, z0, w, D, z1, 6, 2), INK, 0.6); const n = Math.max(1, Math.round(w / 52)), a = z0 + h * 0.12, b = z0 + h * 0.86, u = (w - 12) / n; put(merge(Array.from({ length: n }, (_, i) => box(6 + i * u + 1.5, -1.2, a, u - 3, 3, b, 2, 0.8))), 0x2c2e33, 0.5); put(merge(Array.from({ length: n }, (_, i) => box(6 + i * u + 6, -1.6, a + 8, u - 12, 1, a + 13, 0.4, 0))), 0x8d9095, 0.4, 0.4); return g; }
+  if (d.template === 'switch') { put(box(0, 0, z0, w, D, z1, 5, 2), 0x2c3036, 0.5, 0.2); return g; }
   if (d.round) { const e = loft(64, [[0.5, z0 + 1.5], [0.5, z1 - 2], [0.48, z1], [0.01, z1]]); put(merge([e, loft(64, [[0.01, z0], [0.48, z0], [0.5, z0 + 1.5]])]).scale(w, D, 1).translate(w / 2, D / 2, 0), 0x6b6d70, 0.5); return g; }
-  if (d.template === 'router' && !under) { put(box(0, 0, 0, w, D, h, 14, 4), WHITE, 0.5); put(merge([0.12, 0.88].map(k => box(w * k - 5, D - 12, h * 0.4, 10, 8, h + 120, 4, 1.5))), WHITE, 0.5); ports(h * 0.3, h * 0.3); return g; }
-  if (d.template === 'dock') { put(box(0, 0, z0, w, D, z1, 12, 3), ALU, 0.42, 0.45); ports((z0 + z1) / 2 - 4, 8); return g; }
+  if (d.template === 'router' && !under) { put(box(0, 0, 0, w, D, h, 14, 4), WHITE, 0.5); put(merge([0.12, 0.88].map(k => box(w * k - 5, D - 12, h * 0.4, 10, 8, h + 120, 4, 1.5))), WHITE, 0.5); return g; }
+  if (d.template === 'dock') { put(box(0, 0, z0, w, D, z1, 12, 3), ALU, 0.42, 0.45); return g; }
   // zasilacz, hub, mini PC, ładowarka i własne urządzenie: gładka obudowa z portami
-  const small = d.template === 'psu' || d.template === 'charger'; put(box(0, 0, z0, w, D, z1, r, small ? 5 : 2.5), small ? 0x141518 : d.template === 'custom' ? 0x6b6d70 : INK, small ? 0.58 : 0.5); ports((z0 + z1) / 2 - 4, 8);
+  const small = d.template === 'psu' || d.template === 'charger'; put(box(0, 0, z0, w, D, z1, r, small ? 5 : 2.5), small ? 0x141518 : d.template === 'custom' ? 0x6b6d70 : INK, small ? 0.58 : 0.5);
   if (d.template === 'pc-under') { const zf = under ? z0 : z1; put(merge(Array.from({ length: 7 }, (_, i) => box(w * 0.25, D * 0.3 + i * D * 0.06, zf - 0.3, w * 0.5, D * 0.025, zf + 0.3, 1, 0))), 0x050505, 0.8); }
   return g;
 }

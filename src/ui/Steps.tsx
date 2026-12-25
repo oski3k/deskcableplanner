@@ -15,7 +15,7 @@ import { Check, More, Num, Pick, Row, Seg, Txt } from './fields';
 import { useT } from './i18n';
 import { Icon } from './icons';
 import { calm, Reveal, type Lazy } from './motion';
-import { Outlets, PlaceBox, PowerBox, Turn } from './Place';
+import { AutoPlace, BrickCables, Outlets, PlaceBox, PowerBox, Turn } from './Place';
 
 export const upd = <T extends { id: string }>(l: T[], id: string, q: Partial<T>) => l.map(o => (o.id === id ? { ...o, ...q } : o));
 export const Head = ({ title, children }: { title: string; children?: ReactNode }) => <div className="head"><h1>{title}</h1>{children && <p>{children}</p>}</div>;
@@ -124,6 +124,8 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   return <Item name={d.name} info={hit ? t('kolizja', 'clash') : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
       {d.template === 'custom' && <Txt label={t('Nazwa', 'Name')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
       <Pick label={t('Gdzie stoi', 'Where it is')} value={d.zone} set={v => move(d, v)} options={zones} />
+      {d.zone === 'under' && <><AutoPlace d={d} />{d.pinned && <PlaceBox d={d} />}</>}
+      <BrickCables d={d} />
       {d.zone === 'wall' && <Row><Num label={t('Od lewej', 'From left')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={t('Nad podłogą', 'Above floor')} value={d.z} set={v => dv(d.id, { z: v }, 'zz')} /></Row>}
       <Outlets d={d} />
       <Row n={3}><Num label={t('Szerokość', 'Width')} value={d.w} min={5} max={3000} set={v => dv(d.id, { w: v }, 'w')} /><Num label={t('Głębokość', 'Depth')} value={d.d} min={5} max={3000} set={v => dv(d.id, { d: v }, 'd')} /><Num label={t('Wysokość', 'Height')} value={d.h} min={2} max={3000} set={v => dv(d.id, { h: v }, 'h')} /></Row>
@@ -132,7 +134,7 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
         {d.template !== 'custom' && <Txt label={t('Nazwa', 'Name')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
         {d.template === 'monitor' && d.zone === 'top' && <><Seg label={t('Ekran', 'Screen')} value={d.w < d.h * 0.77 ? 1 : 0} set={v => { if (v !== (d.w < d.h * 0.77 ? 1 : 0)) pivot(d); }} options={[[0, t('Poziomo', 'Landscape')], [1, t('Pionowo', 'Portrait')]]} />
         <Seg label={t('Mocowanie', 'Mount')} value={d.arm ? 1 : 0} set={v => dv(d.id, v ? clampAt(pr, { ...d, arm: d.arm ?? { x: 0, ...ARM } }, d.x + footprint(d).w / 2) : { arm: null }, 'arm')} options={[[0, t('Na stopie', 'On a foot')], [1, t('Na ramieniu', 'On an arm')]]} /></>}
-        {d.zone === 'under' ? <PlaceBox d={d} /> : <>{d.zone !== 'wall' && <Row><Num label={t('Od lewej', 'From left')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={whole(d, d.y)} min={-3000} set={v => dv(d.id, { y: v }, 'y')} /></Row>}
+        {d.zone === 'under' ? !d.pinned && <PlaceBox d={d} /> : <>{d.zone !== 'wall' && <Row><Num label={t('Od lewej', 'From left')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={t('Od przodu', 'From front')} value={whole(d, d.y)} min={-3000} set={v => dv(d.id, { y: v }, 'y')} /></Row>}
       <Turn d={d} now={d.rot} put={(q, tag) => dv(d.id, q, tag)} />
       {d.arm && <><span className="lab">{t('Zacisk ramienia', 'Arm clamp')}</span><Row n={3}><Num label={t('Od lewej', 'From left')} value={d.arm.x} max={pr.desk.width} set={v => dv(d.id, { arm: { ...d.arm!, x: v } }, 'ax')} /><Num label={t('Szerokość', 'Width')} value={d.arm.w} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, w: v } }, 'aw')} /><Num label={t('Głębokość', 'Depth')} value={d.arm.d} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, d: v } }, 'ad')} /></Row><p className="note">{t('Zacisk trzyma tylną krawędź i zajmuje też miejsce pod blatem, więc kanały go ominą. Rozmiar jest typowy, zmierz swój.', 'The clamp grips the rear edge and also takes space under the desk, so channels avoid it. The size is typical; measure yours.')}</p></>}</>}
         {d.zone === 'top' && <Row><Num label={t('Wyżej nad blatem', 'Raised above desk')} value={d.lift} max={2000} set={v => dv(d.id, { lift: v }, 'li')} />{d.template === 'monitor' && <Num label={t('Krzywizna, 0 to płaski', 'Curve, 0 is flat')} value={d.curve} max={10000} set={v => dv(d.id, { curve: v }, 'cu')} />}</Row>}

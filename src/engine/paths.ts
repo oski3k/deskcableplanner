@@ -3,7 +3,9 @@ import { portWorld, topLead, type Placement } from './devices';
 import { channelZ, floorZ } from './ends';
 import { freePath } from './lengths';
 import type { Grid } from './grid';
+import { bestArc, rounded } from './bend';
 import { bundleOf } from './bundles';
+import { plugged, sketchUnder, tieLine } from './plugs';
 import type { BundleInst, Cable, CableRoute, Coil, P3, Project, Solution } from './types';
 import { spoolPath } from './spools';
 
@@ -22,18 +24,6 @@ export function routePoints(r: CableRoute, g: Grid, pack: SystemPack, w: number,
   if (!mid.length) return { from: r.startFree, mid: [], to: [] };
   return { from: [...r.startFree.slice(0, -1), mid[0]], mid, to: [mid[mid.length - 1], ...r.endFree.slice(1)] };
 }
-/** Zaokrągla załamania łamanej promieniem r. */
-export function rounded(p: P3[], r: number, n = 5): P3[] {
-  const q = p.filter((a, i) => !i || Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) > 0.5); if (q.length < 3) return q;
-  const out: P3[] = [q[0]];
-  for (let i = 1; i + 1 < q.length; i++) {
-    const [a, b, c] = [q[i - 1], q[i], q[i + 1]], d = (u: P3, v: P3) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]), da = d(a, b), dc = d(b, c), t = Math.min(r, da / 2, dc / 2);
-    const A = b.map((v, k) => v + (a[k] - v) * t / da), C = b.map((v, k) => v + (c[k] - v) * t / dc);
-    for (let k = 0; k <= n; k++) { const u = k / n; out.push(b.map((v, m) => A[m] * (1 - u) ** 2 + 2 * v * u * (1 - u) + C[m] * u * u) as P3); }
-  }
-  out.push(q[q.length - 1]); return out;
-}
-
 const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Gładka krzywa przez punkty (Catmull–Rom, wariant centripetalny), próbkowana co `step` mm. */
 export function smooth(p: P3[], step = 5): P3[] {
@@ -72,18 +62,15 @@ function lead(face: P3, out: readonly [number, number], tip: P3, prev: P3): P3[]
   return Array.from({ length: n + 1 }, (_, i): P3 => { const t = i / n, s = 1 - t, p = [0, 1, 2].map(k => face[k] * s ** 3 + 3 * a[k] * s * s * t + 3 * b[k] * s * t * t + tip[k] * t ** 3); return [p[0], p[1], Math.min(top, p[2] - sag * Math.sin(Math.PI * t))]; });
 }
 /** Przebieg plecionki: ta sama linia, po której w jej środku biegną kable. */
-export const bundleShape = (b: BundleInst): P3[] => smooth(hang(b.path));
+export const bundleShape = (pr: Project, s: Pick<Solution, 'devices'>, b: BundleInst): P3[] => smooth(hang(tieLine(pr, s, b)));
 /** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
 export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
-  const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack), H = pr.desk.thickness;
+  const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack);
   s.routes.forEach((r, ri) => {
     const c = pr.cables.find(q => q.id === r.id); if (!c) return;
-    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), back = (e: Cable['from']) => pr.devices.some(o => o.id === e.device && o.template === 'monitor' && o.zone === 'top' && !o.arm);
-    // przy monitorze ostatni odcinek w górę rysujemy niżej, prosto w jego plecy
-    // spięte kable wchodzą w plecy monitora prosto z plecionki
-    const tied = [c.from, c.to].map(e => !!bundleOf(s, e.device, c.id)), plugIn = (e: Cable['from'], p: P3): P3 => { const d = pr.devices.find(o => o.id === e.device)!, at = s.devices.find(o => o.id === e.device), port = d.ports.find(o => o.id === e.port); if (!at || !port) return p; const w = portWorld(d, port, at.rect, at.rot); return w.u ? [w.x - w.u[0] * d.d * 0.46, w.y - w.u[1] * d.d * 0.46, p[2]] : p; };
-    if (tied[0] && back(c.from)) q.from = [plugIn(c.from, q.from[0]), ...q.from.slice(1)]; if (tied[1] && back(c.to)) q.to = [...q.to.slice(0, -1), plugIn(c.to, q.to[q.to.length - 1])];
-    if (back(c.from) && !tied[0]) q.from = q.from.slice(1); if (back(c.to) && !tied[1]) { if (q.to.length) q.to = q.to.slice(0, -1); else q.from = q.from.slice(0, -1); }
+    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), ties = [c.from, c.to].map(e => bundleOf(s, e.device, c.id)), tied = ties.map(b => !!b), hung = -(pack.plate.thickness + pack.holder.back), turned = (l: P3[]) => [...l].reverse();
+    // kabel zaczyna się w środku gniazda, a pod blat idzie dopiero od końca wtyczki
+    q.from = plugged(pr, s, q.from, c, c.from, c.plugA, hung, ties[0]); if (q.to.length) q.to = turned(plugged(pr, s, turned(q.to), c, c.to, c.plugB, hung, ties[1])); else q.from = turned(plugged(pr, s, turned(q.from), c, c.to, c.plugB, hung, ties[1]));
     const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), reels = (r.coil?.spools ?? []).map(w => ({ w, sp: s.spools.find(o => o.id === w.id)! })), mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
     if (reels.some(o => o.sp.inline)) {
       // szpule na trasie: zamiast prostego odcinka kabel robi pętle i idzie dalej
@@ -107,15 +94,10 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
       else { // kanał o jednym polu: każdy koniec kabla wychodzi swoją stroną
         const k = s.channels.find(o => o.cells.some(n => String(n) === String(at)))?.dirs[0] ?? 0, away = end === 'a' ? r.endFree[1] : r.startFree[r.startFree.length - 2], w = (tip[k % 2] - (away?.[k % 2] ?? mid[k % 2])) < 0 ? -1 : 1; out = k % 2 ? [0, w] : [w, 0]; }
       const far = s.width * g.p / 2 + 6, face: P3 = [mid[0] + out[0] * far + Math.abs(out[1]) * lane, mid[1] + out[1] * far + Math.abs(out[0]) * lane, zc];
+      const e = end === 'a' ? c.from : c.to; if (pr.devices.some(o => o.id === e.device && o.zone === 'under')) { const k = dist(prev, tip) || 1; return [l[0], ...bestArc(face, out, { p: tip, u: tip.map((v, m) => (v - prev[m]) / k) as P3, r: c.minBend }).pts, ...hang(l.slice(1)).slice(1)]; }
       return [l[0], ...lead(face, out, tip, prev), ...hang(l.slice(1)).slice(1)];
-    }, turned = (l: P3[]) => [...l].reverse();
+    };
     const pts = [...turned(loose(turned(tied[0] ? q.from : q.from.map(spread)), 'a')), ...axis, ...loose(tied[1] ? q.to : q.to.map(spread), 'b')];
-    // Kabel monitora wchodzi w jego plecy, a nie kończy się w powietrzu za blatem.
-    ([[c.from, 0], [c.to, 1]] as const).forEach(([e, end]) => {
-      const d = pr.devices.find(o => o.id === e.device), at = s.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port); if (!d || !at || !port || d.template !== 'monitor' || d.zone !== 'top' || d.arm || tied[end]) return;
-      const w = portWorld(d, port, at.rect, at.rot); if (!w.u) return; const [ux, uy] = w.u; const p = end ? pts[pts.length - 1] : pts[0], x: P3[] = [[p[0] - ux * 26, p[1] - uy * 26, H + d.lift + d.h * 0.2], [w.x - ux * d.d * 0.46, w.y - uy * d.d * 0.46, H + d.lift + d.h * 0.44]];
-      if (end) pts.push(...x); else pts.unshift(...x.reverse());
-    });
     const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
     if (keep.length > 1) out.set(r.id, smooth(keep));
   });
@@ -126,19 +108,19 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
  * Służy tylko do pokazania połączeń w 3D. Długości i części liczy dopiero `solve()`.
  */
 export function draftShapes(pr: Project, placed: Placement['placed'], g: Grid): Map<string, P3[]> {
-  const out = new Map<string, P3[]>(), D = pr.desk, t = D.thickness, zu = -16, holes = D.cutouts.filter(o => o.kind === 'grommet');
+  const out = new Map<string, P3[]>(), D = pr.desk, t = D.thickness, zu = -16, all = { devices: [...placed.values()] }, holes = D.cutouts.filter(o => o.kind === 'grommet');
   pr.cables.forEach((c, n) => {
-    const free = c.way === 'free' ? freePath(pr, { placed }, c) : null; if (free) { out.set(c.id, rounded(free, 25)); return; }
+    const free = c.way === 'free' ? freePath(pr, { placed }, c) : null; if (free) { out.set(c.id, rounded(plugged(pr, all, plugged(pr, all, free, c, c.from, c.plugA).reverse(), c, c.to, c.plugB).reverse(), 25)); return; }
     /** Od portu do miejsca pod blatem, z którego kabel idzie dalej. */
     const down = (e: Cable['from']): P3[] | null => {
       const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = d && placed.get(d.id); if (!d || !port || !at) return null;
       const w = portWorld(d, port, at.rect, at.rot), back = (x: number): P3[] => [[x, D.depth + 8, zu], [x, D.depth - 25, zu]];
-      if (d.zone === 'under') { const u = w.u ?? [0, 0]; return [[w.x, w.y, w.z], [w.x + u[0] * 30, w.y + u[1] * 30, w.z], [w.x + u[0] * 45, w.y + u[1] * 45, zu]]; }
+      if (d.zone === 'under') return sketchUnder(pr, d, port, at, e === c.from ? c.plugA : c.plugB, zu);
       if (d.zone !== 'top') { const x = Math.min(D.width, Math.max(0, w.x)), z = floorZ(pr) + (d.zone === 'wall' ? d.z : 0) + w.z; return w.y >= D.depth ? [[w.x, w.y, z], [x, D.depth + 8, z], ...back(x)] : [[w.x, w.y, z], [x, Math.max(0, w.y), zu]]; }
       const l = topLead(pr, d, w), [x, y] = l[l.length - 1], rear = Math.max(0, D.depth - y), hole = holes.map(o => ({ x: o.x + o.w / 2, y: o.y + o.d / 2 })).map(o => ({ ...o, far: Math.hypot(o.x - x, o.y - y) })).filter(o => o.far < rear + 200).sort((a, b) => a.far - b.far)[0];
       return hole ? [...l, [hole.x, hole.y, t + 5], [hole.x, hole.y, zu]] : [...l, [x, D.depth + 8, t + 5], ...back(x)];
     };
-    const a = down(c.from), b = down(c.to); if (!a || !b) return;
+    const end = (e: Cable['from'], plug: Cable['plugA']) => { const l = down(e); return l && (pr.devices.some(o => o.id === e.device && o.zone === 'under') ? l : plugged(pr, all, l, c, e, plug)); }, a = end(c.from, c.plugA), b = end(c.to, c.plugB); if (!a || !b) return;
     const p = a[a.length - 1], q = b[b.length - 1], y = Math.max(20, D.depth - 60 - (n % 24) * 7);
     const mid: P3[] = c.via.length ? c.via.map(([i, j]): P3 => [g.ox + (i + 0.5) * g.p, g.oy + (j + 0.5) * g.p, zu]) : Math.hypot(p[0] - q[0], p[1] - q[1]) < 60 ? [] : [[p[0], y, zu], [q[0], y, zu]];
     out.set(c.id, rounded([...a, ...mid, ...b.reverse()], 25));

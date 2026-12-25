@@ -1,14 +1,22 @@
 # Stan projektu
 
-Stan na 2026-12-24.
+Stan na 2026-12-25.
+
+## Do sprawdzenia przy scalaniu
+
+- Pełny zestaw testów nie przeszedł do końca po zmianie prowadzenia kabli i przestawiania sprzętu. Przerwany przebieg pokazał przekroczone limity czasu w testach „ścisłe”, „mieszane” i „inteligentny” oraz niewyjaśniony błąd w `przyklad.test.ts` („kable wychodzą na blat dopiero przy sprzęcie”).
+- Powód limitów: przestawianie sprzętu (`settle`) wydłuża liczenie losowych biurek. Pod obciążeniem było to 15–20 s na biurko. Najpierw przyspieszyć, dopiero potem ewentualnie podnosić limity.
+- Nie powtórzono pełnych porównań `scripts/jakosc.ts`, `scripts/losowe.ts` i `scripts/wejscia.ts` ani wydruku do PDF.
 
 ## Prowadzenie krok po kroku
 
 - Trzy etapy w nagłówku (na telefonie na dolnym pasku): Twoje biurko (kroki Sprzęt, Kable, Spód blatu), Układ, Druk i montaż (Części, Montaż). Kroki bieżącego etapu są paskiem nad treścią, a powrót do etapu otwiera ostatnio oglądany krok. Układ oraz Druk i montaż są nieaktywne, dopóki nie ma żadnego kabla. Na dole panelu są „Wstecz” i jeden przycisk „Dalej”, a gdy nie działa, obok jest powód.
 - Pierwsza wizyta zaczyna się od ekranu startowego (`Intro` w `App.tsx`): trzy etapy w trzech zdaniach oraz „Zaplanuj swoje biurko” i „Zobacz przykład”. Nie widzi go nikt, kto ma już własny sprzęt lub otwiera link. Potem jest puste biurko z listwą i gniazdkiem (`freshProject` w `src/data/guide.ts`). Przykład jest też w menu Projekt. Aplikacja pamięta krok.
 - O rozmiar blatu pytamy raz, w kroku Sprzęt. Obok, zwinięte, są kształt i grubość blatu oraz źródło prądu z listwą i gniazdkami.
-- Przykład (`sampleProject`) odwzorowuje biurko autora ze zdjęć: 1770 × 650 mm, 18 kabli. Sprzęt bez kabli i sterownik biurka pominięto. Od autora są wymiary blatu, dwa DisplayPorty (3 m i 2 m), zasilanie głośników (1 m), miejsce listwy w tylnym prawym rogu i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód pod blatem. Komputer stoi 105 mm od boku: tamtędy idą kable mikrofonu i prawego głośnika. Listwa ma gniazda skierowane w dół, w kolejności sprzętu, więc wtyczki nie zajmują przejścia przed nią, a zasilacze stoją przy belce. Myszy ani klawiatury w przykładzie nie ma. W innym ustawieniu kable zagradzały sobie drogę i część szła po blacie. To miejsca dobrane pod układ, nie odczytane ze zdjęć. Oba stoją pionowo. Układ liczy się z ustawieniem „Połączona sieć”.
-  Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka, miejsca sprzętu i część połączeń USB są ocenione ze zdjęć.
+- Przykład (`sampleProject`) odwzorowuje biurko autora: 1770 × 750 mm, 17 kabli, bez huba USB, myszy i klawiatury. Miejsca sprzętu są takie, jak autor ustawił w aplikacji: komputer przy przedniej krawędzi, listwa z tyłu po prawej, gniazdami w dół.
+  Od autora są też dwa DisplayPorty (3 m i 2 m), zasilanie głośników (1 m) i układ głośników: prawy jest główny (zasilanie i jack z komputera), a do lewego idzie z niego jeden przewód pod blatem. Miejsce obu zasilaczy wybiera aplikacja razem z kablami.
+  Lampka na monitorze jest zasilana z USB komputera, odkąd nie ma huba: to założenie. Obok komputera zostaje około 100 mm, tamtędy idzie kabel mikrofonu.
+  Pozostałych długości producenci nie podają, więc są nieznane, a aplikacja liczy, jakie są potrzebne. Grubość blatu (50 mm), wysokości, nogi, belka i część połączeń USB są ocenione na oko.
   Testy i `scripts/jakosc.ts` używają osobnego, stałego biurka z `tests/biurko.ts`.
 - Sprzęt: jedno kliknięcie dodaje urządzenie razem z typowymi kablami (`addWired`). Kolejność klikania nie ma znaczenia. O zasilaczu, ładowarce
   i dodatkowych gniazdach, których użytkownik sam nie wybrał, aplikacja mówi w komunikacie. Druga listwa i gniazdko są pod „Coś innego”.
@@ -30,7 +38,7 @@ Stan na 2026-12-24.
   kawałków. Kable są średnio o kilkanaście procent dłuższe niż w „Najkrótsze kable”. Starsze projekty zachowują swój zapisany cel.
 - Układ jest zwarty w każdym celu: płaci się za każdy milimetr kanału, za nadłożoną drogę, za kanał w przedniej części blatu i za każde nowe miejsce,
   w którym kable wychodzą z kanału. Kabel, który nadkłada ponad 400 mm, układany jest od nowa przed pozostałymi. Na przykładzie „Połączona sieć” ma dzięki temu
-  około 4400 mm kanału, a na wierzchu zostają tylko krótkie odcinki przy sprzęcie. Zapas poza szpulą kosztuje tyle samo w każdym celu. Kabel bez podanej długości ma długość w sam raz dla układu: idzie pod blatem, niczego nie zwijamy, a aplikacja mówi, ile kupić.
+  około 5600 mm kanału, a na wierzchu zostają tylko krótkie odcinki przy sprzęcie. Zapas poza szpulą kosztuje tyle samo w każdym celu. Kabel bez podanej długości ma długość w sam raz dla układu: idzie pod blatem, niczego nie zwijamy, a aplikacja mówi, ile kupić.
 - Kabel mija krawędź blatu tuż przy sprzęcie (`TOPSIDE` w `ends.ts`): droga w bok poza kanałem kosztuje więcej niż nowy kanał, a wariant z dużo dłuższą taką drogą nie jest
   pokazywany. Gdy pod blatem nie ma przejścia, kabel idzie w bok za krawędzią, poniżej wierzchu, a układ wymienia go w uwagach (`behind-edge`). Po samym blacie może iść tylko do przelotki (`on-desk`).
 - Kabel na styk zostaje pod blatem. Bez kanału idzie tylko taki, który pod blatem w ogóle nie sięga: najpierw po tylnej krawędzi, w połowie jej grubości (`rim` w `freePath`), a po wierzchu dopiero, gdy i to za daleko
@@ -42,8 +50,10 @@ Stan na 2026-12-24.
 - Kabel na styk nie wisi pod blatem długim odcinkiem tylko po to, żeby zyskać trochę luzu: kawałek ponad 300 mm (`HANG_SAY` w `solve.ts`) liczy się przy wyborze jego drogi jak brak zapasu.
   Gdy mimo to zostaje, układ wymienia taki kabel w uwagach (`hanging`). Kolejny wariant, który chowa wyraźnie mniej zapasu niż najlepszy układ, nie jest pokazywany.
 - `scripts/widocznosc.ts` mierzy, ile każdego kabla widać na blacie i luzem pod nim oraz czy coś wystaje poza biurko.
+- Sprzęt z automatycznym miejscem jest przestawiany razem z kablami (`settle` w `solve.ts`): aplikacja próbuje różnych miejsc i przejść plecionek, układa od nowa tylko dotknięte kable i zostawia zmianę, gdy cały układ jest lepszy. Nie oddala przy tym sprzętu od rejonu wskazanego przez użytkownika.
+- Przy każdym wylocie liczony jest prawdziwy łuk do wtyczki (`src/engine/bend.ts`): o ile kabel skręca i czy zmieści się w dopuszczalnym zgięciu. Skręt o ponad 90° i łuk za ciasny dla grubego kabla kosztują najwięcej. Ten sam łuk widać na rysunku.
 - Kabel wchodzi do kanału na wprost wtyczki, jeśli jest na to miejsce: skręt przy wylocie kosztuje tym więcej, im jest ostrzejszy, a gotowe trasy przechodzą jeszcze szlif, który przesuwa wyloty i wspólne odcinki.
-  Szlif nie może wyprowadzić na blat więcej kabla, niż dopuszcza wybór wariantów. Mierzy to `scripts/wejscia.ts`: na losowych biurkach wejść krzywych o ponad 75° jest 0 z 80 (przedtem 21).
+  Szlif nie może wyprowadzić na blat więcej kabla, niż dopuszcza wybór wariantów. Mierzy to `scripts/wejscia.ts`: na 40 losowych biurkach, w pomiarze sprzed ostatnich poprawek, wejść krzywych o ponad 45° było 17 zamiast 63, a o ponad 75° jedno zamiast pięciu.
 - We wszystkich celach kabel wchodzi do prowadnicy przez otwarty koniec, T albo X. Wycięcie boczne zostaje tylko dla kabla, który inaczej
   nie ma drogi, i układ mówi o tym w uwagach. Luźny odcinek nad cudzą prowadnicą kosztuje, więc zdarza się rzadko, ale nie jest zakazany.
 - Długość kabla, który masz: aplikacja liczy prawdziwą drogę od gniazda do gniazda i układa sprzęt pod blatem tak, żeby kabel sięgnął.
@@ -66,14 +76,15 @@ Stan na 2026-12-24.
   pod „Spięte kable”. Oplot jest na liście części, w modelu 3D, na rysunku, w instrukcji i na wydruku.
 - Kabel, który jest za krótki albo nie mieści się w przelotce, zostaje poza plecionką i układ o tym mówi. Kabel, który sięga na styk, zostaje spięty.
 - W przykładzie są trzy plecionki: lewy monitor, środkowy monitor i stacja dokująca. USB-C ze stacji do laptopa leży na blacie, więc do plecionki nie należy.
-- Miejsce listwy, zasilacza i huba: dowolne, w jednym z 9 rejonów albo na stałe. Rejon jest dotrzymany w każdym wariancie, a gdy sprzęt
+- Sprzęt pod blatem ma opcję „Ustal miejsce automatycznie”, domyślnie zaznaczoną. Odznaczenie zatrzymuje go tam, gdzie stoi, i odsłania położenie i obrót. Zasilacz i ładowarka mają od razu pod spodem długości obu kabli: od listwy i do sprzętu.
+- Miejsce listwy, zasilacza i huba: pod całym blatem, w jednym z 9 rejonów albo na stałe. Rejon jest dotrzymany w każdym wariancie, a gdy sprzęt
   się w nim nie mieści, staje najbliżej i pojawia się ostrzeżenie. W kroku Układ można go też przeciągnąć.
 - Prąd z listwy albo prosto z gniazdka. Zmiana przepina kable w obie strony i mówi, ile gniazd potrzeba.
 - Dodawanie kabla: z czego, do czego, jaki i jak długi. Wzór i porty podpowiada aplikacja, brakujący port dopisuje i mówi o tym.
 - Te same zasady są sprawdzane na 80 losowych biurkach z podanymi długościami, rejonami i bez listwy.
 - Układ inteligentny (`rules.mode: 'smart'`, domyślny w nowych projektach, zapisane projekty trzymają swój wybór): `src/engine/groups.ts` przypisuje każdy kabel do lewej, środkowej albo prawej strony biurka
   według sprzętu, któremu kabel służy. Kable jednej strony dzielą kanały, a wspólny kanał z inną stroną jest dużo droższy, ale nie zakazany, bo w wąskim przejściu bywa jedyną drogą. Na 40 losowych biurkach kable z różnych stron
-  dzielą 18 pól kanałów zamiast 96, a liczba ułożonych kabli jest taka sama. W przykładzie wąsko jest przy komputerze, hubie i zasilaczach, więc część odcinków zostaje tam wspólna.
+  dzielą 18 pól kanałów zamiast 96, a liczba ułożonych kabli jest taka sama. W przykładzie wąsko jest przy komputerze i listwie, więc część odcinków zostaje tam wspólna.
 - Wybór przed układaniem: inteligentnie, kilka kabli w jednej prowadnicy albo każdy we własnej. Jest w kroku Kable pod „Więcej ustawień”, „Wspólne prowadnice i plecionki” oraz w Układzie, a pojedynczy kabel
   może mieć wyjątek (`Cable.solo`). Osobne prowadnice mogą się tylko krzyżować przez X.
 - Typowe kable (`src/data/autowire.ts`) dodawane razem z urządzeniem albo przyciskiem „Dodaj typowe kable” w kroku Kable: prąd, monitory, stacja z laptopem,
@@ -164,11 +175,11 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, polski i angielski, mil
 
 ## Do szlifu
 
-- W przykładzie kilka kabli komputera nadal skręca przy wejściu do kanału: prostszy układ kładłby pół metra kabla głośników na blacie, więc aplikacja go odrzuca.
+- W przykładzie przewód między głośnikami nadkłada około 700 mm, bo omija listwę i zacisk ramion, a kanał dzieli z obrazem lewego monitora. Szukanie nie jest dokładne: różne nasiona dają układy, których ocena różni się o kilka procent.
 - Bardzo duży blat liczy się długo: 4000 × 3000 mm z 8 kablami to około 50 sekund. Można przerwać.
 - Kabla na blacie, od krawędzi do monitora, aplikacja nie chowa. Pomaga ustawienie portów tyłem do krawędzi albo przelotka.
 - Między wtyczką a wylotem kanału zostaje kilka centymetrów kabla: samo złącze i łuk. Przy listwie gniazda są gęściej niż trójniki, więc dwa kable dzielą jeden wylot.
-- Układanie przykładu trwa kilkanaście sekund, bo wyszukiwarka tras szuka też miejsca na szpule i wejść do kanału głębiej niż w pierwszym rzędzie.
+- Układanie przykładu trwa około pół minuty, a na obciążonym komputerze do minuty, bo aplikacja przestawia zasilacze razem z kablami, a wyszukiwarka tras szuka też miejsca na szpule i wejść do kanału głębiej niż w pierwszym rzędzie.
 - Kabel po blacie i do gniazdka idzie najkrótszą drogą przy krawędzi, bez omijania rzeczy na blacie. Jego długość ma zapas.
 - Wysokość gniazd nad blatem to założenie: w monitorze 44% wysokości, w innym sprzęcie najwyżej 60 mm.
 - Skrzyżowania dwóch osobnych kanałów są omijane, nie budowane jako mostek.

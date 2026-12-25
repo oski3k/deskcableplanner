@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { onMonitor } from '../engine/arrange';
 import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from '../engine/bom';
 import { placedNow, usedPorts } from '../engine/devices';
-import { floorZ } from '../engine/ends';
+import { baseZ, drawnAt, plugFit } from '../engine/plugs';
 import { monitorParts, toDesk } from '../engine/shape';
 import { buildGrid, notchRect } from '../engine/grid';
 import { bundleShape, cableShapes } from '../engine/paths';
 import { spoolCorner } from '../engine/spools';
-import type { BomRow, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
+import type { BomRow, Cable, Cell, DropInst, P3, PlateInst, Project, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
+import { plugObject } from './plug';
 import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
 import { box, braidGeometry, chainBaseGeometry, channelGeometry, linkGeometry, sleeveGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
 
@@ -93,26 +94,33 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     }
     for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(get(['holder', h.rect, h.closed, h.spec, h.pair], () => holderGeometry(h.rect, h.closed, h.spec, h.pair, pack)), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
     for (const q of s.drops) if (on(q.id)) add(dropObject(q, pack), { kind: 'drop', id: q.id, keys: dropParts(q, pack) });
-    for (const b of s.bundles) if (on(b.id)) { const p = bundleShape(b), line = new Poly(p), braid = (lite: boolean) => along(`braid:${b.id}:${b.d}:${lite}`, line, p, () => braidGeometry(line, line.total, b.d / 2, lite)); add(new THREE.Mesh(braid(false), cord(BRAID, 0.88)), { kind: 'bundle', id: b.id, key: bundleKey(b), cables: b.cables, lite: braid(true) }); }
+    for (const b of s.bundles) if (on(b.id)) { const p = bundleShape(pr, s, b), line = new Poly(p), braid = (lite: boolean) => along(`braid:${b.id}:${b.d}:${lite}`, line, p, () => braidGeometry(line, line.total, b.d / 2, lite)); add(new THREE.Mesh(braid(false), cord(BRAID, 0.88)), { kind: 'bundle', id: b.id, key: bundleKey(b), cables: b.cables, lite: braid(true) }); }
   }
+  const hung = -th - pack.holder.back, spot = (d: Project['devices'][number]) => (s ? drawnAt(d, s, P) : placedNow(d, o.at ?? null));
   if (o.gear !== false) for (const d of pr.devices) {
-    // Sprzęt na podłodze zasłaniałby blat w widoku od spodu, dlatego rysunek pokazuje tylko jego obrys.
-    const a = placedNow(d, s ?? o.at ?? null), under = d.zone === 'under'; if (!a || d.zone === 'floor' || (under && !on(d.id))) continue;
+    // Sprzęt na podłodze widać tylko w 3D z góry (`World`), bo w widoku od spodu zasłaniałby blat.
+    const a = spot(d), under = d.zone === 'under'; if (!a || (under && !on(d.id))) continue;
     const used = new Set(usedPorts(pr, d.id).keys()), b = body(['gear', { ...d, id: '', name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false, lift: 0, ports: d.ports.map(p => ({ ...p, name: '' })) }, [...used]], () => gear(d, used)), q = new THREE.Group(), r = a.rect; b.position.set(-d.w / 2, -d.d / 2, 0); q.add(b); q.rotation.z = a.rot * Math.PI / 180;
-    q.position.set(r.x + r.w / 2, r.y + r.d / 2, under ? -th - pack.holder.back : d.zone === 'wall' ? Math.min(-40, floorZ(pr) + d.z) : D.thickness + d.lift); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
+    q.position.set(r.x + r.w / 2, r.y + r.d / 2, baseZ(pr, d, hung)); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
     if (d.zone !== 'top') continue;
     if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot, low: d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
     else if (d.lift > 12 && d.template !== 'webcam' && !onMonitor(pr, d)) { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
   }
+  /** Wtyczki obu końców kabla. Grupa ma środek i obrót sprzętu, więc przy przeciąganiu jedzie razem z nim. */
+  const plugs = (c: Cable) => { if (o.gear === false) return; for (const [e, plug] of [[c.from, c.plugA], [c.to, c.plugB]] as const) {
+    const d = pr.devices.find(q => q.id === e.device), port = d?.ports.find(q => q.id === e.port), a = d && spot(d); if (!d || !port || !a || (d.zone === 'under' && !on(d.id))) continue;
+    const f = plugFit(pr, d, port, { ...a, rot: 0, rect: { x: -d.w / 2, y: -d.d / 2, w: d.w, d: d.d } }, plug, hung), z = baseZ(pr, d, hung), q = new THREE.Group(), m = plugObject(c, plug, f, d, port), r = a.rect; m.position.set(f.p[0], f.p[1], f.p[2] - z); q.add(m);
+    q.rotation.z = a.rot * Math.PI / 180; q.position.set(r.x + r.w / 2, r.y + r.d / 2, z); add(q, { kind: 'plug', cable: c.id, at: d.id, zone: d.zone, rot: q.rotation.z });
+  } };
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
-    if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p);
+    if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p); plugs(c);
     add(new THREE.Mesh(tube(id, line, p, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.2)), cord(c.color)), { kind: 'cable', cable: id });
     // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
     const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spools.length) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = Math.max(c.diameter, 4.4);
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
   if (!s && o.draft) for (const [id, p] of o.draft) {
-    const c = pr.cables.find(q => q.id === id), line = new Poly(p); if (!c || !line.total) continue;
+    const c = pr.cables.find(q => q.id === id), line = new Poly(p); if (!c || !line.total) continue; plugs(c);
     add(new THREE.Mesh(tube(id, line, p, Math.min(1200, Math.max(24, Math.round(line.total / 4))), Math.max(c.diameter / 2, 2.8)), cord(c.color)), { kind: 'cable', cable: id });
   }
   // Przez szybę kabel pod blatem widać przytłumiony, bo blat rysuje się po nim. Pełny kolor mają tylko odcinki nad blatem, więc od razu wiadomo, co leży na wierzchu.

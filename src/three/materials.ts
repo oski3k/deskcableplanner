@@ -42,6 +42,8 @@ function patch(m: THREE.MeshStandardMaterial, key: string, color = '', normal = 
 export const perItem = (m: THREE.MeshStandardMaterial) => { m.defines = { ...m.defines, VEIL_I: '' }; return m; };
 export const plain = (color: number | string, roughness: number, metalness = 0) => patch(new THREE.MeshStandardMaterial({ color, roughness, metalness }), 'plain');
 export const cord = (color: string | number, roughness = 0.42) => patch(new THREE.MeshStandardMaterial({ color, roughness }), 'cord', '', '', true);
+/** Obwódka gniazda: świeci kolorem kabla, więc widać ją też na ciemnej obudowie. */
+export const lit = (color: string | number) => patch(new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.4 }), 'cord', '', '', true);
 /** Druk FDM: warstwy 0,2 mm na ściankach i ścieżki na płaskich powierzchniach. Z daleka wzór zanika, żeby nie migotał. */
 export const fdm = (color: number, rough = 0.52) => patch(new THREE.MeshStandardMaterial({ color, roughness: rough }), 'fdm', `
   if(uFast<.5)diffuseColor.rgb*=.992+.016*n2(vP.xy*.35+vP.z*.7);`, `

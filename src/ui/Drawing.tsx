@@ -2,6 +2,7 @@ import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { placedNow, portWorld } from '../engine/devices';
 import { buildGrid, gridKey, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
 import { bundleShape, cableShapes } from '../engine/paths';
+import { drawnAt } from '../engine/plugs';
 import { bounds, outline, toDesk, type Pt } from '../engine/shape';
 import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
@@ -17,6 +18,7 @@ export interface DrawingProps {
   /** wydruk: wybrany kabel rysujemy na zdjęciu */ ink?: boolean;
   ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null; from?: string | null; /** krok Kable: urządzenie, którego kable są teraz na liście */ focus?: string | null; /** tylko te kable, reszty nie ma na rysunku */ only?: Set<string> | null;
   /** desk: wymiary blatu; mesh: pola siatki do edycji; ports, rats: łączenie kabli; names: podpisy urządzeń; marks: obrysy i numery części; ghosts: sprzęt z drugiej strony blatu */
+  /** układ nie nadąża za projektem, więc sprzęt stoi tam, gdzie go przesunięto */ loose?: boolean;
   desk?: boolean; mesh?: boolean; ports?: boolean; rats?: boolean; names?: boolean; marks?: boolean; ghosts?: boolean; ruler?: boolean;
   /** wybrany sprzęt można obracać uchwytem */ spin?: boolean; /** kąt pokazywany w trakcie obracania */ angle?: string | null; /** części sprzętu, które na siebie wchodzą */ bad?: Pt[][]; /** gdzie siedzi osoba przy biurku */ seat?: { x: number; y: number } | null;
   inch?: boolean; t: (a: string, b: string) => string; len: (mm: number) => string; children?: ReactNode;
@@ -83,12 +85,12 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
   const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.desk, kit, pack, p.only]);
   const chans = useMemo(() => sol?.channels.map(c => { const n = c.cells.length, s = c.cells.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]), near = c.spec.kind === 'I' ? [s[0] / n, s[1] / n] : [c.at[0] + (c.spec.w - 1) / 2, c.at[1] + (c.spec.w - 1) / 2]; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: q.p(g.ox + (near[0] + 0.5) * g.p, g.oy + (near[1] + 0.5) * g.p) }; }) ?? [], [sol, g, q]);
   const reels = useMemo(() => sol?.spools.map(c => { const l = blob(c.cells, g, q), x = c.cells.map(v => v[0]), y = c.cells.map(v => v[1]); return { c, fill: l, line: edges(c.cells, g, q), at: q.p(g.ox + (Math.min(...x) + Math.max(...x) + 1) / 2 * g.p, g.oy + (Math.min(...y) + Math.max(...y) + 1) / 2 * g.p) }; }) ?? [], [sol, g, q]);
-  const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q]), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
+  const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = sol && !p.loose ? drawnAt(d, sol, g.p) : placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q, sol, p.loose, g.p]), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
   // Kabel widać od spodu, dopóki nie przejdzie przez blat; z góry odwrotnie.
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
   const parts = (l: P3[]) => { const s: { on: boolean; p: P3[] }[] = []; for (const a of l) { const on = show(a), z = s[s.length - 1]; if (z?.on === on) z.p.push(a); else s.push({ on, p: z ? [z.p[z.p.length - 1], a] : [a] }); } return s; };
   const paths = useMemo(() => new Map(wires.map(w => [w.id, parts(w.l).filter(x => x.on).map(x => line(x.p, q)).join('')])), [wires, q, D]);
-  const braids = useMemo(() => (photo ? [] : sol?.bundles ?? []).filter(b => !p.only || b.cables.some(id => p.only!.has(id))).map(b => ({ b, l: parts(bundleShape(b)).filter(x => x.on).map(x => line(x.p, q)).join('') })), [sol, photo, q, D, p.only]);
+  const braids = useMemo(() => (photo ? [] : sol?.bundles ?? []).filter(b => !p.only || b.cables.some(id => p.only!.has(id))).map(b => ({ b, l: parts(bundleShape(pr, sol!, b)).filter(x => x.on).map(x => line(x.p, q)).join('') })), [sol, photo, q, D, p.only, pr]);
   const pickd = p.other ? [...D.cutouts, ...pr.obstacles, ...pr.avoid].find(o => o.id === p.other) : null, dev = p.device ? devs.find(x => x.d.id === p.device) : null, target = dev && seen(dev.d.zone) ? dev.a.rect : pickd, isObstacle = !!pickd && pr.obstacles.some(o => o.id === pickd.id);
   const legs = pr.obstacles.filter(o => o.kind === 'leg').sort((a, b) => a.x - b.x), L = legs[0], R = legs[legs.length - 1], hole = [...D.cutouts].filter(c => c.round).sort((a, b) => a.x - b.x), yMid = H * 0.25, clearX = W * (q.bottom ? 0.36 : 0.64);
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;

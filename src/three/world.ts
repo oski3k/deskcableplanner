@@ -14,9 +14,11 @@ export interface Pick { cable?: string | null; device?: string | null; ids?: Set
 /** Rysunek 2D to ten sam model z tak długim obiektywem, że perspektywa znika. */
 const FLAT = 0.6, LENS = 24.5;
 /** Kolejność składania: opóźnienie (0..1) i odległość w mm, z której część nadjeżdża. */
-const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], bundle: [0.7, 20], cable: [0.42, 0], strap: [0.45, 20] };
+const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], bundle: [0.7, 20], cable: [0.42, 0], plug: [0.5, 24], strap: [0.45, 20] };
 const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
+/** Części, które należą do jednego kabla. */
+const WIRE = new Set(['cable', 'strap', 'plug']);
 const isLid = (o: THREE.Object3D) => o.userData.kind === 'lid';
 type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } } };
 const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const m = (q as THREE.Mesh).material as Mat | undefined; if (m) f(m); });
@@ -55,7 +57,7 @@ export class World {
     if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
     // sprzęt na blacie znika tylko na płaskim rysunku od spodu; w 3D widać go z każdej strony
     const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), high = cam.up.z > 0, /* z góry widać całą drogę kabla aż do gniazdka */ low = free > 0.5 && !high ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
-    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.zone === 'wall') o.visible = high || free < 0.5; });
+    this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.kind === 'plug' && u.zone === 'top') o.visible = up > 0.03 && this.cableShown(o); if (u.zone === 'wall') o.visible = (high || free < 0.5) && this.cableShown(o); if (u.zone === 'floor') o.visible = high && free > 0.5 && this.cableShown(o); });
     st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null;
     st.draw(turned || cut);
   }
@@ -104,7 +106,7 @@ export class World {
   /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
   nudge(id: string, dx: number, dy: number, turn = 0) {
     for (const o of [...(this.root?.children ?? [])]) {
-      const u = o.userData; if (u.device === id || u.obstacle === id) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
+      const u = o.userData; if (u.device === id || u.obstacle === id || (u.kind === 'plug' && u.at === id)) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
       if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); const was = o.children as THREE.Mesh[], now = n.children as THREE.Mesh[];
         // te same człony w nowym miejscu: wymieniamy sam kształt, bo nowy materiał w każdej klatce to zacięcie
         if (was.length === now.length) was.forEach((m, i) => { m.geometry.dispose(); m.geometry = now[i].geometry; (now[i].material as THREE.Material).dispose(); }); else { disposeTree(o); o.clear(); o.add(...now); } }
@@ -117,8 +119,8 @@ export class World {
   lids(on: boolean, only: Set<string> | null = null) { this.lidOnly = only; if (on === this.lidsOn) { this.showLids(); this.stage.draw(true); return; } this.lidsOn = on; const a = this.lidK, b = on ? 1 : 0; this.run('lids', tween(480, k => { this.lidK = a + (b - a) * inOut(k); this.showLids(); this.stage.draw(true); })); }
 
   /** Kabel, jego opaska albo oplot. Oplot zostaje, gdy idzie w nim choć jeden pokazywany kabel. */
-  private cableShown(o: THREE.Object3D) { const u = o.userData, l = this.cableOnly; return !l || (u.kind === 'bundle' ? (u.cables as string[]).some(id => l.has(id)) : u.kind !== 'cable' && u.kind !== 'strap' || l.has(u.cable as string)); }
-  private showCables() { this.root?.children.forEach(o => { if (['cable', 'strap', 'bundle'].includes(o.userData.kind as string)) o.visible = this.cableShown(o); }); }
+  private cableShown(o: THREE.Object3D) { const u = o.userData, l = this.cableOnly; return !l || (u.kind === 'bundle' ? (u.cables as string[]).some(id => l.has(id)) : !WIRE.has(u.kind as string) || l.has(u.cable as string)); }
+  private showCables() { this.root?.children.forEach(o => { if (WIRE.has(o.userData.kind as string) || o.userData.kind === 'bundle') o.visible = this.cableShown(o); }); this.apply(this.pose, this.ctl.enabled); }
   /** Zostawia w modelu tylko podane kable, null pokazuje wszystkie. */
   only(ids: Set<string> | null) { if (ids === this.cableOnly) return; this.cableOnly = ids; this.showCables(); this.stage.draw(true); }
 
@@ -127,7 +129,7 @@ export class World {
   private veil(ms: number) {
     const p = this.picked, any = !!(p.cable || p.device || p.key || p.ids?.size), k = any ? p.strength ?? 0.62 : 0, fade: { v: { value: number }; a: number; b: number }[] = [];
     this.root?.children.forEach(o => {
-      const u = o.userData, im = o as THREE.InstancedMesh, has = (id: string) => !!p.ids?.has(id); let on = !!((u.id && has(u.id)) || (u.cable && u.cable === p.cable) || (p.cable && (u.cables as string[] | undefined)?.includes(p.cable)) || (u.device && (u.device === p.device || has(u.device))) || (u.obstacle && has(u.obstacle)));
+      const u = o.userData, im = o as THREE.InstancedMesh, has = (id: string) => !!p.ids?.has(id); let on = !!((u.id && has(u.id)) || (u.cable && u.cable === p.cable) || (p.cable && (u.cables as string[] | undefined)?.includes(p.cable)) || (u.device && (u.device === p.device || has(u.device))) || (u.kind === 'plug' && u.at === p.device) || (u.obstacle && has(u.obstacle)));
       if (im.isInstancedMesh) { const a = im.geometry.getAttribute('aV') as THREE.InstancedBufferAttribute, all = (p.key === 'snap' && u.kind === 'snaps') || (p.key === 'screw' && (u.kind === 'screws' || u.kind === 'slots')); (u.ids as string[]).forEach((id, i) => a.setX(i, all || has(id) ? 1 : 0)); a.needsUpdate = true; on = false; }
       mats(o, m => { const v = m.userData.veil; if (v) fade.push({ v, a: v.value, b: on ? 0 : k }); });
     });

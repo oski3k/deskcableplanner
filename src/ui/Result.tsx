@@ -11,7 +11,7 @@ import { More } from './fields';
 import { plural, useT } from './i18n';
 import { Icon } from './icons';
 import { Reveal } from './motion';
-import { PlaceBox, placeInfo } from './Place';
+import { AutoPlace, isBrick, PlaceBox, placeInfo } from './Place';
 import { Fact, Head, Issues, Item } from './Steps';
 import { BundleBox, ChannelChoice } from './Wire';
 
@@ -62,7 +62,7 @@ export function CableList({ sol }: { sol: Solution }) {
 /** Sprzęt pod blatem i to, kto wybiera jego miejsce. */
 export function UnderList({ sol }: { sol: Solution }) {
   const { t } = useT(), { project: pr, sel } = useStore(), set = useStore(s => s.set), l = pr.devices.filter(d => d.zone === 'under' && placedNow(d, sol)); if (!l.length) return null;
-  return <section><h2>{t('Sprzęt pod blatem', 'Devices under the desk')}</h2><ul className="list">{l.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={placeInfo(d, t)} on={on} pick={() => set({ sel: on ? null : { t: 'device', id: d.id }, ...(on ? {} : { view: 'bottom' as const }) })}><PlaceBox d={d} /></Item>; })}</ul><p className="note">{t('Coś ma być gdzie indziej? Wybierz rejon albo przeciągnij to na rysunku.', 'Want something elsewhere? Choose an area or drag it on the drawing.')}</p></section>;
+  return <section><h2>{t('Sprzęt pod blatem', 'Devices under the desk')}</h2><ul className="list">{l.map(d => { const on = sel?.t === 'device' && sel.id === d.id; return <Item key={d.id} name={d.name} info={placeInfo(d, t)} on={on} pick={() => set({ sel: on ? null : { t: 'device', id: d.id }, ...(on ? {} : { view: 'bottom' as const }) })}><AutoPlace d={d} /><PlaceBox d={d} />{isBrick(d) && <button className="quiet strong" onClick={() => set({ step: 'devices', view: 'bottom', sel: { t: 'device', id: d.id } })}>{t('Podaj długości kabli', 'Enter the cable lengths')}</button>}</Item>; })}</ul><p className="note">{t('Coś ma być gdzie indziej? Wybierz rejon albo przeciągnij to na rysunku.', 'Want something elsewhere? Choose an area or drag it on the drawing.')}</p></section>;
 }
 
 export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {

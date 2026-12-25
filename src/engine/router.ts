@@ -1,9 +1,10 @@
 import type { SystemPack } from '../systems/types';
 import type { P3 } from './types';
+import { bestArc, type Tip } from './bend';
 import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
-export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** kierunek, w którym kabel wychodzi z gniazda; brak, gdy pionowo */ u?: readonly [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number }
+export interface Cand { n: number; cost: number; path: P3[]; /** kierunek od kanału do portu, (0,0) gdy pionowo */ dir: [number, number]; /** kierunek, w którym kabel wychodzi z gniazda; brak, gdy pionowo */ u?: readonly [number, number]; /** węzły, nad którymi kabel wisi luzem między kanałem a portem */ over: number[]; /** ile milimetrów kabel idzie po blacie, choć mógłby iść pod nim */ top?: number; /** wtyczka sprzętu pod blatem, do której kabel musi dojść łukiem */ tip?: Tip; /** środek wylotu i odległość do jego krawędzi */ face?: { c: P3; half: number }; /** policzone łuki: skręt i brak miejsca na zgięcie dla czterech kierunków wylotu */ arcs?: Float64Array }
 /** Kandydat gotowy do szukania trasy; run to długość swobodnego odcinka, liczona raz, bo pytamy o nią bez przerwy. */
 export interface Lead extends Cand { run: number }
 export interface RCable {
@@ -27,10 +28,18 @@ const PATIENCE = 4;
 const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
 const POP2DIR: Record<number, number> = { 1: 0, 2: 1, 4: 2, 8: 3 };
 const straight = (m: number) => m === 5 || m === 10;
-/** Kara za wylot w stronę out, który nie patrzy na wtyczkę. Kabel ma wyjść z kanału na wprost, najwyżej lekko na skos, i nie zawracać do gniazda. */
+/** Do tylu radianów skrętu wejście jest naturalne; kąt prosty kosztuje całe side, a zawracanie jeszcze do tego back. */
+const CALM = 0.25, SQUARE = Math.PI / 2, /** szpilka przy wtyczce to najgorsze, co może spotkać gruby kabel: tyle razy back za pełny nawrót */ HAIRPIN = 3;
+/** Skręt i brak miejsca na zgięcie (0–1) po drodze od wylotu w stronę out do wtyczki. */
+const arcOf = (e: Cand, out: number): [number, number] => {
+  const l = e.arcs ??= new Float64Array(8).fill(-1); if (l[out * 2] < 0) { const { c, half } = e.face!, r = bestArc([c[0] + DX[out] * half, c[1] + DY[out] * half, c[2]], [DX[out], DY[out]], e.tip!); l[out * 2] = r.turn; l[out * 2 + 1] = Math.min(1, Math.max(0, 1 - r.ease)); }
+  return [l[out * 2], l[out * 2 + 1]];
+};
+/** Kara za wylot w stronę out, który nie patrzy na wtyczkę. Kabel ma wyjść z kanału na wprost, bez zawracania i bez łuku ciaśniejszego, niż pozwala jego grubość. */
 export const awkward = (e: Cand, out: number, w: Weights) => {
+  if (e.tip && e.face) { const [turn, tight] = arcOf(e, out); return Math.max(0, turn - CALM) / (SQUARE - CALM) * w.side + (Math.max(0, turn - SQUARE) / SQUARE * HAIRPIN + tight) * w.back; }
   const [x, y] = e.dir, t = x * DX[out] + y * DY[out], face = e.u ? -(e.u[0] * DX[out] + e.u[1] * DY[out]) : 1; if (x === 0 && y === 0) return 0;
-  return t < -0.25 || face < -0.5 ? w.back : (t < 0.4 ? w.side : t < 0.7 ? w.side * 0.25 : 0) + (face < 0.3 ? w.side * 0.25 : 0);
+  return t < -0.25 || face < -0.5 ? w.back : Math.max(0, Math.acos(Math.min(1, t)) - CALM) / (SQUARE - CALM) * w.side + (face < 0.3 ? w.side * 0.25 : 0);
 };
 
 /**
@@ -49,6 +58,7 @@ export class Net {
   /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
   private used: number[] = [];
   private dist = new Float64Array(0); private prev = new Int32Array(0); private heapK = new Float64Array(1 << 14); private heapV = new Int32Array(1 << 14);
+  /** tablice robocze szukania, używane wciąż od nowa */ private readonly stepK: Float64Array; private readonly passQ: Int8Array; private readonly passK: Float64Array;
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
     readonly cables: Map<string, RCable>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
@@ -56,6 +66,7 @@ export class Net {
     this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n);
     this.flown = new Uint8Array(n); this.busy = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
     this.next = new Int32Array(n * 4); for (let q = 0; q < n; q++) for (let d = 0; d < 4; d++) { const i = q % mx + DX[d], j = ((q / mx) | 0) + DY[d]; this.next[q * 4 + d] = i < 0 || j < 0 || i >= mx || j >= my ? -1 : j * mx + i; }
+    this.stepK = new Float64Array(n * 4); this.passQ = new Int8Array(n * 16); this.passK = new Float64Array(n * 16);
     this.rmax = Math.max(pack.channel.arm, ...pack.channel.curves);
   }
   step(n: number, d: number) { return n < 0 ? -1 : this.next[n * 4 + d]; }
@@ -210,7 +221,7 @@ export class Net {
     for (const e of c.ends) if (e.cost < h[e.n]) h[e.n] = e.cost;
 
     /** Koszt kroku z n w stronę o, liczony raz na szukanie; NaN: jeszcze nie policzony, Infinity: tędy się nie da. */
-    const steps4 = new Float64Array(N * 4).fill(NaN), stepCost = (n: number, o: number): number => {
+    const steps4 = this.stepK.fill(NaN), stepCost = (n: number, o: number): number => {
       const m = this.step(n, o); if (!usable(m) || (this.mouths[m] && !(this.mouths[m] === 1 && this.mouthOf[m] === n))) return Infinity;
       const l = mask[n] & (1 << o) ? this.edgeCables.get(this.edge(n, o)) : undefined; let k = pitch * w.len;
       if (l) {
@@ -294,7 +305,7 @@ export class Net {
       }
     }
     /** Przejście przez węzeł n z kierunku din w stronę o. Zależy tylko od sieci, więc liczymy je raz: zasięg powstałego kształtu i dopłata. */
-    const UNKNOWN = -100, CLOSED = -99, passQ = new Int8Array(N * 16).fill(UNKNOWN), passK = new Float64Array(N * 16), pass = (n: number, din: number, o: number, i: number): number => {
+    const UNKNOWN = -100, CLOSED = -99, passQ = this.passQ.fill(UNKNOWN), passK = this.passK, pass = (n: number, din: number, o: number, i: number): number => {
       const m0 = mask[n], back = opp(din), inBit = 1 << back, inNew = !(m0 & inBit), here = this.nodeCables.get(n), outNew = !(m0 & (1 << o)), turn = o !== din, nm = m0 | inBit | (1 << o); let cost = 0;
       if (this.wound[n] === 2 && (inNew || outNew)) return CLOSED;
       if (here && (inNew || outNew)) {

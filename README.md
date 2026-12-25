@@ -17,7 +17,7 @@ GridRoute is **unofficial**. It is not made or endorsed by MultiBuild or the Und
 
 - Adds a device together with its typical cables, which you can then change.
 - Works out how long each cable has to be. If you enter the length you have, it tells you when the cable is too short.
-- Finds places for the power strip, power bricks and USB hub under the desk, and routes cables through shared channels.
+- Finds places for the power strip, power bricks and USB hub under the desk, and routes cables through shared channels. Devices without a fixed place are moved together with their cables until the whole layout improves.
 - Winds spare cable onto spools and leads cables down to the floor together.
 - Splits parts to fit your printer.
 - Shows the result from above, from below and in 3D, and prints it or saves it as a PDF.
