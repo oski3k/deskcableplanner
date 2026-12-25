@@ -73,7 +73,7 @@ export const multiboard: SystemPack = {
           ['X', String(s.nx)], ['Y', String(s.ny)],
           ['Borders', borderText(s.borders)],
           ['Clip Points', 'off'], ['Stack Type', 'None'],
-          ...(s.custom ? [['Edit Tiles', 'remove edge diamonds marked on the plan'] as [string, string]] : []),
+          ...(s.custom ? [['Edit Tiles', 'remove the crossed-out edge diamonds'] as [string, string]] : []),
         ],
         print: 'Flat, no supports. PLA (MultiBuild suggests matte), 0.4 mm nozzle, 0.2 mm layers, 3 walls, 15% infill.',
       };
@@ -130,7 +130,7 @@ export const multiboard: SystemPack = {
     info: {
       name: 'Wood screw 4.0 × 15 mm (#8 × 5/8")', size: '4×15', author: '', licence: '', source: 'mb-mounting', certainty: 'documented',
       where: 'Hardware store', settings: [],
-      print: 'Buy this. Drill a shallow pilot hole.',
+      print: 'Drill a shallow pilot hole.',
     },
   },
   holder: {
@@ -161,11 +161,11 @@ export const multiboard: SystemPack = {
     },
     sleeve: (d, length): PartInfo => ({
       name: 'Hook-and-loop cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
-      where: 'Electronics or hardware store', print: 'Buy this. It opens lengthwise, so no plug has to be threaded.',
+      where: 'Electronics or hardware store', print: 'It opens lengthwise, so no plug has to be threaded.',
     }),
     braid: (d, length): PartInfo => ({
       name: 'Split braided cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
-      where: 'Electronics or hardware store', print: 'Buy this. Choose a split, self-closing sleeve: it goes on from the side, so no plug has to be threaded. The diameter includes some room to spare.',
+      where: 'Electronics or hardware store', print: 'Choose a split, self-closing sleeve: it goes on from the side, so no plug has to be threaded. The diameter includes some room to spare.',
     }),
   },
   spool: {
