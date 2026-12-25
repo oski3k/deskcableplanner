@@ -10,7 +10,8 @@ const key = (k: string) => `${BRAND.storageKey}:${k}`;
 let mem: Map<string, string>, full: boolean, tabs: Map<string, ((e: unknown) => void)[]>[], cur: (typeof tabs)[number];
 const flushAll = (t: (typeof tabs)[number]) => t.get('pagehide')?.forEach(f => f({}));
 beforeEach(() => { mem = new Map(); full = false; tabs = []; vi.stubGlobal('Worker', class { postMessage() {} terminate() {} }); vi.stubGlobal('history', { replaceState() { (globalThis as { location: { hash: string } }).location.hash = ''; } }); vi.stubGlobal('location', { hash: '', pathname: '/', search: '' }); });
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+// zapis odłożony w czasie nie może trafić do pamięci następnego testu
+afterEach(() => { for (const t of tabs) { cur = t; flushAll(t); } vi.unstubAllGlobals(); vi.resetModules(); });
 async function tab() {
   const on = new Map<string, ((e: unknown) => void)[]>(), add = (k: string, f: (e: unknown) => void) => on.set(k, [...(on.get(k) ?? []), f]); tabs.push(on); cur = on;
   const set = (k: string, v: string) => { if (full) throw new Error('QuotaExceededError'); mem.set(k, v); tabs.filter(t => t !== cur).forEach(t => t.get('storage')?.forEach(f => f({ key: k, newValue: v }))); };
@@ -26,7 +27,7 @@ describe('poprzednie biurka', () => {
     put(mine()); location.hash = '#p=' + await encodeProject({ ...sampleProject(), name: 'Theirs' }); const a = await tab(); await a.start(); a.save();
     expect(stored().name).toBe('Theirs'); expect(a.s().msg).toContain('Project menu'); expect(location.hash).toBe('');
     const b = await tab(); expect(b.s().project.name).toBe('Theirs'); expect(names(b)).toEqual(['Mine']);
-    expect(b.reopen(b.earlier()[0])).toEqual([]); b.save(); expect(b.s().project).toEqual(mine()); expect(stored().name).toBe('Mine'); expect(names(b)).toEqual(['Theirs']);
+    expect(b.reopen(b.earlier()[0])).toEqual([]); b.save(); expect(b.s().project).toEqual(mine()); expect(stored().name).toBe('Mine'); expect(names(b)).toEqual([]); // cudzy projekt, którego nikt nie zmienił, nie zajmuje miejsca
   });
   it('nowe biurko, przykład i cofnięcie też odkładają własną pracę, a nietknięty przykład i puste biurko nie zajmują miejsca', async () => {
     put(mine()); const a = await tab(); expect(a.s().load(freshProject())).toBe(true); expect(a.openSample()).toBe(false); expect(a.s().load(freshProject())).toBe(false); expect(names(a)).toEqual(['Mine']);
@@ -45,6 +46,24 @@ describe('poprzednie biurka', () => {
     a.go(code); await vi.waitFor(() => expect(a.s().project.name).toBe('Theirs')); expect(a.s().step).toBe('layout'); expect(a.s().running).toBe(true); expect(names(a)).toEqual(['Mine']);
     a.s().mark('snap', 'printed', 3); a.go(code); await vi.waitFor(() => expect(a.s().msg).toContain('already')); expect(a.s().project.progress.snap.printed).toBe(3);
     a.go('#p=zzz'); await vi.waitFor(() => expect(a.s().msg).toContain('damaged')); expect(a.s().project.name).toBe('Theirs');
+  });
+});
+describe('cudze linki', () => {
+  const link = async (t: Awaited<ReturnType<typeof tab>>, name: string) => { t.go('#p=' + await encodeProject({ ...smallProject(), name })); await vi.waitFor(() => expect(t.s().project.name).toBe(name)); };
+  it('10 różnych linków pod rząd, także z przeładowaniem w środku, nie usuwa własnego biurka', async () => {
+    put(mine()); let a = await tab(); await a.start(); a.name('Mine, edited');
+    for (let i = 0; i < 10; i++) { if (i === 5) { a.save(); a = await tab(); await a.start(); expect(a.s().project.name).toBe('Link 4'); } await link(a, `Link ${i}`); }
+    expect(names(a)).toEqual(['Mine, edited']); expect(a.s().msg).not.toContain('Project menu');
+  });
+  it('link zmieniony przez użytkownika to już jego praca, także po cofnięciu i ponowieniu', async () => {
+    const a = await tab(); await a.start(); await link(a, 'Link'); a.s().mark('snap', 'printed', 1); await link(a, 'Next'); expect(names(a)).toEqual(['Link']);
+    a.name('Next, edited'); a.s().undo(); await link(a, 'Third'); expect(names(a)).toEqual(['Link']); a.s().undo(); a.s().undo(); expect(a.s().project.name).toBe('Link');
+  });
+  it('z pełnej listy najpierw spadają projekty z pliku, których nikt nie zmienił', async () => {
+    const a = await tab(), file = (name: string) => a.s().load({ ...smallProject(), name }); file('File'); for (let i = 0; i < 6; i++) { file(`f${i}`); a.name(`Desk ${i}`); }
+    expect(names(a)).toEqual(['Desk 4', 'Desk 3', 'Desk 2', 'Desk 1', 'Desk 0', 'File']); file('Second file'); expect(names(a)).toEqual([5, 4, 3, 2, 1, 0].map(i => `Desk ${i}`));
+    // sam nietknięty plik nie wypycha pracy i nie obiecujemy, że został
+    expect(file('Third file')).toBe(false); expect(a.s().warn).toBeNull(); expect(names(a)).toHaveLength(6); const k = a.earlier()[0]; a.reopen(k); a.s().load(freshProject()); expect(names(a)[0]).toBe('Desk 5'); expect(a.earlier()[0].from).toBeUndefined();
   });
 });
 describe('zapis', () => {

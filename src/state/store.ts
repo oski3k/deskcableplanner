@@ -5,7 +5,7 @@ import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { decodeProject, readProject } from './io';
-import { keyOf, mark as newMark, read, relabel, seal, setAside, shelf, shelve, stampOf, unshelve, write, type Kept } from './shelf';
+import { keyOf, mark as newMark, read, relabel, seal, setAside, shelf, shelve, stampOf, unshelve, write, type From, type Kept } from './shelf';
 
 export type StepId = 'desk' | 'devices' | 'cables' | 'layout' | 'parts' | 'assembly';
 export type View = 'top' | 'bottom' | '3d';
@@ -22,7 +22,7 @@ interface State {
   /** ekran powitalny: tylko dla kogoś, kto nie ma jeszcze swojego projektu */ intro: boolean;
   unit: Unit; lids: boolean; msg: string | null; warn: Warn | null;
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
-  edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string): boolean;
+  edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string, from?: From | null): boolean;
   set(q: Partial<State>): void; solve(): void; cancel(): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
   /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
@@ -34,15 +34,17 @@ if (raw0 && !saved) setAside(raw0);
 export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, rules: { ...p.rules, minimalGrid: false }, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
 /** Projekt nigdy nie zmienia się w miejscu, więc odcisk liczymy raz na wersję, a nie przy każdym rysowaniu. */
 const signs = new WeakMap<Project, string>();
+/** Projekty z linku lub pliku, których nikt jeszcze nie zmienił. Każda zmiana tworzy nową wersję, a ta znaku nie ma. */
+const origin = new WeakMap<Project, From>(), tag = (p: Project, from?: From | null) => { if (from) origin.set(p, from); else origin.delete(p); return p; };
 /** Z którego wczytania pochodzi dana wersja projektu. Cofanie nie rusza odhaczonych części, ale tylko w obrębie jednego biurka: po powrocie do poprzedniego wracają jego własne. */
-const lines = new WeakMap<Project, string>(), across = (now: Project, to: Project): Project => { const l = lines.get(to), p = lines.get(now) === l ? { ...to, progress: now.progress } : to; if (l) lines.set(p, l); return p; }, keep = (from: Project, to: Project) => { const l = lines.get(from); if (l) lines.set(to, l); };
+const lines = new WeakMap<Project, string>(), across = (now: Project, to: Project): Project => { const l = lines.get(to), p = lines.get(now) === l ? { ...to, progress: now.progress } : to; if (l) lines.set(p, l); if (p.progress === to.progress) tag(p, origin.get(to)); return p; }, keep = (from: Project, to: Project) => { const l = lines.get(from); if (l) lines.set(to, l); };
 let worker: Worker | null = null;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
 const STEPS: readonly StepId[] = ['devices', 'cables', 'desk', 'layout', 'parts', 'assembly'];
 /** Wracamy tam, gdzie ktoś skończył. Bez kabli nie ma czego układać, więc zaczynamy od sprzętu. */
 const step0: StepId = !saved ? 'devices' : (s => (s && (saved.cables.length || s === 'devices') ? s : ownGear(saved).length && saved.cables.length ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
-const project0 = saved ?? freshProject(); lines.set(project0, saved ? stampOf(raw0).line : newMark());
+const project0 = saved ?? freshProject(); if (saved) tag(saved, stampOf(raw0).from); lines.set(project0, saved ? stampOf(raw0).line : newMark());
 export const useStore = create<State>((set, get) => ({
   project: project0, past: [], future: [], tag: '', tagAt: 0,
   step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false, intro: !read('intro') && !(saved && (saved.cables.length || ownGear(saved).length)),
@@ -56,7 +58,7 @@ export const useStore = create<State>((set, get) => ({
   },
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null }); },
   redo() { const s = get(), p = s.future[0]; if (p) set({ project: across(s.project, p), past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null }); },
-  load(p, line = newMark()) { const s = get(); s.cancel(); left = false; lines.set(p, line); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); s.set({ intro: false }); return left; },
+  load(p, line = newMark(), from = 'file') { const s = get(); s.cancel(); left = false; tag(p, from); lines.set(p, line); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null }); s.set({ intro: false }); return left; },
   set(q) { set(q); if (q.unit) write('unit', q.unit); if (q.intro === false) write('intro', '1'); },
   solve() {
     get().cancel(); const p = get().project, sig = signature(p);
@@ -97,16 +99,17 @@ let last = project0, lastStep: StepId | null = null, rev = stampOf(raw0).rev, to
 let saving: ReturnType<typeof setTimeout> | 0 = 0;
 const later = () => { clearTimeout(saving); saving = setTimeout(flush, 250); };
 const print = (p: Project) => JSON.stringify(readProject(JSON.parse(JSON.stringify(p))));
-/** Czy jest co chronić: nietknięty przykład i puste biurko startowe można zawsze otworzyć od nowa. */
-const own = (p: Project) => { const s = print(p); return s !== print(sampleProject()) && s !== print(freshProject()); };
-const keepOld = (line: string, p: Project) => { if (!own(p)) return false; if (shelve(line, p)) return true; useStore.setState({ warn: 'noroom' }); return false; };
+/** Czy jest co chronić: nietknięty przykład i puste biurko startowe można zawsze otworzyć od nowa. Nietknięty projekt z linku też nie: obca strona mogłaby takimi wypchnąć z półki pracę użytkownika. */
+const own = (p: Project) => { if (origin.get(p) === 'link') return false; const s = print(p); return s !== print(sampleProject()) && s !== print(freshProject()); };
+const keepOld = (line: string, p: Project) => { if (!own(p)) return false; const ok = shelve(line, p, origin.get(p)); if (ok === false) useStore.setState({ warn: 'noroom' }); return !!ok; };
 let told = false;
+const stamp = (rev: string) => { const from = origin.get(last); return { rev, line: lines.get(last)!, ...(from ? { from } : {}) }; };
 function flush() {
   if (!saving) return; clearTimeout(saving); saving = 0;
   if (fork) { keepOld(fork, last); useStore.setState({ warn: 'clash', msg: null }); return; }
   // karta uśpiona przez przeglądarkę mogła nie dostać wiadomości o nowszym zapisie, więc pytamy pamięć tuż przed swoim
   const raw = read('project'); if (raw && stampOf(raw).rev !== rev) { clash(raw); return; }
-  const next = newMark(); if (write('project', seal(last, { rev: next, line: lines.get(last)! }))) rev = next; else if (!told) { told = true; useStore.setState({ warn: 'unsaved', msg: null }); }
+  const next = newMark(); if (write('project', seal(last, stamp(next)))) rev = next; else if (!told) { told = true; useStore.setState({ warn: 'unsaved', msg: null }); }
 }
 /** Dwie karty zmieniły projekt niezależnie. Zapis zostaje, jaki jest, nasza wersja idzie na półkę, a użytkownik wybiera. */
 function clash(raw: string) {
@@ -115,7 +118,7 @@ function clash(raw: string) {
 }
 /** Bierze wersję zapisaną przez inną kartę. */
 function adopt(raw: string) {
-  const s = stampOf(raw), st = useStore.getState(), line = lines.get(last)!; let p: Project; try { p = readProject(JSON.parse(raw)); } catch { return false; }
+  const s = stampOf(raw), st = useStore.getState(), line = lines.get(last)!; let p: Project; try { p = tag(readProject(JSON.parse(raw)), s.from); } catch { return false; }
   // inna karta sama odkłada biurko, z którego wychodzi, i ma jego nowszą wersję
   if (s.line !== line && !shelf().some(k => k.id === line)) keepOld(line, last);
   const same = signature(p) === signature(last), was = last; lines.set(p, s.line); rev = s.rev; touched = false; last = p; if (!same) st.cancel();
@@ -128,7 +131,7 @@ const heard = (raw: string | null) => { if (!raw || fork) return; const s = stam
 export function settle(mine: boolean) {
   const raw = read('project'), line = lines.get(last)!, id = fork; useStore.setState({ warn: null }); if (!id) return;
   if (!mine && raw) { flush(); fork = null; if (adopt(raw)) return; }
-  if (raw) { const s = stampOf(raw); rev = s.rev; try { keepOld(s.line === line ? newMark() : s.line, readProject(JSON.parse(raw))); } catch { /* nieczytelnej wersji nie ma jak odłożyć */ } }
+  if (raw) { const s = stampOf(raw); rev = s.rev; try { keepOld(s.line === line ? newMark() : s.line, tag(readProject(JSON.parse(raw)), s.from)); } catch { /* nieczytelnej wersji nie ma jak odłożyć */ } }
   fork = null; unshelve(id); later(); flush();
 }
 /** Zapis czeka na chwilę spokoju, żeby nie wstrzymywać przeciągania. Zamknięcie lub schowanie karty zapisuje od razu. Zapisuje tylko zmianę projektu, a biurko, z którego wychodzimy, najpierw idzie na półkę. */
@@ -143,7 +146,7 @@ if (typeof document !== 'undefined') {
 /** Poprzednie biurka, bez tego, które jest otwarte. */
 export const earlier = () => { const id = lines.get(useStore.getState().project); return shelf().filter(k => k.id !== id); };
 /** Otwiera biurko z półki. Zwraca nazwy kabli, których nie dało się wczytać. Rzuca, gdy zapis jest nieczytelny. */
-export function reopen(k: Kept) { const lost: string[] = [], p = readProject(k.project, lost), id = newMark(); /* nowy znak, bo w historii cofania mogą być starsze wersje tego biurka */ relabel(k.id, id); useStore.getState().load(p, id); return lost; }
+export function reopen(k: Kept) { const lost: string[] = [], p = readProject(k.project, lost), id = newMark(); /* nowy znak, bo w historii cofania mogą być starsze wersje tego biurka */ relabel(k.id, id); useStore.getState().load(p, id, k.from ?? null); return lost; }
 
 /** Układ z siatką wybraną w projekcie. Gdy tej drugiej nie ma, zostaje policzona. */
 export const withGrid = (s: Solution, lean: boolean): Solution => (s.lean === lean ? s : s.twin ?? s);
@@ -166,7 +169,7 @@ async function openLink() {
     const lost: string[] = [], p = await decodeProject(m[1], lost), bare = (q: Project) => print({ ...q, progress: {} });
     // ten sam link otwarty drugi raz: zostają odhaczone części
     if (bare(p) === bare(useStore.getState().project)) { s.set({ intro: false, msg: 'This link holds the desk you already have open.' }); return false; }
-    const kept = s.load(p); s.set({ step: p.cables.length ? 'layout' : 'devices', view: p.cables.length ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
+    const kept = s.load(p, undefined, 'link'); s.set({ step: p.cables.length ? 'layout' : 'devices', view: p.cables.length ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
   } catch { s.set({ msg: 'The link is damaged or incomplete. Showing your last project.' }); return false; }
 }
 const solveLate = () => { if (LATE.includes(useStore.getState().step)) useStore.getState().solve(); };
