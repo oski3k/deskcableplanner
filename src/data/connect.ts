@@ -95,16 +95,9 @@ function unadd(old: Project, p: Project): Project {
   const dead = (d: Device, o: Port) => new RegExp(`^${AUTO}\\d+$`).test(o.id) && was.has(`${d.id}.${o.id}`) && !now.has(`${d.id}.${o.id}`);
   return p.devices.some(d => d.ports.some(o => dead(d, o))) ? { ...p, devices: p.devices.map(d => (d.ports.some(o => dead(d, o)) ? { ...d, ports: d.ports.filter(o => !dead(d, o)) } : d)) } : p;
 }
-/** Ręczna zmiana miejsca lub kąta sprzętu na blacie (także w polach liczb) przypina go: aplikacja przestaje go sama przestawiać. Dodawanie sprzętu i zmiana wymiarów to nie ręczne przesunięcie. */
-function pinMoved(old: Project, p: Project): Project {
-  if (old.devices === p.devices || old.devices.length !== p.devices.length) return p;
-  const was = new Map(old.devices.map(d => [d.id, d])); if (!p.devices.every(d => was.has(d.id))) return p;
-  const moved = (d: Device) => { const o = was.get(d.id); return !!o && d.zone === 'top' && o.zone === 'top' && !d.pinned && o.w === d.w && o.d === d.d && o.h === d.h && (o.x !== d.x || o.y !== d.y || o.rot !== d.rot); };
-  return p.devices.some(moved) ? { ...p, devices: p.devices.map(d => (moved(d) ? { ...d, pinned: true } : d)) } : p;
-}
 /** Po usunięciu kabla lub sprzętu sprząta to, co na nie wskazywało: blokady tras, zasady par, plecionki i obszary tylko dla tego kabla. Nowy kabel może dostać zwolniony numer i nie może ich odziedziczyć. */
 export function dropRefs(old: Project, p0: Project): Project {
-  const p = unadd(old, pinMoved(old, p0));
+  const p = unadd(old, p0);
   const lost = <T extends { id: string }>(a: T[], b: T[]) => { if (a === b) return new Set<string>(); const now = new Set(b.map(o => o.id)); return new Set(a.filter(o => !now.has(o.id)).map(o => o.id)); };
   const gone = lost(old.cables, p.cables), dev = lost(old.devices, p.devices); if (!gone.size && !dev.size) return p;
   const q = freed(p, gone), left = (l: string[]) => l.filter(c => !gone.has(c));

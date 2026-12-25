@@ -70,9 +70,9 @@ function Ruler({ q, k, pr, pack, inch }: { q: Proj; k: number; pr: Project; pack
   const u = inch ? 25.4 : 1, D = pr.desk, sizes = inch ? [2, 5, 10, 20, 50] : [50, 100, 200, 500, 1000], big = (sizes.find(v => v * u / k >= 58) ?? sizes[sizes.length - 1]) * u, mid = big / 2, small = inch ? u : pack.pitch, f = 11.5 * k, y0 = q.H + 9 * k, x0 = q.W + 9 * k, W = D.width, H = D.depth, is = (v: number, m: number) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
   const list = (L: number, m: number) => Array.from({ length: Math.floor(L / m + 1e-6) + 1 }, (_, i) => i * m), fine = small / k >= 3.6 ? small : mid; let d = '';
   for (const v of list(W, fine)) d += `M${f1(q.p(v, 0)[0])} ${f1(y0)}v${f1((is(v, mid) ? 8 : 4) * k)}`; for (const v of list(H, fine)) d += `M${f1(x0)} ${f1(q.p(0, v)[1])}h${f1((is(v, mid) ? 8 : 4) * k)}`;
-  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? 'right side' : 'left side', right = q.bottom ? 'left side' : 'right side';
+  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? 'right side' : 'left side', right = q.bottom ? 'left side' : 'right side', /* szerokość blatu na ekranie: przy wąskim podpisy by na siebie weszły */ px = W / k;
   return <g className="ruler" fontSize={f}><path d={d} />{list(W, big).map(v => <text key={v} className="num" x={q.p(v, 0)[0]} y={y0 + 18 * k}>{num(v)}</text>)}{list(H, big).map(v => <text key={v} className="num end" x={x0 + 14 * k} y={q.p(0, v)[1]}>{num(v)}</text>)}
-    <text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>front, you sit here</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></g>;
+    {px >= 140 && <><text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></>}{(px >= 270 || px < 140 && px >= 120) && <text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>front, you sit here</text>}</g>;
 }
 /** Obrys sprzętu po obrocie. */
 const Body = ({ d, a, q, r }: { d: Device; a: PlacedDevice; q: Proj; r: number }) => (a.rot % 90 ? <path d={line(outline(d, a.rect, a.rot), q) + 'z'} /> : <rect {...q.r(a.rect)} rx={r} />);
