@@ -85,6 +85,8 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
     const a = ri * 1.55 + 0.4;
     const spread = (p: P3): P3 => { const h = pr.desk.cutouts.find(o => Math.hypot(p[0] - o.x - o.w / 2, p[1] - o.y - o.d / 2) < Math.min(o.w, o.d) / 3); return h ? [p[0] + h.w * 0.26 * Math.cos(a), p[1] + h.d * 0.26 * Math.sin(a), p[2]] : p; };
+    /** Kable rozsunięte w przelotkach. Wtyczka, która wisi tuż nad przelotką, zostaje w swoim gnieździe, więc dwa skrajne punkty przy sprzęcie się nie ruszają. */
+    const apart = (l: P3[], first: boolean, last: boolean) => l.map((p, i) => ((first && i < 2) || (last && i > l.length - 3) ? p : spread(p)));
     /** Odcinek od wylotu do sprzętu, liczony od kanału. Przy szpuli lub zwoju na samym końcu kabel idzie jak dotąd. */
     const loose = (l: P3[], end: 'a' | 'b'): P3[] => {
       const N = r.nodes, at = end === 'a' ? N[0] : N[N.length - 1], next = end === 'a' ? N[1] : N[N.length - 2], tip = l[1], prev = l[2]; if (r.direct || !at || !tip || !prev || r.coil?.at) return hang(l);
@@ -97,7 +99,7 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
       const e = end === 'a' ? c.from : c.to; if (pr.devices.some(o => o.id === e.device && o.zone === 'under')) { const k = dist(prev, tip) || 1; return [l[0], ...bestArc(face, out, { p: tip, u: tip.map((v, m) => (v - prev[m]) / k) as P3, r: c.minBend }).pts, ...hang(l.slice(1)).slice(1)]; }
       return [l[0], ...lead(face, out, tip, prev), ...hang(l.slice(1)).slice(1)];
     };
-    const pts = [...turned(loose(turned(tied[0] ? q.from : q.from.map(spread)), 'a')), ...axis, ...loose(tied[1] ? q.to : q.to.map(spread), 'b')];
+    const pts = [...turned(loose(turned(tied[0] ? q.from : apart(q.from, true, !q.to.length)), 'a')), ...axis, ...loose(tied[1] ? q.to : apart(q.to, false, true), 'b')];
     const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
     if (keep.length > 1) out.set(r.id, smooth(keep));
   });
