@@ -42,6 +42,20 @@ export const awkward = (e: Cand, out: number, w: Weights) => {
   return t < -0.25 || face < -0.5 ? w.back : Math.max(0, Math.acos(Math.min(1, t)) - CALM) / (SQUARE - CALM) * w.side + (face < 0.3 ? w.side * 0.25 : 0);
 };
 
+/** Kolejka z najmniejszym kluczem na początku, a przy równych z najmniejszą wartością, więc kolejność zdejmowania zależy tylko od zawartości. Po cztery dzieci na węzeł: jest niższa niż dwójkowa. */
+class Heap {
+  k = new Float64Array(1 << 14); private v = new Int32Array(1 << 14); size = 0;
+  push(k: number, v: number) {
+    if (this.size === this.k.length) { const a = new Float64Array(this.size * 2), b = new Int32Array(this.size * 2); a.set(this.k); b.set(this.v); this.k = a; this.v = b; }
+    const K = this.k, V = this.v; let i = this.size++; while (i) { const p = (i - 1) >> 2; if (K[p] < k || (K[p] === k && V[p] <= v)) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v;
+  }
+  pop() {
+    const K = this.k, V = this.v, top = V[0], n = --this.size; if (!n) return top; const k = K[n], x = V[n]; let i = 0;
+    for (;;) { let q = 4 * i + 1; if (q >= n) break; const e = q + 4 < n ? q + 4 : n; let kq = K[q]; for (let j = q + 1; j < e; j++) { const kj = K[j]; if (kj < kq || (kj === kq && V[j] < V[q])) { q = j; kq = kj; } } if (kq > k || (kq === k && V[q] >= x)) break; K[i] = kq; V[i] = V[q]; i = q; }
+    K[i] = k; V[i] = x; return top;
+  }
+}
+
 /**
  * Sieć kanałów na siatce węzłów. Węzeł to blok W×W pól, więc kanały o szerokości W nigdy nie zachodzą na siebie częściowo.
  * „Zasięg” węzła: ile pól poza blokiem zajmuje element w tym miejscu
@@ -57,7 +71,7 @@ export class Net {
   /** sąsiedzi każdego węzła, -1 poza siatką */ private readonly next: Int32Array;
   /** trasy, które mieszczą się w jednym polu */ private readonly single = new Map<number, Route>();
   private used: number[] = [];
-  private dist = new Float64Array(0); private prev = new Int32Array(0); private heapK = new Float64Array(1 << 14); private heapV = new Int32Array(1 << 14);
+  private dist = new Float64Array(0); private prev = new Int32Array(0); /** kolejka szukania i kolejka odległości liczonych wstecz od wtyczki */ private readonly ahead = new Heap(); private readonly behind = new Heap();
   /** tablice robocze szukania, używane wciąż od nowa */ private readonly stepK: Float64Array; private readonly passQ: Int8Array; private readonly passK: Float64Array;
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
@@ -202,12 +216,7 @@ export class Net {
     const goal = new Map<number, number>(), endCost = c.ends.map(e => { let k = e.cost + this.gate(e.n, w); for (const n of e.over) k += this.under(n, w); return k; }); c.ends.forEach((e, i) => { const o = goal.get(e.n); if (o === undefined || endCost[o] > endCost[i]) goal.set(e.n, i); });
     const goalAt = new Int32Array(N).fill(-1); goal.forEach((i, n) => { goalAt[n] = i; });
     const startOf = new Map<number, number>(); c.starts.forEach((e, i) => { const o = startOf.get(e.n); if (o === undefined || c.starts[o].cost > e.cost) startOf.set(e.n, i); });
-    let heapK = this.heapK, heapV = this.heapV, size = 0;
-    const push = (k: number, v: number) => {
-      if (size === heapK.length) { const a = new Float64Array(size * 2), b = new Int32Array(size * 2); a.set(heapK); b.set(heapV); heapK = this.heapK = a; heapV = this.heapV = b; }
-      let i = size++; while (i) { const p = (i - 1) >> 1; if (heapK[p] < k || (heapK[p] === k && heapV[p] <= v)) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = k; heapV[i] = v;
-    };
-    const pop = () => { const v = heapV[0], n = --size; if (n) { const k = heapK[n], x = heapV[n]; let i = 0; for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && (heapK[q + 1] < heapK[q] || (heapK[q + 1] === heapK[q] && heapV[q + 1] < heapV[q]))) q++; if (heapK[q] > k || (heapK[q] === k && heapV[q] >= x)) break; heapK[i] = heapK[q]; heapV[i] = heapV[q]; i = q; } heapK[i] = k; heapV[i] = x; } return v; };
+    const ahead = this.ahead, behind = this.behind; ahead.size = behind.size = 0;
     const okAll = (l: string[] | undefined) => !l || l.every(o => o === c.id || this.compat(c.id, o));
     const can = (n: number) => this.avail[n] === 1 && !this.extra[n] && !ban.has(n) && (!this.wound[n] || this.passes([...this.nodeCables.get(n)!.filter(q => q !== this.winder.get(n)!.id), c.id], this.winder.get(n)!.room)) && !(c.avoid && c.avoid[n]);
     const open = new Uint8Array(N); for (let n = 0; n < N; n++) if (can(n)) open[n] = 1;
@@ -234,23 +243,25 @@ export class Net {
       if (!mask[m]) { for (const s of [(o + 1) & 3, (o + 3) & 3]) { const q = this.step(m, s); if (q >= 0 && this.busy[q]) k += w.near; } if (this.flown[m]) k += w.over; }
       return k;
     };
-    // najtańsza droga do wtyczki z prawdziwych kosztów kroków, liczona wstecz: dzięki niej szukanie nie zagląda w puste części blatu. Bok szpuli nie płaci za sąsiedztwo, więc przy szpulach też go nie liczymy
-    for (let n = 0; n < N; n++) if (h[n] < Infinity) { if (open[n]) push(h[n], n); else h[n] = Infinity; }
-    while (size) {
-      const top = heapK[0]; if (top >= best) break; const m = pop(); if (top > h[m]) continue;
-      for (let o = 0; o < 4; o++) {
-        const n = this.step(m, opp(o)); if (n < 0 || !open[n]) continue; const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o);
-        if (want.length && d < Infinity) d = Math.min(d, pitch * (w.len + (mask[n] & (1 << o) ? 0 : w.fresh)) + this.toll[m]);
-        if (top + d < h[n]) { h[n] = top + d; push(h[n], n); }
+    for (let n = 0; n < N; n++) if (h[n] < Infinity) { if (open[n]) behind.push(h[n], n); else h[n] = Infinity; }
+    /** Najtańsza droga z x do wtyczki, z prawdziwych kosztów kroków: dzięki niej szukanie nie zagląda w puste części blatu. Liczona wstecz i tylko tak daleko, jak ktoś pyta. Bok szpuli nie płaci za sąsiedztwo, więc przy szpulach też go nie liczymy. */
+    const left = (x: number): number => {
+      while (behind.size && behind.k[0] < h[x]) {
+        const top = behind.k[0]; if (top >= limit) break; const m = behind.pop(); if (top > h[m]) continue;
+        for (let o = 0; o < 4; o++) {
+          const n = this.step(m, opp(o)); if (n < 0 || !open[n]) continue; const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o);
+          if (want.length && d < Infinity) d = Math.min(d, pitch * (w.len + (mask[n] & (1 << o) ? 0 : w.fresh)) + this.toll[m]);
+          if (top + d < h[n]) { h[n] = top + d; behind.push(h[n], n); }
+        }
       }
-    }
-    size = 0;
+      return h[x];
+    };
     /** Krok z n w stronę o; f to wolne pola od ostatniego kształtu. */
     const go = (from: number, base: number, n: number, o: number, f: number, layer: number) => {
       const i = n * 4 + o; let d = steps4[i]; if (d !== d) d = steps4[i] = stepCost(n, o); if (d === Infinity) return;
       const m = this.next[i], v = layer % VV, lay = v < c.via.length && m === c.via[v] ? layer + 1 : layer, k = base + d;
       const st = (((lay * N + m) * 4 + o) * F) + (f > rmax ? rmax : f < -rmax ? -rmax : f) + rmax;
-      const t = k + h[m]; if (k < dist[st] - 1e-9 && t < best) { dist[st] = k; prev[st] = from; if (laid.size) laid.delete(st); push(t, st); }
+      if (k >= dist[st] - 1e-9) return; const t = k + left(m); if (t < best) { dist[st] = k; prev[st] = from; if (laid.size) laid.delete(st); ahead.push(t, st); }
     };
     /** Szpule postawione po drodze do danego stanu. */
     const laid = new Map<number, Laid>(), deep = this.pack.spool?.depth ?? 0;
@@ -281,8 +292,8 @@ export class Net {
       const p = Math.floor(layer / VV); if (p >= want.length || W !== 1 || c.area > this.cap || base + want[p].n * low >= best) return;
       const q = spot(p, first, o); if (!q) return; let v = layer % VV; for (const m of q.l.run) if (v < c.via.length && m === c.via[v]) v++;
       const { run } = q.l, last = run[run.length - 1], st = (((((p + 1) * VV + v) * N + last) * 4 + o) * F) + rmax - 1, k = base + q.k;
-      if (k >= dist[st] - 1e-9 || k + h[last] >= best) return;
-      dist[st] = k; prev[st] = from; laid.set(st, q.l); push(k + h[last], st);
+      if (k >= dist[st] - 1e-9 || k + left(last) >= best) return;
+      dist[st] = k; prev[st] = from; laid.set(st, q.l); ahead.push(k + h[last], st);
     };
 
     for (const [n, ci] of startOf) {
@@ -325,9 +336,9 @@ export class Net {
       passK[i] = cost; return q;
     };
     let steps = 0;
-    while (size) {
-      const key = heapK[0]; if (key >= best) break;
-      const st = pop(), top = dist[st]; if (want.length && ++steps > PATIENCE * N) break;
+    while (ahead.size) {
+      const key = ahead.k[0]; if (key >= best) break;
+      const st = ahead.pop(), top = dist[st]; if (want.length && ++steps > PATIENCE * N) break;
       const f = st % F - rmax; let r = (st / F) | 0; const din = r & 3; r >>= 2; const n = r % N, layer = (r / N) | 0; if (key > top + h[n] + 1e-9) continue;
       const back = opp(din);
       // koniec trasy
