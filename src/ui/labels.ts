@@ -20,25 +20,28 @@ const cut = (a: [number, number, number, number], b: [number, number, number, nu
 
 /**
  * Rozstawia numery części. Numer zostaje na części, gdy mieści się na niej i nie zasłania otworu. W przeciwnym razie staje obok, w najbliższym wolnym miejscu, z linią do swojej części.
- * holes: otwory na wkręty i łączniki, nigdy nie zasłaniane; busy: cudzy sprzęt i kable, omijane, jeśli się da; area: kadr; far: najdłuższa linia. Z podanym far numer, dla którego nie ma miejsca w pobliżu, znika zamiast zasłaniać rysunek; wraca po powiększeniu.
+ * holes: otwory na wkręty i łączniki, nigdy nie zasłaniane; busy: cudzy sprzęt i kable, omijane, jeśli się da; area: kadr; far: najdłuższa linia. Z podanym far numer, dla którego nie ma miejsca w pobliżu, znika zamiast zasłaniać rysunek; wraca po powiększeniu. Z all nie znika żaden: dla takiego numeru szukamy miejsca w całym kadrze, z linią dowolnej długości.
  */
-export function placeTags(tags: Tag[], o: { holes: Box[]; busy: Box[]; area: Box; gap: number; far?: number }): Placed[] {
+export function placeTags(tags: Tag[], o: { holes: Box[]; busy: Box[]; area: Box; gap: number; far?: number; all?: boolean }): Placed[] {
   const done: { t: Tag; p: Placed; b: Box }[] = [], put = (t: Tag, x: number, y: number, line: Placed['line']) => done.push({ t, p: { id: t.id, x, y, line }, b: { x: x - t.w / 2, y: y - t.h / 2, w: t.w, h: t.h } }), at = (t: Tag, x: number, y: number): Box => ({ x: x - t.w / 2, y: y - t.h / 2, w: t.w, h: t.h });
   const out = tags.filter(t => { const b = at(t, ...t.at); if (!t.body.some(q => inside(b, q)) || o.holes.some(h => hit(b, h)) || !inside(b, o.area) || done.some(d => hit(b, grow(d.b, o.gap)))) return true; put(t, ...t.at, null); return false; });
   // najpierw części przy krawędziach skupiska: ich etykiety mają najbliżej na zewnątrz
   const mid = [0, 1].map(i => out.reduce((a, t) => a + t.at[i], 0) / (out.length || 1)); out.sort((a, b) => Math.hypot(b.at[0] - mid[0], b.at[1] - mid[1]) - Math.hypot(a.at[0] - mid[0], a.at[1] - mid[1]));
   for (const t of out) {
-    let best: { x: number; y: number; line: Placed['line'] } | null = null, bc = Infinity; const dx = t.w / 3, dy = t.h / 2, reach = 7 * t.h, X = t.body.map(b => b.x), Y = t.body.map(b => b.y), R = t.body.map(b => b.x + b.w), B = t.body.map(b => b.y + b.h);
-    const lo = [Math.max(o.area.x + t.w / 2, Math.min(...X) - reach), Math.max(o.area.y + t.h / 2, Math.min(...Y) - reach)], hi = [Math.min(o.area.x + o.area.w - t.w / 2, Math.max(...R) + reach), Math.min(o.area.y + o.area.h - t.h / 2, Math.max(...B) + reach)];
+    let best: { x: number; y: number; line: Placed['line'] } | null = null, bc = Infinity; const dx = t.w / 3, dy = t.h / 2, X = t.body.map(b => b.x), Y = t.body.map(b => b.y), R = t.body.map(b => b.x + b.w), B = t.body.map(b => b.y + b.h);
+    // najpierw w pobliżu części; drugi przebieg (all) obejmuje cały kadr i nie ogranicza linii
+    for (const [reach, most] of (o.all ? [[7 * t.h, o.far], [Infinity, undefined]] : [[7 * t.h, o.far]]) as [number, number | undefined][]) {
+    if (best) break; const lo = [Math.max(o.area.x + t.w / 2, Math.min(...X) - reach), Math.max(o.area.y + t.h / 2, Math.min(...Y) - reach)], hi = [Math.min(o.area.x + o.area.w - t.w / 2, Math.max(...R) + reach), Math.min(o.area.y + o.area.h - t.h / 2, Math.max(...B) + reach)];
     for (let y = lo[1]; y <= hi[1] + 1e-6; y += dy) for (let x = lo[0]; x <= hi[0] + 1e-6; x += dx) {
       const b = at(t, x, y), roomy = grow(b, o.gap); if (o.holes.some(h => hit(b, h)) || done.some(d => hit(roomy, d.b))) continue;
       // koniec linii: najbliższe miejsce na części, trochę w głąb, żeby było widać, której dotyczy
       let line: [number, number, number, number] = [x, y, x, y], far = Infinity; for (const q of t.body) { const ix = q.w * 0.3, iy = q.h * 0.3, px = clamp(x, q.x + ix, q.x + q.w - ix), py = clamp(y, q.y + iy, q.y + q.h - iy), d = Math.hypot(px - x, py - y); if (d < far) { far = d; line = [x, y, px, py]; } }
-      let c = far; if (c >= bc || (o.far && far > o.far)) continue;
+      let c = far; if (c >= bc || (most && far > most)) continue;
       for (const s of tags) { if (s === t) { if (s.body.some(q => hit(b, q))) c += 3 * t.h; continue; } if (s.body.some(q => hit(b, q))) c += (o.far ? 2 : 12) * t.h; else if (s.body.some(q => crosses(line, q))) c += 3 * t.h; }
       for (const q of o.busy) if (hit(b, q)) { c += 2 * t.h; break; }
       for (const d of done) { if (crosses(line, grow(d.b, o.gap / 2))) c += 30 * t.h; if (d.p.line && (cut(line, d.p.line) || crosses(d.p.line, roomy))) c += 20 * t.h; }
       if (c < bc) { bc = c; best = { x, y, line }; }
+    }
     }
     if (best) put(t, best.x, best.y, best.line); else if (!o.far) put(t, clamp(t.at[0], o.area.x + t.w / 2, o.area.x + o.area.w - t.w / 2), clamp(t.at[1], o.area.y + t.h / 2, o.area.y + o.area.h - t.h / 2), null);
   }

@@ -22,7 +22,7 @@ Stan na 2026-12-25.
   Wybrane urządzenie zostawia na rysunku i w 3D tylko swoje kable, a wybrany kabel tylko siebie. Bez wyboru widać wszystkie.
   W 3D ten krok patrzy z góry przez przezroczysty blat. Przed policzeniem układu kable biegną poglądowo (`draftShapes`), a sprzęt pod blatem stoi w miejscu wstępnym; po policzeniu widać prawdziwe trasy bez płytek i kanałów.
   Zmiana samego celu zostawia wymiary wpisane przez użytkownika. Przejście z prądu na sygnał i odwrotnie pyta o nowy cel.
-- Rzadziej potrzebne ustawienia są zwinięte pod jednym „Więcej ustawień” na krok: w Kablach wspólne prowadnice i plecionki, zasady układania i obszary do omijania, w Spodzie blatu siatka i wymiary drukarki. Porty, waga i moc są pod „Więcej” przy urządzeniu.
+- Rzadziej potrzebne ustawienia są zwinięte pod jednym „Więcej ustawień” na krok: w Kablach wspólne prowadnice i plecionki, zasady układania i obszary do omijania, w Spodzie blatu siatka i wymiary drukarki. Sam wybór drukarki stoi na górze kroku Spód blatu, a Układ mówi, pod jaką są części. W calach pola i wymiary pokazują ułamki do 1/16 („47 1/4”) i tak można je wpisywać; wymiary drukarki i długości części zostają w mm. Porty, waga i moc są pod „Więcej” przy urządzeniu.
 - Układ pokazuje wynik, błędy i ostrzeżenia. Lista kabli z długościami, zmiana układu (warianty, miejsce listwy i zasilaczy, prowadnice, plecionki) i uwagi są zwinięte, a wskazanie czegoś na rysunku samo otwiera właściwą listę.
 - Na telefonie działa wszystko, także edycja i Cofnij.
 
