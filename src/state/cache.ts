@@ -29,6 +29,10 @@ async function find(sig: string) {
 export function recall(sig: string): Promise<SolveResult | null> | null {
   if (!on()) return null; return Promise.race([find(sig).catch(() => null), new Promise<null>(ok => setTimeout(() => ok(null), WAIT))]);
 }
+/** Usuwa zapamiętany układ, na przykład taki, którego nie dało się narysować. */
+export async function forget(sig: string): Promise<void> {
+  if (!on()) return; try { const db = await open(); try { await ask(db.transaction(STORE, 'readwrite').objectStore(STORE).delete(idOf(sig))); } finally { db.close(); } } catch { /* nie ma czego usuwać */ }
+}
 export async function remember(sig: string, result: SolveResult): Promise<void> {
   if (!on()) return;
   try {

@@ -72,7 +72,7 @@ export interface Project {
   version: 2; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
   avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
   /** odcisk układu, który wybrała osoba (`layoutPrint`); brak: najlepszy znaleziony */ chosen?: string;
-  /** układ i siatka, przy których ostatnio coś odhaczono */ built?: { layout: string; lean: boolean };
+  /** układ i siatka, przy których ostatnio coś odhaczono */ built?: { layout: string; lean: boolean; /** tego układu już nie ma i użytkownik o tym wie */ gone?: true };
 }
 
 export interface Issue {

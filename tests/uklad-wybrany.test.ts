@@ -62,7 +62,7 @@ describe('wybór wariantu w karcie', () => {
     jobs = []; mem = new Map(); slow = null; vi.resetModules();
     const ls = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => ls.set(k, v), removeItem: (k: string) => ls.delete(k) });
     vi.stubGlobal('Worker', class { onmessage?: (e: unknown) => void; dead = false; constructor() { jobs.push(this); } postMessage() {} terminate() { this.dead = true; } });
-    vi.doMock('../src/state/cache', () => ({ recall: (s: string) => (slow ? new Promise(ok => slow!.push(ok)) : mem.has(s) ? Promise.resolve(mem.get(s)) : null), remember: async (s: string, r: SolveResult) => { mem.set(s, r); } }));
+    vi.doMock('../src/state/cache', () => ({ recall: (s: string) => (slow ? new Promise(ok => slow!.push(ok)) : mem.has(s) ? Promise.resolve(mem.get(s)) : null), remember: async (s: string, r: SolveResult) => { mem.set(s, r); }, forget: async (s: string) => { mem.delete(s); } }));
   });
   afterEach(() => { vi.doUnmock('../src/state/cache'); vi.unstubAllGlobals(); vi.resetModules(); });
   const tab = async () => { const m = await import('../src/state/store'); return { ...m, s: () => m.useStore.getState() }; }, answer = (r = base) => jobs.at(-1)!.onmessage!({ data: { type: 'done', result: r } }), settle = () => new Promise(r => setTimeout(r, 0));
@@ -91,14 +91,28 @@ describe('wybór wariantu w karcie', () => {
     a.backToBuilt(); await settle(); expect(a.s().project.desk.width).toBe(desk.desk.width); expect(a.s().variant).toBe(1); expect(a.s().project.progress).toEqual(done); expect(jobs).toHaveLength(2);
     a.s().undo(); expect(a.s().project.desk.width).toBe(desk.desk.width + 100); expect(a.s().project.progress).toEqual(done);
   });
+  it('o brakującym układzie mówi raz, a po zmianie biurka przez użytkownika wcale', async () => {
+    const a = await tab(), other = { ...base, solutions: [one] }, p: Project = { ...copy(desk), built: { layout: layoutPrint(two), lean: false } }, again = () => { mem.clear(); a.s().set({ warn: null }); a.s().load(readProject(copy(a.s().project))); a.s().solve(); };
+    a.s().load(p); a.s().solve(); answer(other); expect(a.s().warn).toBe('moved'); again(); answer(other); expect(a.s().warn).toBeNull();
+    // znalazł się, więc następny brak to znowu nowość
+    again(); answer(); expect(a.s().project.built).toEqual(p.built); a.s().edit(q => ({ ...q, desk: { ...q.desk, width: 1500 } })); a.s().solve(); answer(other); expect(a.s().warn).toBeNull(); again(); answer(other); expect(a.s().warn).toBeNull();
+    a.s().mark('snap', 'printed', 1); expect(a.s().project.built!.gone).toBeUndefined();
+  });
+  it('nowy wynik zeruje krok otwarty na poprzednim', async () => {
+    const a = await tab(); a.s().load(copy(desk)); a.s().solve(); answer(); a.s().choose(1); a.s().mark(step(desk, two), 'mounted', 1); a.s().edit(q => ({ ...q, desk: { ...q.desk, width: 1500 } })); a.s().solve(); answer({ ...base, solutions: [one] });
+    a.backToBuilt(); a.s().set({ stepId: 'plates-0' }); await settle(); expect([a.s().variant, a.s().stepId]).toEqual([1, null]);
+  });
+  it('układ, który wywrócił widok, jest liczony od nowa', async () => {
+    const a = await tab(); a.s().load(copy(desk)); a.s().solve(); answer(); a.s().choose(1); expect(mem.size).toBe(1); await a.dropResult(); expect(mem.size).toBe(0); a.s().load(copy(a.s().project)); a.s().solve(); expect(jobs).toHaveLength(2);
+  });
   it('droga powrotu działa też po odświeżeniu, a bez niej nie ma dokąd wracać', async () => {
     const a = await tab(), p: Project = { ...copy(desk), chosen: layoutPrint(two), built: { layout: layoutPrint(two), lean: two.lean } }; a.s().load(p); a.s().solve(); answer();
     a.s().edit(q => ({ ...q, desk: { ...q.desk, width: q.desk.width + 100 } })); a.s().solve(); answer({ ...base, solutions: [one] }); a.backToBuilt(); await settle(); expect([a.s().project.desk.width, a.s().variant]).toEqual([desk.desk.width, 1]);
     a.s().load({ ...copy(p), name: 'x' }); a.s().edit(q => ({ ...q, desk: { ...q.desk, width: 1000 } })); a.backToBuilt(); expect(a.s().project.desk.width).toBe(1000);
   });
   it('pierwszy krok odhaczony po nowemu usuwa dawne odhaczenia, a wydruki zostają', async () => {
-    const a = await tab(); a.s().load({ ...copy(desk), progress: { 'krok:plates-0': { printed: 0, mounted: 1 }, snap: { printed: 4, mounted: 0 } } }); a.s().solve(); answer(); const k = step(desk, one); expect(a.s().project.progress[k]).toBeUndefined();
-    a.s().mark(k, 'mounted', 1); expect(Object.keys(a.s().project.progress).sort()).toEqual([k, 'snap'].sort());
+    const a = await tab(); a.s().load({ ...copy(desk), progress: { 'krok:plates-0': { printed: 0, mounted: 1 }, snap: { printed: 4, mounted: 2 } } }); a.s().solve(); answer(); const k = step(desk, one); expect(a.s().project.progress[k]).toBeUndefined();
+    a.s().mark(k, 'mounted', 1); expect(Object.keys(a.s().project.progress).sort()).toEqual([k, 'snap'].sort()); expect(a.s().project.progress.snap).toEqual({ printed: 4, mounted: 0 });
   });
   it('puste biurko w późniejszym kroku wraca do sprzętu', async () => {
     const a = await tab(); a.s().load(copy(desk)); a.s().set({ step: 'layout', view: 'bottom' }); a.s().load(freshProject()); expect([a.s().step, a.s().view]).toEqual(['devices', 'top']);

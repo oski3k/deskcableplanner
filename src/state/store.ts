@@ -2,11 +2,11 @@ import { create } from 'zustand';
 import { dropRefs, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear, routable } from '../data/guide';
 import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
-import { isOldStep, isStep, layoutPrint } from '../engine/imprint';
+import { isOldTick, isStep, layoutPrint } from '../engine/imprint';
 import { wired } from '../engine/outlets';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
-import { recall, remember } from './cache';
+import { forget, recall, remember } from './cache';
 import { decodeProject, readProject } from './io';
 import { keyOf, mark as newMark, read, relabel, seal, setAside, shelf, shelve, stampOf, unshelve, write, type From, type Kept } from './shelf';
 
@@ -82,9 +82,12 @@ export const useStore = create<State>((set, get) => ({
     set({ running: true, progress: 0, step: stay ? step : 'layout', view: stay ? view : 'bottom', sel: null, tool: 'select' });
     const stop = () => { worker?.terminate(); worker = null; };
     const done = (result: SolveResult) => {
-      const now = get().project, found = at(result, now.built?.layout) >= 0, lost = opened === sig && !!now.built && !found; opened = null;
-      if (found && signature(now) === sig) site = now;
-      set({ running: false, result, solvedFor: sig, variant: pick(result, now), ...(lost && !get().warn ? { warn: 'moved' } as const : {}) });
+      const now = get().project, found = at(result, now.built?.layout) >= 0, same = signature(now) === sig, lost = opened === sig && !!now.built && !found && !now.built.gone; opened = null;
+      if (found && same) site = now;
+      // o brakującym układzie mówimy raz, a po zmianie biurka przez użytkownika wcale: to widać w Montażu
+      if (now.built && same && !found !== !!now.built.gone) { const { gone: _, ...b } = now.built, q = tag({ ...now, built: found ? b : { ...b, gone: true as const } }, origin.get(now)); keep(now, q); if (found) site = q; set({ project: q }); }
+      // krok otwarty na poprzednim wyniku mógł znaczyć co innego, więc Montaż wybiera go od nowa
+      set({ running: false, stepId: null, result, solvedFor: sig, variant: pick(result, now), ...(lost && !get().warn ? { warn: 'moved' } as const : {}) });
     };
     const count = () => {
       worker = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
@@ -108,7 +111,7 @@ export const useStore = create<State>((set, get) => ({
   mark(key, field, n) {
     const s = get(), p = s.project, o = p.progress[key] ?? { printed: 0, mounted: 0 }, step = isStep(key), sol = n > 0 && s.solvedFor === signature(p) ? s.result?.solutions[s.variant] : null;
     // pierwszy krok odhaczony po nowemu kończy sprawę dawnych odhaczeń
-    const was = step && n > 0 ? Object.fromEntries(Object.entries(p.progress).filter(([k]) => !isOldStep(k))) : p.progress, q: Project = { ...p, progress: { ...was, [key]: { ...o, [field]: Math.max(0, n) } } };
+    const was = step && n > 0 ? Object.fromEntries(Object.entries(p.progress).filter(([k]) => !k.startsWith('krok:')).map(([k, v]) => [k, isOldTick(k, v) ? { ...v, mounted: 0 } : v])) : p.progress, q: Project = { ...p, progress: { ...was, [key]: { ...o, [field]: Math.max(0, n) } } };
     // budowany układ wskazują kroki, a dopóki żaden nie jest odhaczony, także wydrukowane części
     if (sol && (step || !Object.entries(p.progress).some(([k, v]) => isStep(k) && v.mounted))) { q.chosen = layoutPrint(sol); q.built = { layout: q.chosen, lean: withGrid(sol, p.rules.minimalGrid).lean }; site = q; }
     keep(p, q); set({ project: q });
@@ -195,6 +198,8 @@ const trail = (s: State): number | Project | null => {
   const b = s.project.built; if (!b) return null; const i = s.result && s.solvedFor === signature(s.project) ? at(s.result, b.layout) : -1; if (i >= 0) return i;
   return site && site.built?.layout === b.layout && lines.get(site) === lines.get(s.project) ? site : null;
 };
+/** Układ, na którym wywrócił się widok, nie może wrócić z pamięci po odświeżeniu. */
+export const dropResult = () => forget(savedAs(useStore.getState().project));
 export const useWayBack = () => useStore(s => trail(s) !== null);
 /** Wraca do budowanego układu. Zmiany biurka zrobione po drodze oddaje Cofnij. */
 export function backToBuilt() {
