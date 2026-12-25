@@ -4,6 +4,8 @@ import { buildGrid, gridKey, notchRect, OBSTACLE, OK, REMOVED, type Grid } from 
 import { bundleShape, cableShapes } from '../engine/paths';
 import { drawnAt } from '../engine/plugs';
 import { bounds, outline, toDesk, type Pt } from '../engine/shape';
+import { useStore } from '../state/store';
+import { bodies, cellBox, placeTags, type Box, type Placed, type Tag } from './labels';
 import type { Cell, Device, P3, PlacedDevice, Project, Rect, Solution } from '../engine/types';
 import type { SystemPack } from '../systems/types';
 import type { Proj } from './projection';
@@ -14,7 +16,7 @@ export interface DrawingProps {
   k: number;
   /** pod rysunkiem leży zdjęcie z modelu, więc rysujemy tylko opisy i pola do klikania */
   photo: boolean;
-  /** wydruk: wybrany kabel rysujemy na zdjęciu */ ink?: boolean;
+  /** wydruk: wybrany kabel rysujemy na zdjęciu */ ink?: boolean; /** kadr wydruku; numery części muszą się w nim zmieścić */ area?: Box; /** otwory na łączniki zaznaczone kółkami; bez podania: wszędzie poza krokiem z pokrywami */ rings?: boolean;
   ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null; from?: string | null; /** krok Kable: urządzenie, którego kable są teraz na liście */ focus?: string | null; /** tylko te kable, reszty nie ma na rysunku */ only?: Set<string> | null;
   /** desk: wymiary blatu; mesh: pola siatki do edycji; ports, rats: łączenie kabli; names: podpisy urządzeń; marks: obrysy i numery części; ghosts: sprzęt z drugiej strony blatu */
   /** układ nie nadąża za projektem, więc sprzęt stoi tam, gdzie go przesunięto */ loose?: boolean;
@@ -38,6 +40,13 @@ const chipW = (s: string, size: number, mono: boolean) => s.length * size * (mon
 export function Chip({ x, y, s, k, size = 12.5, dark, mono = true, style }: { x: number; y: number; s: string; k: number; size?: number; dark?: boolean; mono?: boolean; style?: CSSProperties }) {
   const f = size * k, w = chipW(s, f, mono); return <g className={`chip${dark ? ' dark' : ''}`} style={style}><rect x={x - w / 2} y={y - f * 0.85} width={w} height={f * 1.7} rx={f * 0.22} /><text className={mono ? 'num' : ''} x={x} y={y} fontSize={f}>{s}</text></g>;
 }
+/** Numer części. Gdy stoi obok niej, prowadzi do niej linia z kropką na końcu. */
+const TAG = 12, SMALL = 10;
+function Label({ o, k, size }: { o: Placed; k: number; size: number }) {
+  const l = o.line && `M${o.line.map(f1).join(' ')}`; return <g>{o.line && l && <><path className="lead case" d={l} /><path className="lead" d={l} /><circle className="lead-end" cx={o.line[2]} cy={o.line[3]} r={2.6 * k} /></>}<Chip x={o.x} y={o.y} s={o.id} k={k} size={size} /></g>;
+}
+/** Podpisy krawędzi biurka tam, gdzie nie ma miarki: na telefonie rysunek jest obrócony, a kadr bywa przycięty, więc strzałki mówią, w którą stronę jest dana krawędź. */
+export const Sides = ({ turn, bottom }: { turn: boolean; bottom: boolean }) => { const [a, b] = bottom ? ['right side', 'left side'] : ['left side', 'right side']; return <div className={`sides${turn ? ' turn' : ''}`}><span>{a}</span><span>{b}</span><span>{turn ? 'front edge' : 'front, you sit here'}</span>{turn && <span>rear edge</span>}</div>; };
 /** Linia wymiarowa między dwoma punktami blatu. */
 function Dim({ a, b, s, q, k, at = 0.5 }: { a: [number, number]; b: [number, number]; s: string; q: Proj; k: number; at?: number }) {
   const [x0, y0] = q.p(...a), [x1, y1] = q.p(...b), L = Math.hypot(x1 - x0, y1 - y0); if (L < 4 * k) return null; const nx = -(y1 - y0) / L * 5 * k, ny = (x1 - x0) / L * 5 * k, size = 12.5, w = chipW(s, size * k, true), flat = Math.abs(x1 - x0) > Math.abs(y1 - y0), tight = flat ? L < w + 8 * k : L < 34 * k, cx = x0 + (x1 - x0) * at, cy = y0 + (y1 - y0) * at;
@@ -90,7 +99,19 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
   const legs = pr.obstacles.filter(o => o.kind === 'leg').sort((a, b) => a.x - b.x), L = legs[0], R = legs[legs.length - 1], hole = [...D.cutouts].filter(c => c.round).sort((a, b) => a.x - b.x), yMid = H * 0.25, clearX = W * (q.bottom ? 0.36 : 0.64);
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;
   const tag = wire && (() => { const v = wire.l.filter(show), l = v.length ? v : wire.l, m = q.p(l[l.length >> 1][0], l[l.length >> 1][1]), s = need ? `${wire.c.name}, ${len(need)}` : wire.c.name, w = chipW(s, 13 * k, false) / 2 + 4 * k; return { s, x: Math.min(q.W - w, Math.max(w, m[0])), y: m[1] < q.H * 0.8 ? m[1] + 28 * k : m[1] - 28 * k }; })();
-  const mark = (id: string, r: { x: number; y: number; width: number; height: number }) => { const small = Math.min(r.width / (id.length * 0.62 + 0.8), r.height / 1.7) / k, size = Math.max(9, Math.min(q.turn ? 12 : 15, small)); return <Chip key={`t${id}`} x={r.x + r.width / 2} y={r.y + r.height / 2} s={id} k={k} size={size} />; };
+  // Położenie numerów liczymy dla powiększenia zaokrąglonego w górę, więc przy kółku myszy nie skaczą i nie liczą się co klatkę.
+  const step = useStore(o => o.stepId), rings = p.rings ?? step !== 'lids', kq = p.area ? k : 2 ** (Math.ceil(Math.log2(k) * 3) / 3), few = (sol && ids.size) || 0, big = q.turn && few > 8 ? SMALL : TAG;
+  const holes = useMemo((): { screws: [number, number][]; snaps: [number, number][] } => { if (!sol || !p.marks || !few) return { screws: [], snaps: [] }; const on = <T extends { id: string }>(l: T[]) => l.filter(o => ids.has(o.id)); return { screws: on(sol.plates).flatMap(x => x.screws.map(([a, b]) => q.p(g.ox + a * g.p, g.oy + b * g.p))), snaps: rings ? [...on(sol.channels), ...on(sol.spools), ...on(sol.holders)].flatMap(x => x.snaps.map(([a, b]) => q.p(g.ox + (a + 0.5) * g.p, g.oy + (b + 0.5) * g.p))) : [] }; }, [sol, p.marks, p.ids, q, g, rings]);
+  const tags = useMemo((): Placed[] => {
+    if (!sol || !p.marks || !few) return []; const size = big * kq, pad = 8 * kq, l: Tag[] = [], add = (id: string, body: Box[], at?: [number, number]) => l.push({ id, body, w: chipW(id, size, true), h: size * 1.7, at: at ?? [body.reduce((a, b) => a + b.x + b.w / 2, 0) / body.length, body.reduce((a, b) => a + b.y + b.h / 2, 0) / body.length] });
+    bodies(sol, g, q, ids).forEach(o => add(o.id, o.body));
+    for (const b of sol.bundles) if (ids.has(b.id)) { const e = b.path[b.path.length - 1], c = q.p(e[0], Math.min(e[1], H - 14 * kq)); add(b.id, [{ x: c[0] - 8, y: c[1] - 8, w: 16, h: 16 }]); }
+    const r = 7 * kq, dot = ([x, y]: [number, number]): Box => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r }), all = l.flatMap(t => t.body), x0 = Math.min(...all.map(b => b.x)), x1 = Math.max(...all.map(b => b.x + b.w));
+    // telefon przycina rysunek do części z kroku, więc numery trzymają się tego paska
+    const area = p.area ?? (q.turn ? { x: Math.max(-6 * kq, x0 - 24 * kq), y: 0, w: Math.min(q.W + 6 * kq, x1 + 24 * kq) - Math.max(-6 * kq, x0 - 24 * kq), h: q.H } : { x: -20 * kq, y: -30 * kq, w: q.W + 40 * kq, h: q.H + 34 * kq });
+    const busy: Box[] = [...devs.filter(x => seen(x.d.zone) && !ids.has(x.d.id)).map(x => ({ x: x.r.x, y: x.r.y, w: x.r.width, h: x.r.height })), ...sol.channels.filter(c => !ids.has(c.id)).flatMap(c => c.cells.map(v => cellBox(g, q, v))), ...(p.ink && p.cable ? wires.filter(w => w.id === p.cable).flatMap(w => w.l.filter((_, i) => i % 4 === 0).map(v => { const c = q.p(v[0], v[1]); return { x: c[0] - 4, y: c[1] - 4, w: 8, h: 8 }; })) : [])];
+    return placeTags(l, { holes: [...holes.screws, ...holes.snaps].map(dot), busy, area: p.area ? { x: area.x + pad, y: area.y + pad, w: area.w - 2 * pad, h: area.h - 2 * pad } : area, gap: (q.turn ? 2 : 4) * kq, far: q.turn && !p.area ? 44 * kq : undefined });
+  }, [sol, p.marks, p.ids, q, g, kq, holes, big, p.area, p.ink, p.cable, devs, wires]);
   // Zdjęcia i pola do klikania nie zależą od powiększenia, więc przy kółku myszy zostają bez zmian. Od nowa powstają tylko napisy i wymiary.
   const base = useMemo(() => <>
     {!photo && <><path className="mat" d={deskPath(pr, q)} /><Cells g={g} q={q} sol={sol} mesh={false} /></>}
@@ -109,14 +130,16 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
     {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > d.name.length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{d.name}</text>}</g>)}
     {p.marks && <g className="marks-g">
-      {sol?.plates.filter(x => ids.has(x.id)).map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), i = 1.5 * k; return <g key={x.id}><rect className="frame" x={r.x + i} y={r.y + i} width={r.width - 2 * i} height={r.height - 2 * i} rx={3 * k} />{x.screws.map(([a, b]) => { const c = q.p(g.ox + a * g.p, g.oy + b * g.p); return <circle key={`${a},${b}`} className="ring" cx={c[0]} cy={c[1]} r={(q.turn ? 4 : 6) * k} />; })}</g>; })}
+      {sol?.plates.filter(x => ids.has(x.id)).map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), i = 1.5 * k; return <g key={x.id}><rect className="frame" x={r.x + i} y={r.y + i} width={r.width - 2 * i} height={r.height - 2 * i} rx={3 * k} /></g>; })}
       {[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => <path key={x.c.id} className="frame dark" d={x.line} />)}
       {sol?.holders.filter(h => ids.has(h.id)).map(h => <rect key={h.id} className="frame dark" {...q.r(h.rect)} />)}
       {sol?.drops.filter(d => ids.has(d.id)).map(d => <rect key={d.id} className="frame dark" {...q.r(d.rect)} />)}
-      {sol?.plates.filter(x => ids.has(x.id)).map(x => mark(x.id, q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p })))}
-      {(() => { const l = [...[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => ({ id: x.c.id, x: x.at[0], y: x.at[1] })), ...[...(sol?.holders ?? []), ...(sol?.drops ?? [])].filter(h => ids.has(h.id)).map(h => { const r = q.r(h.rect); return { id: h.id, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), ...(sol?.bundles ?? []).filter(b => ids.has(b.id)).map(b => { const e = b.path[b.path.length - 1], c = q.p(e[0], Math.min(e[1], H - 14 * k)); return { id: b.id, x: c[0], y: c[1] }; })].map(o => ({ ...o, dy: 0 })); l.forEach((o, i) => { while (l.slice(0, i).some(b => Math.abs(b.x - o.x) < 34 * k && Math.abs(b.y + b.dy - o.y - o.dy) < 21 * k)) o.dy += 21 * k; }); return l.map(o => <Chip key={o.id} x={o.x} y={o.y + o.dy} s={o.id} k={k} size={12} />); })()}
+      {holes.screws.map(c => <circle key={c.join()} className="ring" cx={c[0]} cy={c[1]} r={(q.turn ? 4 : 6) * k} />)}
+      {holes.snaps.map(c => <circle key={c.join()} className="ring dark" cx={c[0]} cy={c[1]} r={(q.turn ? 3.5 : 5) * k} />)}
+      {tags.map(o => <Label key={o.id} o={o} k={k} size={big} />)}
     </g>}
-    {tag && !p.rats && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
+    {/* nazwa kabla stoi już w tytule kroku, a tu zasłaniałaby numery części */}
+    {tag && !p.rats && !p.ink && !step && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
     {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: x.d.name, wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
     {p.desk && !target && <g className="dims">
       <Dim q={q} k={k} a={[0, H * 0.07]} b={[W, H * 0.07]} s={len(W)} /><Dim q={q} k={k} a={[clearX, 0]} b={[clearX, H]} s={len(H)} at={q.turn ? 0.3 : 0.36} />

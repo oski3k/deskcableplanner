@@ -14,7 +14,7 @@ import { newId, useSolution, useStale, useStore, type View } from '../state/stor
 import { getSystem } from '../systems';
 import type { SceneOptions } from '../three/model';
 import type { Pick, World } from '../three/world';
-import { deskPath, Drawing } from './Drawing';
+import { deskPath, Drawing, Sides } from './Drawing';
 import { Switch } from './fields';
 import { useUnits } from './units';
 import { Icon } from './icons';
@@ -224,6 +224,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
           {top}
         </Drawing>
       </svg>
+      {!three && !ruler && (build || step === 'layout') && <Sides turn={turn} bottom={bottom} />}
       {hint && <p className="hint" role="status">{hint}</p>}
     </div>
     {bar && <div className="viewbar"><div role="group" aria-label="View">{views.map(([v, l]) => <button key={v} aria-pressed={view === v} disabled={v === '3d' && failed} onClick={() => set({ view: v })}>{l}</button>)}</div>{live && !build && !airy && step !== 'devices' && <Switch label="Lids" value={lids} set={v => set({ lids: v })} />}
