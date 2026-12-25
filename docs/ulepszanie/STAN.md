@@ -1,6 +1,10 @@
 # Autonomiczne ulepszanie: stan
 
-Gałąź `auto/ulepszenia`. Najwyżej 6 rund. **Teraz: runda 1.**
+Gałąź `auto/ulepszenia`. Jedna runda (użytkownik skrócił z 6 do 3, potem do 1). **Teraz: runda 1, poprawki A–D w toku.**
+
+## Gdzie jesteśmy
+
+Scalone na `auto/ulepszenia`: A (zakupy, wydruk, montaż), B (podpinanie, braki, monitory), C (formularze, siatka, podpisy), E (ochrona danych). W toku: D1 (szybkość), D2 (błędy silnika), poprawka E (linki nie wypychają biurek z listy), weryfikacja A, B, C i E. Narzędzia do podglądu i zasady dla wykonawców: `docs/ulepszanie/narzedzia/`.
 
 ## Punkt odniesienia
 

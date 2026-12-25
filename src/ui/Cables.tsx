@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { autowire } from '../data/autowire';
-import { addDevice, cableTemplate, connect, guessCable } from '../data/connect';
-import { cablesOf, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
+import { addDevice, cableTemplate, connect, guessCable, guessPorts } from '../data/connect';
+import { gaps } from '../data/gaps';
+import { cablesOf, fitting, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
 import { CABLES, DEVICES } from '../data/presets';
 import type { Cable, CableKind, Device, Project } from '../engine/types';
 import { useSolution, useStale, useStore } from '../state/store';
@@ -14,12 +15,14 @@ import { LengthPick, Notes } from './Place';
 import { Dash, Head, Item, upd } from './Steps';
 import { BundleBox, CableChannel, ChannelChoice } from './Wire';
 const kindOf = (id: string): CableKind => CABLES.find(x => x.id === id)!.kind;
-/** Drugi koniec kabla: najpierw sprzęt z biurka, potem to, co można od razu dodać. */
+/** Drugi koniec kabla: najpierw sprzęt z biurka, potem to, co można od razu dodać, a na końcu to, do czego ten kabel raczej nie pasuje. */
 function useEnds() {
   const pr = useStore(s => s.project);
-  return (d: Device, kind: CableKind, now?: string): [string, string, string?][] => {
-    const l = targets(pr, d, kind === 'power'), cur = pr.devices.find(o => o.id === now), here = 'You have', more = 'Add new';
-    return [...(cur && !l.includes(cur) ? [cur, ...l] : l).map((o): [string, string, string] => [o.id, o.name, here]), ...DEVICES.filter(x => x.id !== 'mat' && (x.group === 'power') === (kind === 'power')).map((x): [string, string, string] => [`+${x.id}`, x.name, more])];
+  return (d: Device, cable: string, now?: string): [string, string, string?][] => {
+    const power = kindOf(cable) === 'power', l = targets(pr, d, power), cur = pr.devices.find(o => o.id === now), here = 'You have', more = 'Add new', other = 'Something else';
+    const [good, rest] = fitting(d, l, cable), fresh = DEVICES.filter(x => x.id !== 'mat' && (x.group === 'power') === power).map((x): Device => ({ ...x.make(), id: `+${x.id}`, name: x.name, x: 0, y: 0 })), [add, never] = fitting(d, fresh, cable);
+    const opt = (list: Device[], group: string, pre = '') => list.map((o): [string, string, string] => [o.id, pre + o.name, group]);
+    return [...opt(cur && !good.includes(cur) ? [cur, ...good] : good, here), ...opt(add, more), ...opt(rest.filter(o => o !== cur), other), ...opt(never, other, 'New: ')];
   };
 }
 /** Dodaje sprzęt wybrany z grupy „Dodaj nowe”. */
@@ -44,7 +47,7 @@ function CableRow({ c, d }: { c: Cable; d: Device }) {
     <button className="line" aria-expanded={on} onClick={pick}><Dash c={c.color} /><span className="nm">{CABLES.find(x => x.id === tp)?.name ?? c.name} → {other?.name}</span><span className="in">{c.owned === null ? 'auto' : metres(c.owned)}</span></button>
     <Reveal open={on}>{() => <div className="cab-b">
     <Pick label="Which cable" value={want || tp} set={v => { if (v) type(v); }} options={[...(tp ? [] : [['', 'Own dimensions'] as [string, string]]), ...CABLES.map((x): [string, string] => [x.id, x.name])]} />
-    <div className="cab-to"><Pick label="Where to" value={want ? '' : to} set={v => { if (v) change({ to: v, cable: want || undefined }); }} options={want ? [['', 'Choose'], ...ends(d, kindOf(want))] : ends(d, c.kind, to)} /><LengthPick value={c.owned} set={(v, typed) => cb({ owned: v }, typed ? 'ol' : '')} /></div>
+    <div className="cab-to"><Pick label="Where to" value={want ? '' : to} set={v => { if (v) change({ to: v, cable: want || undefined }); }} options={want ? [['', 'Choose'], ...ends(d, want)] : ends(d, tp || guessPorts(d, d.ports.find(x => x.id === c[portOf(d)].port)!, other!, other!.ports.find(x => x.id === c[portOf(other!)].port)!), to)} /><LengthPick value={c.owned} set={(v, typed) => cb({ owned: v }, typed ? 'ol' : '')} /></div>
     {bad && <p className="wrong" role="alert">{bad}</p>}<Notes list={said} />
     <More title="Details" on={more} toggle={setMore}>
       <Txt label="Name" value={c.name} set={v => cb({ name: v }, 'n')} />
@@ -61,7 +64,7 @@ function NewCable({ d, close }: { d: Device; close: () => void }) {
   const pr = useStore(s => s.project), { edit, set } = useStore.getState(), ends = useEnds(), [cable, setCable] = useState(''), [bad, setBad] = useState<string | null>(null);
   const add = (v: string) => { if (!v) return; const a = ready(pr, v), b = a.p.devices.find(o => o.id === a.to)!, r = connect(a.p, { from: d.id, to: a.to, cable: cable || guessCable(d, b), owned: null }); if (!r.ok) { setBad(r.text); return; } edit(() => r.project); close(); set({ sel: { t: 'cable', id: r.id } }); if (r.notes.length) set({ msg: r.notes.join(' ') }); };
   return <div className="cab-new"><Pick label="Which cable" value={cable} set={v => { setCable(v); setBad(null); }} options={[['', 'Choose'], ...CABLES.map((x): [string, string] => [x.id, x.name])]} />
-    {cable && <Pick label="Where to" value="" set={add} options={[['', 'Choose'], ...ends(d, kindOf(cable))]} />}
+    {cable && <Pick label="Where to" value="" set={add} options={[['', 'Choose'], ...ends(d, cable)]} />}
     {bad && <p className="wrong" role="alert">{bad}</p>}<div className="form-end"><button className="quiet" onClick={close}>Cancel</button><button className="link" onClick={() => { close(); set({ tool: 'link', sel: null, view: 'top' }); }}>Pick ports on the drawing</button></div></div>;
 }
 const WIRELESS = ['keyboard', 'mouse', 'headphones'];
@@ -71,8 +74,7 @@ function DeviceCables({ d, next }: { d: Device; next: Device | null }) {
     {list.length > 0 && <ul className="cabs">{list.map(c => <CableRow key={c.id} c={c} d={d} />)}</ul>}
     {!list.length && <p className="note">{WIRELESS.includes(d.template) ? 'Wireless? Leave this empty.' : 'No cables here yet.'}</p>}
     {d.strip && <p className="note">This is the lead of the strip itself. Cables plugged into it are listed with their devices.</p>}
-    {!names.length && plan.notes.map((n, i) => <p className="note" key={i}>{n}</p>)}
-    {names.length > 0 && <div className="wire"><button className="second" onClick={() => edit(() => plan.project)}>Add the usual cables</button><ul>{names.map(c => <li key={c.id}>{c.name}</li>)}</ul></div>}
+    {names.length > 0 && <div className="wire"><button className="second" onClick={() => { edit(() => plan.project); if (plan.notes.length) set({ msg: plan.notes.join(' ') }); }}>Add the usual cables</button><ul>{names.map(c => <li key={c.id}>{c.name}</li>)}</ul></div>}
     {adding ? <NewCable d={d} close={() => setAdding(false)} /> : <div className="cab-end"><button className="quiet strong" onClick={() => setAdding(true)}>+ Add a cable</button>{next && <button className="second" onClick={() => set({ sel: { t: 'device', id: next.id }, tool: 'select' })}>Next one<Icon n="next" size={16} /></button>}</div>}
   </>;
 }
@@ -85,9 +87,11 @@ export function CablesStep() {
   const open = sel?.t === 'device' ? sel.id : cable ? (gear.find(d => d.id === last && cablesOf(pr, d).includes(cable)) ?? gear.find(d => cablesOf(pr, d).includes(cable)))?.id ?? null : null;
   useEffect(() => { if (open) setLast(open); }, [open]);
   useEffect(() => { if (!useStore.getState().sel && gear.length) set({ sel: { t: 'device', id: gear[0].id } }); }, []);
+  const missing = useMemo(() => gaps(pr), [pr]);
   const count = (n: number) => (!n ? 'no cables' : `${n} ${n === 1 ? 'cable' : 'cables'}`);
   return <>
-    <Head title="What connects to what?">{ownGear(pr).length ? 'The usual cables are already here. Click a cable to change where it goes or enter its length. With “auto” the app works out what to buy.' : 'Add devices in the Devices step first.'}</Head>
+    <Head title="What connects to what?">{ownGear(pr).length ? `${missing.length ? 'Not everything is connected yet: see the list below.' : 'The usual cables are already here.'} Click a cable to change where it goes or enter its length. With “auto” the app works out what to buy.` : 'Add devices in the Devices step first.'}</Head>
+    {missing.length > 0 && <section aria-label="Not connected yet"><h2>Not connected yet <span>{missing.length}</span></h2><ul className="issues">{missing.map((g, i) => <li key={i} className="warn"><details><summary><Icon n="warn" size={18} /><span>{g.text}</span></summary><div><button className="link" onClick={() => set({ sel: { t: 'device', id: g.device }, tool: 'select' })}>Show its cables</button></div></details></li>)}</ul></section>}
     <ul className="list" aria-label="Devices and their cables">{gear.map((d, i) => { const on = open === d.id; return <Item key={d.id} name={d.name} info={count(cablesOf(pr, d).length)} on={on} pick={() => set({ sel: on ? null : { t: 'device', id: d.id }, tool: 'select' })}>{() => <DeviceCables d={d} next={gear[i + 1] ?? null} />}</Item>; })}</ul>
     {tool === 'link' && <p className="note">Pick two port dots on the drawing. <button className="link" onClick={() => set({ tool: 'select' })}>Finish</button></p>}
     {pr.cables.length > 0 && <div className="mores"><More title="More settings" on={opts} toggle={setOpts}><div><More title="Shared channels and braids"><ChannelChoice /><BundleBox /></More>

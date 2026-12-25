@@ -1,4 +1,5 @@
 import type { SystemPack } from '../systems/types';
+import { straps } from './bom';
 import { buildGrid } from './grid';
 import { sideExit } from './ends';
 import { onRim } from './lengths';
@@ -11,12 +12,12 @@ export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'b
 
 const list = (ids: string[]) => ids.length > 8 ? `${ids.slice(0, 8).join(', ')}…` : ids.join(', ');
 /**
- * Strony biurka zawsze nazywamy oczami osoby siedzącej i dopowiadamy, gdzie to jest na rysunku od spodu.
- * Dzięki temu lewa i prawa nie zamieniają się po położeniu się pod biurkiem.
+ * Miejsce zawsze liczymy od krawędzi biurka, a strony nazywamy oczami osoby siedzącej.
+ * Rysunek bywa odbity i obrócony, więc tekst nie mówi, gdzie to jest na obrazku: krawędzie są na nim podpisane.
  */
 export function where(pr: Project, x: number, y: number): string {
   const left = x <= pr.desk.width / 2, d = left ? x : pr.desk.width - x;
-  return `${mm(d)} from the ${left ? 'left' : 'right'} desk edge and ${mm(y)} from the front (on the bottom-view drawing: on the ${left ? 'right' : 'left'})`;
+  return `${mm(d)} from the ${left ? 'left' : 'right'} desk edge and ${mm(y)} from the front edge`;
 }
 const join = (a: string, b: string, c: string = ''): string => (a + b + c);
 
@@ -29,19 +30,20 @@ const coilLine = (pr: Project, k: Coil, power: boolean, near: string): string =>
   return join(a, b, power ? ' Do not coil a power lead tightly, it can heat up.' : '');
 };
 
+/** Objaśnienie liter, tylko dla części, które są w tym układzie. */
+const letters = (s: Solution) => { const l: [unknown[], string][] = [[s.plates, 'P plates'], [s.channels, 'K channels'], [s.holders, 'U holders'], [s.spools, 'S spools'], [s.bundles, 'W braided sleeves'], [s.drops, 'Z cable drops to the floor or wall']]; return l.filter(q => q[0].length).map(q => q[1]).join(', '); };
 /** Czy płytki mają wspólny kawałek krawędzi. */
 const touch = (a: PlateInst, b: PlateInst) => { const x = Math.min(a.i + a.spec.nx, b.i + b.spec.nx) - Math.max(a.i, b.i), y = Math.min(a.j + a.spec.ny, b.j + b.spec.ny) - Math.max(a.j, b.j); return (x > 0 && y === 0) || (y > 0 && x === 0); };
 export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
   pr = wired(pr, s); const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
   const corner = (r: Rect) => where(pr, r.x + r.w / 2, r.y + r.d / 2);
-  const screws = s.plates.reduce((a, p) => a + p.screws.length, 0);
   out.push({ id: 'prep', phase: 'prepare', ids: [], cables: [], title: 'Prepare the parts and the space', lines: [
     'Print the test set first: two small plates, two snaps and a short channel. Check that everything fits together.',
     'Unplug everything. Clear the desk and, if you can, lay it upside down.',
-    'The drawings show the desk from below: the front edge is at the bottom and the left side of the desk is on the right of the drawing.',
-    'Label the prints with the numbers from the list: P plates, K channels, U holders, S spools. W is a braided sleeve.'] });
-  const coils = s.routes.filter(q => q.coil && !q.coil.spools.length).length;
-  if (coils) out[0].lines.push(`Have ${coils} hook-and-loop ${coils === 1 ? 'strap' : 'straps'} ready for the spare cable.`);
+    'The drawings show the desk from below, with its edges named. Left and right always mean your left and right when you sit at the desk.',
+    `Label the parts with the numbers from the list: ${letters(s)}.`] });
+  const ties = straps(s);
+  if (ties) out[0].lines.push(`Have ${ties} hook-and-loop ${ties === 1 ? 'strap' : 'straps'} ready.`);
   let first = true;
   for (let k = 0; k < s.plates.length; k += 6) {
     const part = s.plates.slice(k, k + 6), p = part[0], x0 = g.ox + p.i * g.p, y1 = g.oy + (p.j + p.spec.ny) * g.p, n = part.reduce((a, q) => a + q.screws.length, 0);
@@ -114,6 +116,5 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
   if (pr.desk.sitStand) last.push('Move the desk slowly through its full travel. No cable may tighten or snag.');
   last.push(pr.devices.some(d => d.strip) ? 'Finally, plug the power strip into the wall outlet.' : 'Finally, plug everything into the wall outlet.');
   out.push({ id: 'check', phase: 'check', ids: [], cables: [], title: 'Check and power up', lines: last });
-  void screws;
   return out;
 }

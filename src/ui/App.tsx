@@ -2,9 +2,10 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BRAND } from '../config/brand';
 import { freshProject, ownGear } from '../data/guide';
-import type { Solution } from '../engine/types';
-import { encodeProject, readProject } from '../state/io';
-import { openSample, signature, useSolution, useStale, useStore, type StepId } from '../state/store';
+import type { Project, Solution } from '../engine/types';
+import { encodeProject, LIMIT, readProject } from '../state/io';
+import { unreadable, type Kept } from '../state/shelf';
+import { earlier, KEPT, leftOut, openSample, reopen, settle, signature, useSolution, useStale, useStore, type StepId, type Warn } from '../state/store';
 import { getSystem } from '../systems';
 import { CablesStep as CablesPanel } from './Cables';
 import { Pills } from './fields';
@@ -12,12 +13,14 @@ import { useUnits } from './units';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
+import { partsCsv } from './shopping';
 import * as R from './Result';
 import * as S from './Steps';
 // Każda część sama słucha tego, czego potrzebuje, więc zmiana w stanie nie rysuje od nowa całego okna.
 const Plan = memo(PlanBody), AssemblyPanel = memo(R.AssemblyPanel), LayoutPanel = memo(R.LayoutPanel), PartsPage = memo(R.PartsPage), CablesStep = memo(CablesPanel), DevicesStep = memo(S.DevicesStep), DeskStep = memo(S.DeskStep);
 const save = (name: string, body: string, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'project';
+export const saveProject = (p: Project) => save(`${slug(p.name)}.${BRAND.fileExt}`, JSON.stringify(p, null, 1), 'application/json');
 const useNarrow = () => { const m = useRef(matchMedia('(max-width: 759px)')), [n, set] = useState(m.current.matches); useEffect(() => { const q = m.current, f = () => set(q.matches); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []); return n; };
 function About({ close }: { close: () => void }) {
   const pr = useStore(s => s.project), pack = getSystem(pr.system), ref = useRef<HTMLDialogElement>(null);
@@ -28,16 +31,21 @@ function About({ close }: { close: () => void }) {
     <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the test set first and check the fit.</li></ul>
     <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
+const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
 function Menu({ print, about }: { print: () => void; about: () => void }) {
-  const { unit } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
+  const { unit, metres } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
   useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) { e.stopImmediatePropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }; addEventListener('pointerdown', f); addEventListener('keydown', esc, true); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', esc, true); }; }, []);
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
   const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
-  const csv = (s: Solution) => { const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`; save(`${slug(pr.name)}-parts.csv`, '\ufeff' + [['Part', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers', 'Settings', 'Where', 'Author', 'Licence'], ...s.bom.map(r => [r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids.join(' '), r.info.settings.map(x => x.join('=')).join('; '), r.info.where, r.info.author, r.info.licence])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); };
-  const open = async (f?: File) => { if (!f) return; try { const p = readProject(JSON.parse(await f.text())); load(p); goTo(p.cables.length ? 'layout' : 'devices'); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
-  return <details className="menu" ref={ref}><summary>Project</summary><div className="pop">
-    <button onClick={act(() => { load(freshProject()); goTo('devices'); })}>New desk</button><button onClick={act(() => { openSample(); goTo('layout'); })}>Open the example</button><hr />
-    <button onClick={act(() => save(`${slug(pr.name)}.${BRAND.fileExt}`, JSON.stringify(pr, null, 1), 'application/json'))}>Save project</button><button onClick={act(() => file.current?.click())}>Load project</button><button onClick={act(() => void share())}>Copy link</button><hr />
+  const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres), 'text/csv');
+  const shown = (p: Project, kept: boolean, lost: string[] = []) => { goTo(p.cables.length ? 'layout' : 'devices'); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
+  const open = async (f?: File) => { if (!f) return; if (f.size > LIMIT) return set({ msg: 'This file is too large to be a project from this app.' }); try { const lost: string[] = [], p = readProject(JSON.parse(await f.text()), lost); shown(p, load(p), lost); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
+  const [old, setOld] = useState<Kept[]>([]), back = (k: Kept) => { try { const lost = reopen(k); shown(useStore.getState().project, false, lost); } catch { set({ msg: 'This desk could not be read.' }); } };
+  return <details className="menu" ref={ref} onToggle={() => { if (ref.current?.open) setOld(earlier()); }}><summary>Project</summary><div className="pop">
+    <button onClick={act(() => { const p = freshProject(); shown(p, load(p)); })}>New desk</button><button onClick={act(() => { const kept = openSample(); shown(useStore.getState().project, kept); })}>Open the example</button>
+    {old.length > 0 && <><hr /><p className="lab">Previous desks</p>{old.map(k => <button key={k.id} className="kept" onClick={act(() => back(k))}><span>{k.name || 'Unnamed desk'}</span><small>{new Date(k.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></button>)}</>}
+    {unreadable() && <button onClick={act(saveBroken)}>Download damaged project</button>}<hr />
+    <button onClick={act(() => saveProject(pr))}>Save project</button><button onClick={act(() => file.current?.click())}>Load project</button><button onClick={act(() => void share())}>Copy link</button><hr />
     <button disabled={!ready} onClick={act(() => csv(sol!))}>Download part list (CSV)</button><button disabled={!ready} onClick={act(print)}>Print list and instructions</button><hr />
     <div className="opts"><Pills label="Units" value={unit} set={v => set({ unit: v })} options={[['mm', 'mm'], ['in', 'inches']]} /></div>
     <button onClick={act(about)}>About and licences</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
@@ -64,7 +72,7 @@ function SubSteps() {
 /** Pierwsza wizyta: co to jest, co się wydarzy i dwa wyjścia. */
 function Intro() {
   const rows = [['Your desk', 'Click the devices you have. The usual cables are added for you.'], ['Layout', 'The app finds the routes and tells you which cable lengths to buy.'], ['Print and build', 'You get a list of parts to print and step-by-step instructions.']];
-  return <><S.Head title="Plan the cables under your desk">Under the desktop, in 3D-printed channels, on a Multiboard grid.</S.Head>
+  return <><S.Head title="Plan the cables under your desk">Under the desktop, in 3D-printed channels, on a Multiboard grid. You need a 3D printer, and you make the grid plates in MultiBuild’s own online generator.</S.Head>
     <ol className="intro">{rows.map(([a, b], i) => <li key={a}><i aria-hidden="true">{i + 1}</i><div><b>{a}</b><p>{b}</p></div></li>)}</ol></>;
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };
@@ -112,10 +120,19 @@ function Phone({ menu }: { menu: React.ReactNode }) {
     <PhaseNav className="tabbar" />
   </div>;
 }
+/** Komunikat, który czeka na decyzję. Zwykłe znikają same po chwili. */
+function Warning({ warn }: { warn: Warn }) {
+  const { set } = useStore.getState(), close = () => set({ warn: null });
+  if (warn === 'clash') return <div className="toast ask" role="alert"><span>This desk was also changed in another tab. The version you do not pick stays in the Project menu.</span><div><button className="act" onClick={() => settle(true)}>Keep this one</button><button className="act" onClick={() => settle(false)}>Use the other</button></div></div>;
+  const [text, label, go] = warn === 'unsaved' ? ['This browser cannot save your desk. Save it as a file before you close the page.', 'Save project', () => saveProject(useStore.getState().project)] as const
+    : warn === 'noroom' ? ['There is no room in this browser to keep your previous desk. Go back to it and save it as a file.', 'Go back', () => useStore.getState().undo()] as const
+    : ['Your last desk is damaged and could not be opened. You can download what is left of it.', 'Download', saveBroken] as const;
+  return <div className="toast ask" role="alert"><span>{text}</span><div><button className="act" onClick={() => { go(); close(); }}>{label}</button></div><button className="icon" aria-label="Close" onClick={close}><Icon n="close" /></button></div>;
+}
 export default function App() {
-  const s = useStore(), sol = useSolution(), stale = useStale(), narrow = useNarrow(), [printing, setPrinting] = useState<number | null>(null), [about, setAbout] = useState(false), { set, undo, redo, edit } = useStore.getState();
+  const s = useStore(), sol = useSolution(), stale = useStale(), narrow = useNarrow(), [job, setJob] = useState<{ sol: Solution; k: number } | null>(null), [about, setAbout] = useState(false), { set, undo, redo, edit } = useStore.getState();
   useEffect(() => { if (!s.msg) return; const h = setTimeout(() => set({ msg: null }), 7000); return () => clearTimeout(h); }, [s.msg]);
-  useEffect(() => { const f = () => setPrinting(null); addEventListener('afterprint', f); return () => removeEventListener('afterprint', f); }, []);
+  useEffect(() => { const f = () => setJob(null); addEventListener('afterprint', f); return () => removeEventListener('afterprint', f); }, []);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const inp = (e.target as HTMLElement).matches?.('input,select,textarea'), z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
@@ -129,7 +146,9 @@ export default function App() {
   }, []);
   // przycisk, który zniknął razem z krokiem, zabiera fokus; oddajemy go tytułowi, żeby Tab i czytnik ekranu szły dalej od nowej treści
   useEffect(() => { const a = document.activeElement; if (a && a !== document.body && a.getClientRects().length) return; const h = [...document.querySelectorAll<HTMLElement>('.app h1')].find(q => q.offsetParent); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [s.step, s.intro, s.running]);
-  const old = stale || !s.result, next = useNext(), print = () => { if (sol && !stale) setPrinting(0); }, menu = <Menu print={print} about={() => setAbout(true)} />;
+  const old = stale || !s.result, next = useNext(), print = () => { if (sol && !stale && !job) { set({ msg: null }); setJob({ sol, k: 0 }); } }, menu = <Menu print={print} about={() => setAbout(true)} />;
+  // wydruk należy do jednego układu: gdy ten się zmieni lub zniknie, przygotowanie się kończy
+  const paper = job && job.sol === sol && !stale ? job : null; useEffect(() => { if (!job || paper) return; setJob(null); if (!useStore.getState().msg) set({ msg: 'Printing stopped because the layout changed.' }); }, [job, paper]);
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`}>
     {narrow ? <Phone menu={menu} /> : <>
@@ -139,8 +158,8 @@ export default function App() {
       <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><p className="legal">Unofficial tool, not affiliated with MultiBuild.</p></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main><Plan bar={!s.intro} /></main></div>
       {s.step === 'parts' && <main className="scroll"><SubSteps /><PartsPage /></main>}
     </>}
-    {s.msg && <div className="toast" role="status">{s.msg}<button className="icon" aria-label="Close" onClick={() => set({ msg: null })}><Icon n="close" /></button></div>}
-    {printing !== null && <div className="toast" role="status">Preparing pictures for print<span className="mono">{Math.round(printing * 100)}%</span></div>}
+    {s.msg ? <div className="toast" role="status">{s.msg}<button className="icon" aria-label="Close" onClick={() => set({ msg: null })}><Icon n="close" /></button></div>
+      : paper ? <div className="toast" role="status">Preparing pictures for print<span className="mono">{Math.round(paper.k * 100)}%</span><button className="act" onClick={() => setJob(null)}>Cancel</button></div> : s.warn && <Warning warn={s.warn} />}
     {about && <About close={() => setAbout(false)} />}
-  </div>{printing !== null && sol && createPortal(<PrintSheet sol={sol} step={setPrinting} />, document.body)}</>;
+  </div>{paper && createPortal(<PrintSheet sol={paper.sol} step={k => setJob(j => j && { ...j, k })} fail={() => { setJob(null); set({ msg: 'The print could not be prepared. Please try again.' }); }} />, document.body)}</>;
 }

@@ -9,7 +9,8 @@ import { start } from './state/store';
 import './styles.css';
 import './drawing.css';
 import App from './ui/App';
+import Crash from './ui/Crash';
 
 document.title = BRAND.name;
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Crash><App /></Crash>);
 void start();

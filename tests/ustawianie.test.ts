@@ -3,6 +3,8 @@ import { Box3 } from 'three';
 import { arrangeIssues, besideMonitor, clash, clashParts, duplicate, facing, freeSpot, magnet, seatOf, settle, turned } from '../src/engine/arrange';
 import { device, emptyProject, cable } from '../src/data/sample';
 import { benchProject } from './biurko';
+import { addWired, freshProject } from '../src/data/guide';
+import { dropRefs } from '../src/data/connect';
 import { DEVICES } from '../src/data/presets';
 import { footprint, placeDevices, portWorld } from '../src/engine/devices';
 import { buildGrid, OBSTACLE } from '../src/engine/grid';
@@ -128,5 +130,31 @@ describe('nowe zachowania', () => {
       expect(b.min.x, `${t.id} ${rot}`).toBeGreaterThan(x0 - slack); expect(b.max.x, `${t.id} ${rot}`).toBeLessThan(x1 + slack); expect(b.min.y, `${t.id} ${rot}`).toBeGreaterThan(y0 - slack); expect(b.max.y, `${t.id} ${rot}`).toBeLessThan(y1 + slack);
       expect(b.max.z, t.id).toBeLessThan(p.desk.thickness + top + 6); expect(root.children.some(o => o.userData.arm === 'q')).toBe(!!d.arm);
     }
+  });
+});
+
+describe('monitory po dodaniu', () => {
+  const build = (width: number, list: string[]) => list.reduce((r, t) => { const a = addWired(r.p, t); return { p: a.project, notes: [...r.notes, ...a.notes] }; }, { p: { ...freshProject(), desk: { ...freshProject().desk, width } }, notes: [] as string[] });
+  const tops = (p: Project) => p.devices.filter(d => d.zone === 'top'), within = (p: Project, d: Device) => { const f = footprint(d); return d.x >= -0.5 && d.y >= -0.5 && d.x + f.w <= p.desk.width + 0.5 && d.y + f.d <= p.desk.depth + 0.5; };
+  const turn = (d: Device) => Math.min(d.rot, 360 - d.rot);
+  it('dwa monitory 610 mm obok siebie, lekko do osoby, w każdej kolejności i przy każdej szerokości', () => {
+    for (const w of [1400, 1600, 2000]) for (const l of [['laptop', 'dock', 'monitor', 'monitor'], ['dock', 'lamp', 'monitor', 'laptop', 'monitor'], ['monitor', 'speaker', 'speaker', 'router', 'monitor', 'dock']]) {
+      const { p, notes } = build(w, l), m = tops(p).filter(d => d.template === 'monitor').sort((a, b) => a.x - b.x), at = `${w} ${l}`;
+      for (const d of tops(p)) expect(within(p, d), `${at} ${d.name}`).toBe(true); for (const d of m) expect(turn(d), at).toBeLessThanOrEqual(20);
+      expect(mid(m[0])[0] + mid(m[1])[0], at).toBeCloseTo(w, -1); expect(Math.abs(mid(m[0])[1] - mid(m[1])[1]), at).toBeLessThan(2);
+      expect(codes(p), at).toEqual([]); expect(notes.join(), at).not.toMatch(/not enough room|no free spot/);
+    }
+  });
+  it('ruszony przez użytkownika sprzęt i monitor zostają na miejscu', () => {
+    const a = build(1600, ['lamp', 'monitor']).p, moved = { ...a, devices: a.devices.map(d => (d.template === 'lamp' ? { ...d, pinned: true, x: 700, y: 450 } : d)) }, b = addWired(moved, 'monitor').project;
+    expect(b.devices.find(d => d.template === 'lamp')).toMatchObject({ x: 700, y: 450 }); expect(codes(b)).toEqual([]);
+    const own = { ...a, devices: a.devices.map(d => (d.template === 'monitor' ? { ...d, pinned: true, x: 100, y: 450 } : d)) }, c = addWired(own, 'monitor').project; expect(c.devices.find(d => d.template === 'monitor')).toMatchObject({ x: 100, y: 450 });
+  });
+  it('wpisanie miejsca w polu liczbowym przypina sprzęt, a zmiana wymiarów nie', () => {
+    const a = build(1600, ['monitor']).p, edit = (q: Partial<Device>) => dropRefs(a, { ...a, devices: a.devices.map(d => (d.template === 'monitor' ? { ...d, ...q } : d)) }).devices.find(d => d.template === 'monitor')!;
+    expect(edit({ x: 100 }).pinned).toBe(true); expect(edit({ w: 540, x: 530 }).pinned).toBe(false);
+  });
+  it('gdy brakuje miejsca, nic nie wystaje za blat i aplikacja to mówi', () => {
+    for (const [w, n] of [[1000, 2], [1400, 3]]) { const { p, notes } = build(w, Array(n).fill('monitor')); for (const d of tops(p)) expect(within(p, d), `${w}`).toBe(true); expect(notes.join(), `${w}`).toContain('not enough room'); }
   });
 });

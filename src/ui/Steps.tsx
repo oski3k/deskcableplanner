@@ -79,7 +79,7 @@ export function DeskStep() {
     <Issues list={gridIssues(pr, g, pack)} />
     <div className="mores"><More title="More settings" on={open} toggle={v => { setOpen(v); if (!v && mesh) set({ mesh: false, tool: 'select' }); }}><div>
       <More title="Grid under the desk" on={mesh} toggle={v => set({ mesh: v, tool: 'select', sel: null, ...(v ? { view: 'bottom' } : {}) })}>
-        <p className="note">Plates cover the whole free underside. Remove the places where you do not want them.</p>
+        <p className="note">{pr.rules.minimalGrid ? 'Plates go only where channels and holders need them.' : 'Plates cover the whole free underside.'} Remove the places where you do not want them.</p>
         <div className="kinds" role="group" aria-label="Grid tools">{tools.map(([k, l]) => <button key={k} aria-pressed={tool === k} onClick={() => set({ tool: k, view: 'bottom' })}>{l}</button>)}</div>
         {pr.removed.length > 0 && <p className="note">{`Removed cells: ${pr.removed.length}.`} <button className="link" onClick={() => edit(p => ({ ...p, removed: [] }))}>Restore all</button></p>}
         <Seg label="Horizontal position" value={D.alignX} set={v => d({ alignX: v })} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} />
