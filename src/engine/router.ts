@@ -62,7 +62,7 @@ class Heap {
  * (-1 zwykły odcinek, 0 wycięcie boczne, 1 kształt L/T/X, r łuk C).
  */
 export class Net {
-  readonly mask: Uint8Array; readonly reach: Int8Array; readonly needC: Uint8Array; readonly extra: Uint8Array; readonly exits: Uint8Array;
+  readonly mask: Uint8Array; readonly reach: Int8Array; readonly needC: Uint8Array; readonly extra: Uint8Array; readonly exits: Uint8Array; /** wychodzi tędy kabel za gruby na wycięcie boczne, więc wylot musi zostać otwartym końcem */ private readonly thick: Uint8Array; private readonly slim: number;
   /** wyloty: ile kanałów i który (ostatni) potrzebuje, by to pole zostało puste */
   readonly mouths: Uint8Array; readonly mouthOf: Int32Array;
   nodeCables = new Map<number, string[]>(); edgeCables = new Map<number, string[]>(); edgeArea = new Map<number, number>();
@@ -77,7 +77,7 @@ export class Net {
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
     readonly cables: ReadonlyMap<string, Pick<RCable, 'd' | 'area'>>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
     const n = mx * my;
-    this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n);
+    this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n); this.thick = new Uint8Array(n); this.slim = Math.min(pack.channel.cutWidth - 1, pack.channel.cutHeight(pack.channel.heights[0]));
     this.flown = new Uint8Array(n); this.busy = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
     this.next = new Int32Array(n * 4); for (let q = 0; q < n; q++) for (let d = 0; d < 4; d++) { const i = q % mx + DX[d], j = ((q / mx) | 0) + DY[d]; this.next[q * 4 + d] = i < 0 || j < 0 || i >= mx || j >= my ? -1 : j * mx + i; }
     this.stepK = new Float64Array(n * 4); this.passQ = new Int8Array(n * 16); this.passK = new Float64Array(n * 16);
@@ -115,7 +115,7 @@ export class Net {
     if (routes.length !== was.length || routes.some((q, i) => q[0] !== was[i][0] || q[1] !== was[i][1])) { this.laid = routes; this.sound = this.lay(routes); } return this.sound;
   }
   private lay(routes: [string, Route][]): boolean {
-    for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.extra[n] = 0; this.wound[n] = 0; this.busy[n] = 0; }
+    for (const n of this.used) { this.mask[n] = 0; this.reach[n] = -1; this.needC[n] = 0; this.exits[n] = 0; this.thick[n] = 0; this.extra[n] = 0; this.wound[n] = 0; this.busy[n] = 0; }
     this.mouths.fill(0); this.flown.fill(0); this.winder.clear(); this.single.clear();
     this.used = []; this.nodeCables.clear(); this.edgeCables.clear(); this.edgeArea.clear();
     const touch = (n: number) => { this.used.push(n); };
@@ -125,7 +125,7 @@ export class Net {
       for (let k = 0; k < N.length; k++) {
         const n = N[k]; touch(n);
         const l = this.nodeCables.get(n); if (l) l.push(id); else { this.nodeCables.set(n, [id]); this.busy[n] = 1; }
-        if (k === 0 || k === N.length - 1) this.exits[n] = 1;
+        if (k === 0 || k === N.length - 1) { this.exits[n] = 1; if (c.d > this.slim) this.thick[n] = 1; }
         if (k + 1 < N.length) {
           const d = this.dirOf(n, N[k + 1]), e = this.edge(n, d);
           this.mask[n] |= 1 << d; this.mask[N[k + 1]] |= 1 << opp(d);
@@ -141,7 +141,7 @@ export class Net {
     }
     for (const n of this.nodeCables.keys()) {
       const q = this.wound[n] === 2 ? (straight(this.mask[n]) && !this.exits[n] ? 1 : null) : this.reachOf(this.mask[n], this.needC[n], this.exits[n] > 0);
-      if (q === null) { ok = false; this.reach[n] = this.pack.channel.arm; } else this.reach[n] = q;
+      if (q === null) { ok = false; this.reach[n] = this.pack.channel.arm; } else { this.reach[n] = q; if (q === 0 && this.thick[n]) ok = false; }
       if (this.needC[n] && POP[this.mask[n]] === 2) {
         const ds = [0, 1, 2, 3].filter(d => this.mask[n] & (1 << d));
         for (const s of this.sweep(n, ds[0], ds[1], this.needC[n])) if (s < 0 || !this.avail[s] || this.extra[s]) ok = false; else { this.extra[s] = 1; touch(s); }
@@ -308,7 +308,7 @@ export class Net {
         const nm = m0 | (1 << o), q = this.reachOf(nm, this.needC[n], true);
         if (q === null) continue;
         if (q === 0) { // wycięcie w istniejącym kanale
-          if (!c.canCut || !sideOpen(n, nm)) continue;
+          if (!c.canCut || this.thick[n] || !sideOpen(n, nm)) continue;
           let okc = true; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < 0) okc = false;
           if (!okc) continue;
           go(-1 - n, cost + w.cut, n, o, 0, lay);
@@ -328,7 +328,7 @@ export class Net {
         if (crossing) cost += w.cross;
       }
       const needR = Math.max(this.needC[n], turn ? c.needR : 0), q = this.wound[n] === 2 ? 1 : this.reachOf(nm, needR, this.exits[n] > 0);
-      if (q === null) return CLOSED;
+      if (q === null || (q === 0 && this.thick[n])) return CLOSED;
       if (turn) cost += w.bend;
       if (q === 0 && this.reach[n] < 0) cost += w.cut;
       if (q >= 0) {
@@ -350,7 +350,7 @@ export class Net {
         const m0 = mask[n], nm = m0 | (1 << back), q = this.reachOf(nm, this.needC[n], true);
         let extra = -1;
         if (q === -1) { if (f + W >= 0 && this.isOpen(this.step(n, din))) extra = awkward(c.ends[g], din, w); }
-        else if (q === 0 && c.canCut && f >= 0 && sideOpen(n, nm)) { extra = w.cut; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < 0) extra = -1; }
+        else if (q === 0 && c.canCut && !this.thick[n] && f >= 0 && sideOpen(n, nm)) { extra = w.cut; for (let d = 0; d < 4; d++) if (m0 & (1 << d) && this.clear(n, d) < 0) extra = -1; }
         if (extra >= 0) { const t = top + extra + endCost[g]; if (t < best) { best = t; bestS = st; bestZero = -1; found = true; } }
       }
       for (let o = 0; o < 4; o++) {
