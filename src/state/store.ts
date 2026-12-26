@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { dropRefs, fitDesk, followNames, onWall } from '../data/connect';
 import { freshProject, ownGear, routable } from '../data/guide';
-import { SAMPLE, isOldSample, sampleProject } from '../data/sample';
+import { SAMPLE, creatorProject, isOldSample, sampleProject } from '../data/sample';
 import { isOldTick, isStep, layoutPrint } from '../engine/imprint';
 import { wired } from '../engine/outlets';
 import type { WorkerOut } from '../engine/worker';
@@ -145,7 +145,7 @@ let saving: ReturnType<typeof setTimeout> | 0 = 0;
 const later = () => { clearTimeout(saving); saving = setTimeout(flush, 250); };
 const print = (p: Project) => JSON.stringify(readProject(JSON.parse(JSON.stringify(p))));
 /** Whether there is anything to protect: the untouched example and the empty starting desk can always be opened again. Nor is an untouched project from a link: a foreign site could push the user's work off the shelf with such ones. */
-const own = (p: Project) => { if (origin.get(p) === 'link') return false; const s = print({ ...p, chosen: undefined }); return s !== print(sampleProject()) && s !== print(freshProject()); };
+const own = (p: Project) => { if (origin.get(p) === 'link') return false; const s = print({ ...p, chosen: undefined }); return s !== print(sampleProject()) && s !== print(creatorProject()) && s !== print(freshProject()); };
 const keepOld = (line: string, p: Project) => { if (!own(p)) return false; const ok = shelve(line, p, origin.get(p)); if (ok === false) useStore.setState({ warn: 'noroom' }); return !!ok; };
 let told = false;
 const stamp = (rev: string) => { const from = origin.get(last); return { rev, line: lines.get(last)!, ...(from ? { from } : {}) }; };
@@ -216,6 +216,8 @@ export function backToBuilt() {
 
 /** Loads the example and remembers its version, so that the user's modifications are not later taken for the old example. */
 export const openSample = () => { write('sample', SAMPLE); return useStore.getState().load(sampleProject()); };
+/** Opens the creator's desk. */
+export const openCreator = () => useStore.getState().load(creatorProject());
 
 export const KEPT = 'Your previous desk is in the Project menu.';
 /** What to say about the cables that `readProject` rejected. */

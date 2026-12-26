@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshProject, routable } from '../src/data/guide';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { creatorProject, smallProject } from '../src/data/sample';
 import { hash, isStep, layoutPrint, mountKey, stepKeys } from '../src/engine/imprint';
 import { instructions } from '../src/engine/instructions';
 import { portIn, wired } from '../src/engine/outlets';
@@ -43,7 +43,7 @@ describe('fingerprint of a layout and a step', () => {
 describe('project', () => {
   it('carries the choice through a file and a link, and without it nothing changes', async () => {
     const p: Project = { ...desk, chosen: layoutPrint(two), built: { layout: layoutPrint(one), lean: true } }, q = readProject(copy(p)); expect([q.chosen, q.built]).toEqual([p.chosen, p.built]); expect((await decodeProject(await encodeProject(p))).chosen).toBe(p.chosen);
-    for (const o of [sampleProject(), freshProject()]) expect(Object.keys(readProject(copy(o)))).toEqual(Object.keys(o));
+    for (const o of [creatorProject(), freshProject()]) expect(Object.keys(readProject(copy(o)))).toEqual(Object.keys(o));
   });
   it.each([[5], [''], ['<b>'], [{}], ['x'.repeat(40)], [null]])('rejects the bad fingerprint %j', v => { const q = readProject({ ...copy(desk), chosen: v, built: { layout: v, lean: 'yes' } }); expect('chosen' in q || 'built' in q).toBe(false); });
   it('a cable with the id constructor does not get a socket from the prototype', () => {

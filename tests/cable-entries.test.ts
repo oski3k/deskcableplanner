@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleProject } from '../src/data/sample';
+import { creatorProject } from '../src/data/sample';
 import { buildGrid } from '../src/engine/grid';
 import { mouths, type Mouth } from '../src/engine/mouths';
 import { cableShapes } from '../src/engine/paths';
@@ -12,7 +12,7 @@ import { randomProject } from './helpers/random-desks';
 
 const look = (p: Project, s: Solution) => mouths(buildGrid(p, pack), s.routes, s.channels, s.width);
 const part = (l: Mouth[], f: (m: Mouth) => boolean) => l.filter(f).length / l.length;
-const sample = sampleProject(), best = solve(sample, undefined, 4).solutions[0];
+const sample = creatorProject(), best = solve(sample, undefined, 4).solutions[0];
 
 describe('cables enter the channels naturally', () => {
   it('a mouth facing the plug costs nothing, sideways costs, and backwards costs the most', () => {

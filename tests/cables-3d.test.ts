@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { creatorProject, smallProject } from '../src/data/sample';
 import { placeDevices } from '../src/engine/devices';
 import { buildGrid } from '../src/engine/grid';
 import { draftShapes } from '../src/engine/paths';
@@ -8,7 +8,7 @@ import { buildScene } from '../src/three/model';
 import { benchProject } from './helpers/bench-desk';
 import { randomProject } from './helpers/random-desks';
 
-describe.each([['example', sampleProject()], ['test desk', benchProject()], ['small', smallProject()], ['random 3', randomProject(3)]])('cables in 3D without a layout: %s', (_, p) => {
+describe.each([['example', creatorProject()], ['test desk', benchProject()], ['small', smallProject()], ['random 3', randomProject(3)]])('cables in 3D without a layout: %s', (_, p) => {
   const g = buildGrid(p, pack), { placed } = placeDevices(p, g, pack, 0), draft = draftShapes(p, placed, g), ends = p.cables.filter(c => placed.has(c.from.device) && placed.has(c.to.device));
   it('every cable whose two devices have a place is in the scene', () => {
     expect(ends.length).toBeGreaterThan(0);

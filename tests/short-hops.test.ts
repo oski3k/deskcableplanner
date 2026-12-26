@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cable, device, emptyProject, sampleProject } from '../src/data/sample';
+import { cable, device, emptyProject, creatorProject } from '../src/data/sample';
 import { buildGrid } from '../src/engine/grid';
 import { isHop } from '../src/engine/lengths';
 import { cableShapes } from '../src/engine/paths';
@@ -12,7 +12,7 @@ import { randomProject } from './helpers/random-desks';
 
 /** Kąt między dwoma kierunkami w stopniach. */
 const turn = (a: P3, b: P3, c: P3) => { const u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - b[k]), l = Math.hypot(...u) * Math.hypot(...w) || 1; return Math.acos(Math.min(1, Math.max(-1, u.reduce((s, v, k) => s + v * w[k], 0) / l))) * 180 / Math.PI; };
-const cases: [string, Project, number | undefined][] = [['przykład', sampleProject(), undefined], ['losowe 3', randomProject(3), 2], ['losowe 4', randomProject(4), 2], ['losowe 6', randomProject(6), 2]];
+const cases: [string, Project, number | undefined][] = [['przykład', creatorProject(), undefined], ['losowe 3', randomProject(3), 2], ['losowe 4', randomProject(4), 2], ['losowe 6', randomProject(6), 2]];
 
 describe.each(cases)('kable luzem: %s', (_, p, seeds) => {
   const g = buildGrid(p, pack), list = solve(p, undefined, seeds).solutions;

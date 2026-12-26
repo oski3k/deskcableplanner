@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshProject } from '../src/data/guide';
-import { sampleProject } from '../src/data/sample';
+import { creatorProject } from '../src/data/sample';
 import { readProject } from '../src/state/io';
 import { useStore } from '../src/state/store';
 
 const s = () => useStore.getState();
-beforeEach(() => { s().load(sampleProject()); });
+beforeEach(() => { s().load(creatorProject()); });
 
 describe('project state', () => {
   it('a wall outlet follows the back edge when the desktop depth or the gap changes', () => {

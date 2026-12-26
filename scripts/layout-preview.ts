@@ -1,6 +1,6 @@
 /** Draws the example layout from below as SVG and prints its routes: vite-node scripts/layout-preview.ts <file.svg> [seeds] [no-files] */
 import { writeFileSync } from 'node:fs';
-import { sampleProject } from '../src/data/sample';
+import { creatorProject } from '../src/data/sample';
 import { buildGrid, clamps } from '../src/engine/grid';
 import { mouths } from '../src/engine/mouths';
 import { cableShapes } from '../src/engine/paths';
@@ -23,7 +23,7 @@ export function sketch(p: Project, s: Solution): string {
     for (const q of cut) out.push(`<polyline points="${q.l.map(v => `${X(v[0])},${Y(v[1])}`).join(' ')}" fill="none" stroke="${c.color}" stroke-width="${q.up ? 1.5 : c.diameter}" ${q.up ? 'stroke-dasharray="6 5"' : ''} stroke-linejoin="round" stroke-linecap="round" opacity="${q.up ? 0.5 : 0.85}"/>`); const m = l[Math.floor(l.length / 2)]; text(m[0], m[1], id, 11, '#000'); }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -200 ${W + 120} ${D + 260}" width="${W + 120}" height="${D + 260}"><rect x="-60" y="-200" width="100%" height="100%" fill="#f3f3f1"/>${out.join('')}</svg>`;
 }
-const p = sampleProject(), t = Date.now(), r = solve(p, undefined, n ? Number(n) : undefined), g = buildGrid(p, pack);
+const p = creatorProject(), t = Date.now(), r = solve(p, undefined, n ? Number(n) : undefined), g = buildGrid(p, pack);
 r.solutions.forEach((s, k) => {
   if (!process.argv.includes('no-files')) writeFileSync(file.replace(/\.svg$/, `-${k + 1}.svg`), sketch(p, s));
   const l = mouths(g, s.routes, s.channels, s.width);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inEnglish } from '../src/data/names';
-import { device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
+import { creatorProject, device, isOldSample, sampleProject, smallProject } from '../src/data/sample';
 import { arrangeIssues, facing, onMonitor } from '../src/engine/arrange';
 import { bestArc } from '../src/engine/bend';
 import { bundleable } from '../src/engine/bundles';
@@ -14,7 +14,7 @@ import { getSystem } from '../src/systems';
 import { benchProject } from './helpers/bench-desk';
 
 describe('the starting example', () => {
-  const p = sampleProject(), done = new Map<string, Solution[]>();
+  const p = creatorProject(), done = new Map<string, Solution[]>();
   /** Layouts of the example, computed once per goal. */
   const layouts = (preference: Preference = p.rules.preference) => { const l = done.get(preference) ?? solve({ ...p, rules: { ...p.rules, preference } }).solutions; done.set(preference, l); return l; };
   it('has the dimensions and lengths given by the author and does not guess the rest', () => {
@@ -22,8 +22,8 @@ describe('the starting example', () => {
     expect(p.cables.filter(c => c.owned !== null).map(c => [c.to.device, c.owned])).toEqual([['mon1', 3000], ['mon2', 2000], ['spk2', 1000]]);
     expect(p.cables.find(c => c.id === 'k9')).toMatchObject({ from: { device: 'strip' }, to: { device: 'spk2' }, owned: 1000 });
   });
-  it('has no mouse or keyboard, and the strip lies in the back right corner', () => {
-    expect(p.devices.filter(d => ['mouse', 'keyboard'].includes(d.template))).toEqual([]);
+  it('has a wireless mouse and keyboard without cables, and the strip lies in the back right corner', () => {
+    const io = p.devices.filter(d => ['mouse', 'keyboard'].includes(d.template)); expect(io.map(d => d.ports.length)).toEqual([0, 0]); expect(p.cables.filter(c => io.some(d => d.id === c.from.device || d.id === c.to.device))).toEqual([]);
     const s = p.devices.find(d => d.id === 'strip')!; expect(p.desk.width - s.x - s.w).toBeLessThan(80); expect(p.desk.depth - s.y - s.d).toBeLessThan(80);
   });
   it('every cable has existing ends, and no port is used twice', () => {
@@ -65,9 +65,9 @@ describe('the starting example', () => {
   });
   it('has no Polish names', () => { for (const q of [p, ...p.obstacles, ...p.devices, ...p.cables, ...p.devices.flatMap(d => d.ports)]) expect(q.name).not.toMatch(/[ąćęłńóśźż]|Zasil|Monitor (lewy|prawy)|Mikrofon|Komputer|Gniazdo|Listwa/i); });
   it('recognises a remembered old example and leaves other projects alone', () => {
-    const o = inEnglish(benchProject()), shallow = { ...p, desk: { ...p.desk, depth: 650 } }, hub = { ...p, devices: [...p.devices, device('hub', 'hub', 'Hub USB', 0, 0)] }, turnedAway = { ...p, devices: p.devices.map(d => (d.id === 'spk1' ? { ...d, rot: 314 } : d)) };
+    const o = inEnglish(benchProject()), old = { ...p, name: 'Example desk' }, shallow = { ...old, desk: { ...p.desk, depth: 650 } }, hub = { ...old, devices: [...p.devices, device('hub', 'hub', 'Hub USB', 0, 0)] }, turnedAway = { ...old, devices: p.devices.map(d => (d.id === 'spk1' ? { ...d, rot: 314 } : d)) };
     expect([o, shallow, { ...shallow, devices: [...shallow.devices, device('mouse', 'd16', 'Mysz', 640, 265)] }, hub, turnedAway].map(isOldSample)).toEqual([true, true, true, true, true]);
-    expect([p, { ...p, devices: p.devices.map(d => (d.id === 'psu1' ? { ...d, pinned: true } : d)) }, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
+    expect([p, sampleProject(), { ...p, devices: p.devices.map(d => (d.id === 'psu1' ? { ...d, pinned: true } : d)) }, smallProject(), { ...o, name: 'Moje' }, { ...o, desk: { ...o.desk, width: 1500 } }, { ...o, cables: o.cables.slice(1) }].some(isOldSample)).toBe(false);
   });
   it('the layout is compact: no cable goes around the desk, the front is free, and spare cable lies on spools', () => {
     for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) {
