@@ -1,5 +1,7 @@
 /** Odstęp między kablami leżącymi obok siebie w kanale [mm]. */
 export const CABLE_GAP = 0.4;
+/** Luz między kablem a ścianką kanału, z każdej strony [mm]. */
+export const WALL = 0.2;
 
 /**
  * Układa kable w kanale o szerokości wnętrza `innerW` warstwami, od podstawy: najpierw grube, każdy w pierwszej warstwie z wolnym miejscem.

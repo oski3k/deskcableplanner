@@ -1,6 +1,6 @@
 import type { SystemPack } from '../systems/types';
 import type { Grid } from './grid';
-import { stackRows } from './stack';
+import { stackRows, WALL } from './stack';
 import type { Cable, CableRoute, Cell, ChannelInst, P3, Project, Solution } from './types';
 
 type V2 = [number, number];
@@ -10,8 +10,8 @@ export interface Duct {
   /** miejsce punktu na trasie, liczone w węzłach: 2.5 to połowa drogi między węzłem 2 i 3 */ at: number[];
   /** kierunek, w którym kabel wychodzi z kanału na początku i na końcu */ outA: V2; outB: V2;
 }
-/** Luz do ścianki, najszerszy odstęp między kablami, dopuszczalne wejście w sąsiada, krok próbkowania, rampa przejścia nad kablem, luz nad podstawą [mm]. */
-const WALL = 0.2, SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 30, LIFT = 0.3;
+/** Najszerszy odstęp między kablami, dopuszczalne wejście w sąsiada, krok próbkowania, rampa przejścia nad kablem, luz nad podstawą [mm]. */
+const SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 30, LIFT = 0.3;
 const Q = Math.SQRT2;
 
 /** Prosty odcinek trasy. v: przesunięcie osi na kolejnych krawędziach, w stronę rosnącego x lub y; A i B: gdzie zaczyna się i kończy część prosta, liczone od pierwszego węzła. */

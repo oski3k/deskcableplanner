@@ -1,7 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import type { P3 } from './types';
 import { bestArc, type Tip } from './bend';
-import { CABLE_GAP, stackHeight } from './stack';
+import { CABLE_GAP, stackHeight, WALL } from './stack';
 import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
@@ -21,6 +21,9 @@ export interface Want { n: number; room: number }
 export interface Laid { run: number[]; drum: number[]; o: number; s: number; room: number }
 /** Węzły prostego boku, przy których szpula zachowuje się jak kształt z ramionami: co trzeci, począwszy od drugiego. */
 const isMid = (i: number, n: number) => i % 3 === 1 || (i === n - 2 && n % 3 !== 0);
+
+/** Zapamiętane przecięcia par tras: trasa raz znaleziona się nie zmienia, a pytamy o nią przy każdej próbie. */
+const CROSSED = new WeakMap<Route, WeakMap<Route, boolean>>();
 
 /** Samo porównanie kierunków, bez wagi celu. */
 const EVEN = { side: 1, back: 4 } as Weights;
@@ -143,7 +146,7 @@ export class Net {
     }
     for (const n of this.nodeCables.keys()) {
       const q = this.wound[n] === 2 ? (straight(this.mask[n]) && !this.exits[n] ? 1 : null) : this.reachOf(this.mask[n], this.needC[n], this.exits[n] > 0);
-      if (q === null) { ok = false; this.reach[n] = this.pack.channel.arm; } else { this.reach[n] = q; if (q === 0 && this.thick[n]) ok = false; }
+      if (q === null) { ok = false; this.reach[n] = this.pack.channel.arm; } else { this.reach[n] = q; if (q === 0 && this.thick[n] && !this.nodeCables.get(n)!.every(o => this.locked.has(o))) ok = false; }
       if (this.needC[n] && POP[this.mask[n]] === 2) {
         const ds = [0, 1, 2, 3].filter(d => this.mask[n] & (1 << d));
         for (const s of this.sweep(n, ds[0], ds[1], this.needC[n])) if (s < 0 || !this.avail[s] || this.extra[s]) ok = false; else { this.extra[s] = 1; touch(s); }
@@ -161,11 +164,33 @@ export class Net {
     }
     return ok;
   }
-  private readonly layers = new Map<string, boolean>();
+  private readonly piles = new Map<string, number>();
+  /** Wysokość, jaką zajmują te kable ułożone warstwami. */
+  pile(l: string[]): number { const k = l.join(); let h = this.piles.get(k); if (h === undefined) this.piles.set(k, h = stackHeight(l.map(q => this.cables.get(q)!.d), this.pack.channel.innerWidth(this.W) - 2 * WALL)); return h; }
+  /** Kable z zablokowanymi trasami. Między sobą zachowują dawne zasady, żeby układ ze starszego projektu się nie unieważnił. */
+  locked: ReadonlySet<string> = new Set();
   /** Czy warstwy tych kabli, razem z dokładanym, mieszczą się w najwyższym dozwolonym kanale. Samo pole przekroju nie wystarcza: okrągłe kable nie wypełniają go do końca. */
   private layered(l: string[], more?: string): boolean {
-    const inner = this.pack.channel.innerWidth(this.W); let wide = more ? this.cables.get(more)!.d : -CABLE_GAP; for (const q of l) wide += CABLE_GAP + this.cables.get(q)!.d; if (this.tall === Infinity || wide <= inner) return true;
-    const k = more ? `${l.join()},${more}` : l.join(); let ok = this.layers.get(k); if (ok === undefined) this.layers.set(k, ok = stackHeight((more ? [...l, more] : l).map(q => this.cables.get(q)!.d), inner) <= this.tall + 1e-6); return ok;
+    if (this.tall === Infinity) return true; let wide = more ? this.cables.get(more)!.d : -CABLE_GAP; for (const q of l) wide += CABLE_GAP + this.cables.get(q)!.d; if (wide <= this.pack.channel.innerWidth(this.W) - 2 * WALL) return true;
+    const all = more ? [...l, more] : l; return this.pile(all) <= this.tall + 1e-6 || all.every(q => this.locked.has(q));
+  }
+  /** Czy dwa kable muszą się w kanale przeciąć, więc jeden przechodzi nad drugim: prosto na krzyż albo dlatego, że z obu końców wspólnego odcinka rozchodzą się na przeciwne strony. */
+  crossed(a: Route, b: Route): boolean {
+    let m = CROSSED.get(a); if (!m) CROSSED.set(a, m = new WeakMap()); let v = m.get(b); if (v === undefined) m.set(b, v = this.crosses(a, b)); return v;
+  }
+  private crosses(a: Route, b: Route): boolean {
+    const N = a.nodes, M = b.nodes, at = new Map(M.map((n, j) => [n, j])), line = (l: number[], i: number) => (i > 0 && i + 1 < l.length && l[i] - l[i - 1] === l[i + 1] - l[i] ? this.dirOf(l[i - 1], l[i]) % 2 : -1);
+    /** Kąt, o jaki kabel odbija w lewo od kierunku d: ku następnemu węzłowi, a na końcu trasy ku wtyczce. */
+    const bend = (d: number, l: number[], i: number, s: number, r: Route) => { const n = l[i + s], [x, y] = n === undefined ? (s > 0 ? r.b : r.a).dir : [DX[this.dirOf(l[i], n)], DY[this.dirOf(l[i], n)]]; return x || y ? Math.atan2(DX[d] * y - DY[d] * x, DX[d] * x + DY[d] * y) : 0; };
+    const side = (p: number, q: number) => (Math.abs(p - q) < 1e-3 ? 0 : Math.sign(p - q));
+    for (let i = 0; i < N.length; i++) {
+      const j = at.get(N[i]); if (j === undefined) continue; const next = N[i + 1], s = next === undefined ? 0 : M[j + 1] === next ? 1 : M[j - 1] === next ? -1 : 0;
+      if (!s) { const u = line(N, i), v = line(M, j); if (u >= 0 && v >= 0 && u !== v) return true; continue; }
+      let k = 1; while (N[i + k + 1] !== undefined && M[j + s * (k + 1)] === N[i + k + 1]) k++;
+      const e = i + k, h = j + s * k, d = this.dirOf(N[e - 1], N[e]), z = this.dirOf(N[i + 1], N[i]), f = side(bend(d, N, e, 1, a), bend(d, M, h, s, b)), g = side(bend(z, N, i, -1, a), bend(z, M, j, -s, b));
+      if (f && f === g) return true; i = e;
+    }
+    return false;
   }
   /** Czy kabel może wyjść z kanału w stronę tego pola. Poza siatką zawsze może. */
   isOpen(q: number) { return q < 0 || (!this.nodeCables.has(q) && !this.extra[q] && !this.solid[q]); }
@@ -333,7 +358,7 @@ export class Net {
       if (here && (inNew || outNew)) {
         const perp = (1 << ((din + 1) & 3)) | (1 << ((din + 3) & 3)), crossing = inNew && outNew && !turn && m0 === perp && !this.exits[n];
         if (!crossing && !okAll(here)) return CLOSED;
-        if (crossing) cost += w.cross;
+        if (crossing) cost += w.cross + /* jeden kabel musi przejść nad drugim, a najwyższy kanał jest na to za niski */ (this.pile(here) + c.d > this.tall + 1e-6 ? w.over : 0);
       }
       const needR = Math.max(this.needC[n], turn ? c.needR : 0), q = this.wound[n] === 2 ? 1 : this.reachOf(nm, needR, this.exits[n] > 0);
       if (q === null || (q === 0 && this.thick[n])) return CLOSED;

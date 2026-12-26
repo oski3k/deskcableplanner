@@ -17,7 +17,6 @@ import { bendInC, bendInL, Net, occupied, type Cand, type Lead, type RCable, typ
 import { bundleIssues, mountAdvice, projectSafety, resultSafety } from './safety';
 import { run, type Stage } from './stages';
 import type { BundleInst, Cable, CableRoute, Cell, ChannelInst, Coil, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult, SpoolInst } from './types';
-import { stackHeight } from './stack';
 import { mm, opp, overlap, polyLen, rng } from './util';
 
 export const WEIGHTS: Record<Preference, Weights> = {
@@ -188,7 +187,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   const sides = pr.rules.mode === 'smart' ? cableGroups(pr) : null, foreign = (a: string, b: string) => { const p = sides?.get(a), q = sides?.get(b); return !!p && !!q && p !== q && !bonus(a, b); };
   // miejsce zejścia do podłogi nie zasłania wylotu: kabel wchodzi z niego do kanału na wprost
   const shaft = new Set([...(pl.drops ?? []), ...(pl.bundles ?? [])].flatMap(q => q.cells.map(([i, j]) => j * g.nx + i)));
-  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => (pl.used[k] === 1 && !shaft.has(k)) || g.s[k] === OBSTACLE), toll, foreign, Hmax);
+  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => (pl.used[k] === 1 && !shaft.has(k)) || g.s[k] === OBSTACLE), toll, foreign, Hmax); net.locked = new Set(pr.locks.flatMap(l => l.cables));
   const w = { ...WEIGHTS[pref] }; if (pr.rules.mode === 'together') w.fresh = w.fresh * 3 + 1;
   // osobny kanał obok, razem z dopłatą za sąsiedztwo, ma być tańszy niż wspólny z inną stroną biurka
   if (sides) w.mix = (w.fresh + w.near / g.p + 1) * SPLIT;
@@ -285,7 +284,10 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   }
   // kabel, który okrąża pół biurka albo wyszedł na blat, układamy przed pozostałymi: to one zagrodziły mu drogę. Kolejność się kumuluje, a zostaje najlepszy układ
   const atop = (id: string) => { const r = routes.get(id); return r ? (r.a.top ?? 0) + (r.b.top ?? 0) : 0; }, pain = (id: string) => detour(id) + atop(id) * 3;
-  const frets = () => { let k = 0; for (const r of routes.values()) k += net.fret(r, WEIGHTS.tidy); return k; };
+  /** Z kim ten kabel nie może się przeciąć, bo najwyższy dozwolony kanał nie pomieści jednego nad drugim. Zakazać tego nie można, ale kosztuje tyle, co przejście przez cudzy kanał. */
+  const fat = new Map([...cables.values()].map(c => [c.id, [...cables.values()].filter(q => q.id !== c.id && q.d + c.d > Hmax + 1e-6).map(q => q.id)]));
+  const knots = (id: string) => { const r = routes.get(id); let k = 0; if (r) for (const q of fat.get(id)!) { const o = routes.get(q); if (o && net.crossed(r, o)) k++; } return k * WEIGHTS.tidy.over / 2; };
+  const frets = () => { let k = 0; for (const [id, r] of routes) k += net.fret(r, WEIGHTS.tidy) + knots(id); return k; };
   const front = () => { let k = 0; for (const n of net.nodeCables.keys()) k += knee[n]; return k * W * g.p; }, sunk = () => { let k = 0; for (const n of net.nodeCables.keys()) k += depth[n]; return k; }, /** pola kanałów, pod którymi płytka zostanie luźna */ frail = () => { let k = 0; for (const n of net.nodeCables.keys()) k += thin[n]; return k; };
   /** To samo, co plainOf, dla układu w trakcie. Szlif nie przekracza room, chyba że gotowy szkic już był dalej. */
   const plain = () => { let k = front() * W; for (const id of order) k += atop(id) + (atop(id) > STRAY ? ASTOP : 0); return k; }; net.build(routes); const wide = from ? Math.max(room, plain()) : Infinity;
@@ -306,7 +308,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   }
   routes.clear(); top1.forEach((v, k) => routes.set(k, v)); net.build(routes);
   // na końcu szlif: kabel z najgorszym wejściem, objazdem albo drogą przy kolanach zdejmujemy razem z sąsiadami, układamy go pierwszego, a potem ich. Zostaje tylko to, co poprawia całość
-  const reels = pr.rules.hide && W === 1 && !!pack.spool, spooling = reels && !moved, E = WEIGHTS.tidy, hurt = (id: string) => { const r = routes.get(id); return r ? detour(id) * AROUND + atop(id) * TOPSIDE + (atop(id) > STRAY ? ASTRAY : 0) + net.fret(r, E) + r.nodes.reduce((a, n) => a + strain[n], 0) + lack(id, r) * 1e4 + (spooling && unspooled(id) ? loop(id) : 0) : 1e6; };
+  const reels = pr.rules.hide && W === 1 && !!pack.spool, spooling = reels && !moved, E = WEIGHTS.tidy, hurt = (id: string) => { const r = routes.get(id); return r ? detour(id) * AROUND + atop(id) * TOPSIDE + (atop(id) > STRAY ? ASTRAY : 0) + net.fret(r, E) + knots(id) + r.nodes.reduce((a, n) => a + strain[n], 0) + lack(id, r) * 1e4 + (spooling && unspooled(id) ? loop(id) : 0) : 1e6; };
   const total = () => { net.build(routes); let k = front() * KNEES + sunk() + frail() * THIN + blend() * MIXED + net.nodeCables.size * W * g.p * CHANNEL; for (const n of net.nodeCables.keys()) if (net.exits[n]) k += E.gate; for (const id of order) { const r = routes.get(id); k += hurt(id); if (r) k += (hangs(r.a) + hangs(r.b)) * OPEN; } return k; };
   const ends = (id: string) => { const r = routes.get(id), c = cables.get(id)!; /* także tam, gdzie kabel wszedłby najchętniej: stoi tam ktoś, kto go stamtąd wypchnął */ return [c.starts[0].n, c.ends[0].n, ...(r ? [r.a.n, r.b.n] : [])].map(n => [n % lat.mx, (n / lat.mx) | 0]); };
   const gap = (a: string, b: string) => { let k = Infinity; for (const p of ends(a)) for (const q of ends(b)) k = Math.min(k, Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1])); return k; };
@@ -381,7 +383,7 @@ const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs
 const bendIssue = (c: Cable): Issue => ({ level: 'error', code: 'bend', refs: [c.id], text: `“${c.name}” needs a ${c.minBend} mm bend radius and no corner in the catalog provides it.`, fix: 'Raise the channel height, or route this cable on its own.' });
 
 function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string, RCable>, pack: SystemPack, pr: Project, W: number) {
-  const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>(), /** wysokość warstw kabli w najpełniejszym miejscu sieci */ stack = new Map<number, number>();
+  const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>(), /** wysokość warstw kabli i przejść jednego nad drugim w najwyższym miejscu sieci */ stack = new Map<number, number>();
   const turns = new Map<number, { id: string; ar: number; needC: number }[]>(), lim = fillLimit(pr), inner = pack.channel.innerWidth(W), Hs = pack.channel.heights.filter(h => h <= maxHeight(pr, pack));
   for (const [id, r] of routes) {
     const c = cables.get(id)!, k = comp.get(r.nodes[0])!;
@@ -391,7 +393,12 @@ function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string,
       if (i) { const p = net.dirOf(r.nodes[i - 1], r.nodes[i]); if (p !== d) turns.set(k, [...(turns.get(k) ?? []), { id, ar: Math.max(ar, net.edgeArea.get(net.edge(r.nodes[i], opp(p)))!), needC: net.needC[r.nodes[i]] }]); }
     }
   }
-  const known = new Map<string, number>(); for (const [e, l] of net.edgeCables) if (l.length > 1) { const q = l.join(), v = known.get(q) ?? stackHeight(l.map(id => cables.get(id)!.d), inner), k = comp.get(e >> 1)!; known.set(q, v); stack.set(k, Math.max(stack.get(k) ?? 0, v)); }
+  const need = (n: number, h: number) => { const k = comp.get(n)!; if (h > (stack.get(k) ?? 0)) stack.set(k, h); };
+  for (const [e, l] of net.edgeCables) if (l.length > 1) need(e >> 1, net.pile(l));
+  // kable, które się przecinają, leżą jeden na drugim: na skrzyżowaniu całe wiązki, poza nim każda taka para
+  const over = new Map<number, [string[], string[]]>(); for (const [id, r] of routes) for (let i = 1; i + 1 < r.nodes.length; i++) { const n = r.nodes[i], d = net.dirOf(r.nodes[i - 1], n); if (net.mask[n] !== 15 || d !== net.dirOf(n, r.nodes[i + 1])) continue; const q = over.get(n) ?? [[], []]; q[d % 2].push(id); over.set(n, q); }
+  for (const [n, [a, b]] of over) if (a.length && b.length) need(n, net.pile(a) + net.pile(b));
+  for (const [n, l] of net.nodeCables) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const h = cables.get(l[i])!.d + cables.get(l[j])!.d; if (h > (stack.get(comp.get(n)!) ?? 0) && net.crossed(routes.get(l[i])!, routes.get(l[j])!)) need(n, h); }
   for (const [k, ar] of area) {
     const ok = Hs.filter(h => pack.channel.innerArea(W, h) * lim >= ar - 1e-6 && h >= dia.get(k)! + 1 && h >= (stack.get(k) ?? 0) - 1e-6), H = ok.length ? ok : [Hs[Hs.length - 1]];
     const tight = (h: number) => (turns.get(k) ?? []).filter(t => { const c = cables.get(t.id)!, oc = occupied(t.ar, h, c.d, inner); return (t.needC ? bendInC(pack.channel.curveRadius(W, t.needC), inner, oc, c.d) : bendInL(inner, oc, c.d)) < c.minBend; });
