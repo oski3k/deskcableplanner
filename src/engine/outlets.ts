@@ -16,10 +16,12 @@ export function openOutlets(pr: Project, d: Device): { cables: Cable[]; ports: P
   }).filter(q => q.cables.length && q.ports.length > 1);
 }
 
+/** Gniazdo, które kablowi wybrał układ. Id kabla pochodzi z pliku, więc bywa nim też „constructor”. */
+export const portIn = (s: { ports?: Record<string, string> }, id: string): string | undefined => (s.ports && Object.hasOwn(s.ports, id) ? s.ports[id] : undefined);
 const WIRED = new WeakMap<Project, Map<string, Project>>();
 /** Projekt z kablami w gniazdach, które wybrał układ. Bez zmian oddaje ten sam obiekt, a dla tych samych gniazd zawsze ten sam, bo pamięć podręczna silnika trzyma się obiektów. */
 export function wired(pr: Project, s: { ports?: Record<string, string> }): Project {
-  const moved = pr.cables.filter(c => s.ports?.[c.id] !== undefined && s.ports[c.id] !== c.from.port); if (!moved.length) return pr;
+  const moved = pr.cables.filter(c => { const q = portIn(s, c.id); return q !== undefined && q !== c.from.port; }); if (!moved.length) return pr;
   const k = moved.map(c => `${c.id}:${s.ports![c.id]}`).join(' '), m = WIRED.get(pr) ?? new Map<string, Project>(); WIRED.set(pr, m);
   const q = m.get(k) ?? { ...pr, cables: pr.cables.map(c => (moved.includes(c) ? { ...c, from: { ...c.from, port: s.ports![c.id] } } : c)) }; m.set(k, q); return q;
 }

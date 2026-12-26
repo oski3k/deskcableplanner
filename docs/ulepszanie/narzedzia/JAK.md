@@ -1,7 +1,7 @@
 # Jak obsługiwać aplikację
 Aplikacja działa w przeglądarce pod adresem podanym w zadaniu. Steruj nią przez Playwright; przeglądarka działa między wywołaniami, więc stan zostaje.
 
-    U="C:/Users/rybam/AppData/Local/Temp/claude/s/336283517787/scratchpad/ui"
+    U="$U"
     node $U/ui.mjs <port-CDP> <adres> - <<'JS'
     await page.getByRole('button', { name: 'Plan your desk' }).click();
     await shot('nazwa');              // zrzut PNG, ścieżka jest w wyniku; obejrzyj go narzędziem Read

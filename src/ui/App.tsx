@@ -29,16 +29,16 @@ function About({ close }: { close: () => void }) {
   return <dialog ref={ref} tabIndex={-1} onClose={close} onClick={e => { if (e.target === ref.current) ref.current?.close(); }}><div className="dlg"><h2>About</h2>
     <p><b>{`${BRAND.name} is an unofficial tool.`}</b> It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files. Drawings and 3D models are our own simplified shapes built from dimensions.</p>
     <h3>Dimension sources and part licences</h3><ul>{Object.values(pack.sources).filter(s => s.url).map(s => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>. {s.author}. {s.licence}.</li>)}</ul>
-    <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the test set first and check the fit.</li></ul>
+    <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the parts under “Print these first” in the part list before the rest, and check the fit.</li></ul>
     <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
 const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
 function Menu({ print, about }: { print: () => void; about: () => void }) {
-  const { unit, metres } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
+  const { unit, metres, msg } = useUnits(), pr = useStore(s => s.project), sol = useSolution(), stale = useStale(), { set, load } = useStore.getState(), ref = useRef<HTMLDetailsElement>(null), file = useRef<HTMLInputElement>(null);
   useEffect(() => { const f = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current?.open) { e.stopImmediatePropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }; addEventListener('pointerdown', f); addEventListener('keydown', esc, true); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', esc, true); }; }, []);
   const act = (f: () => void) => () => { if (ref.current) ref.current.open = false; f(); }, ready = sol && !stale;
-  const share = async () => { const url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {} })}`; try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
-  const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres), 'text/csv');
+  const share = async () => { let url: string; try { url = `${location.origin}${location.pathname}#p=${await encodeProject({ ...pr, progress: {}, built: undefined })}`; } catch { return set({ warn: 'nolink', msg: null }); } try { await navigator.clipboard.writeText(url); set({ msg: 'Copied a link holding the whole project.' }); } catch { prompt('Copy the link', url); } };
+  const csv = (s: Solution) => save(`${slug(pr.name)}-parts.csv`, partsCsv(pr, s, metres, msg), 'text/csv');
   const shown = (p: Project, kept: boolean, lost: string[] = [], step: StepId = routable(p) ? 'layout' : 'devices') => { goTo(step); const msg = [leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' '); if (msg) set({ msg }); };
   const open = async (f?: File) => { if (!f) return; if (f.size > LIMIT) return set({ msg: 'This file is too large to be a project from this app.' }); try { const lost: string[] = [], p = readProject(JSON.parse(await f.text()), lost); shown(p, load(p), lost); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
   const [old, setOld] = useState<Kept[]>([]), back = (k: Kept) => { try { const lost = reopen(k); shown(useStore.getState().project, false, lost); } catch { set({ msg: 'This desk could not be read.' }); } };
@@ -78,8 +78,8 @@ function Intro() {
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
-/** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne. */
-const goTo = (k: StepId) => { if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && routable(s.project) && (!s.result || isStale())) s.solve(); };
+/** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne, a bez własnego sprzętu prowadzi do kroku Sprzęt. */
+const goTo = (to: StepId) => { const k = LATE.includes(to) && !routable(useStore.getState().project) ? 'devices' : to; if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && (!s.result || isStale())) s.solve(); };
 const isStale = () => { const s = useStore.getState(); return s.solvedFor === null || signature(s.project) !== s.solvedFor; };
 /** Jedyny główny przycisk: dokąd dalej. null, gdy krok ma własny (montaż) albo trwa liczenie. */
 function useNext(): { label: string; go: () => void; why: string | null } | null {
@@ -127,6 +127,8 @@ function Warning({ warn }: { warn: Warn }) {
   if (warn === 'clash') return <div className="toast ask" role="alert"><span>This desk was also changed in another tab. The version you do not pick stays in the Project menu.</span><div><button className="act" onClick={() => settle(true)}>Keep this one</button><button className="act" onClick={() => settle(false)}>Use the other</button></div></div>;
   const [text, label, go] = warn === 'unsaved' ? ['This browser cannot save your desk. Save it as a file before you close the page.', 'Save project', () => saveProject(useStore.getState().project)] as const
     : warn === 'noroom' ? ['There is no room in this browser to keep your previous desk. Go back to it and save it as a file.', 'Go back', () => useStore.getState().undo()] as const
+    : warn === 'nolink' ? ['This browser could not make the link. Save the desk as a file and share that instead.', 'Save project', () => saveProject(useStore.getState().project)] as const
+    : warn === 'moved' ? ['The layout you were building could not be found again, so this one is different. Check the parts and steps before you go on.', 'OK', () => {}] as const
     : ['Your last desk is damaged and could not be opened. You can download what is left of it.', 'Download', saveBroken] as const;
   return <div className="toast ask" role="alert"><span>{text}</span><div><button className="act" onClick={() => { go(); close(); }}>{label}</button></div><button className="icon" aria-label="Close" onClick={close}><Icon n="close" /></button></div>;
 }

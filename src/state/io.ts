@@ -43,6 +43,7 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
   const names = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((c): c is string => known.has(c)))] : []), tied = new Map(arr(q.bundles).map(v => [str(v.device, ''), names(v.cables)]));
   const rect = (v: Record<string, unknown>) => ({ x: num(v.x, 0), y: num(v.y, 0), w: num(v.w, 50, 1, 6000), d: num(v.d, 50, 1, 6000) });
   const prog: Project['progress'] = {}; for (const [k, v] of Object.entries(obj(q.progress)).slice(0, 2000)) { const o = obj(v); prog[k] = { printed: num(o.printed, 0, 0, 1e4), mounted: num(o.mounted, 0, 0, 1e4) }; }
+  const print = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-z]{1,16}$/.test(v), built = obj(q.built);
   // starsze zapisy mogły zostawić gniazdko pod blatem po zmianie jego głębokości
   const project = onWall({
     version: 2, name: str(q.name, b.name), system,
@@ -55,7 +56,7 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
     rules: { mode: one(r.mode, ['smart', 'auto', 'together', 'separate'], b.rules.mode), maxFill: num(r.maxFill, 0.6, 0.1, 1), spare: num(r.spare, 0.2, 0, 0.8), separatePower: r.separatePower !== false, pairs: arr(r.pairs).map(v => ({ a: str(v.a, ''), b: str(v.b, ''), rule: one(v.rule, ['together', 'apart'], 'apart') })).filter(v => known.has(v.a) && known.has(v.b)), preference: one(r.preference, ['tidy', 'shortest', 'bends', 'filament', 'easy'], 'tidy'), slack: num(r.slack, 100, 0, 2000), maxHeight: num(r.maxHeight, 30, 12, 72), minimalGrid: r.minimalGrid === true, hide: r.hide !== false },
     printer: { id: str(p.id, 'custom'), name: str(p.name, 'Custom'), x: num(p.x, 220, 20, 2000), y: num(p.y, 220, 20, 2000), z: num(p.z, 220, 10, 2000), margin: num(p.margin, 2, 0, 50), diagonal: p.diagonal === true },
     locks: arr(q.locks).map((v, i) => ({ id: uid(v.id, `l${i}`), kind: one(v.kind, ['cable', 'run'], 'run'), cables: names(v.cables), cells: cells(v.cells, nx * ny), w: num(v.w, 1, 1, 4), all: Array.isArray(v.cells) ? v.cells.length : 0 })).filter(l => l.cells.length && l.cells.length === l.all /* trasa z dziurą nie jest trasą */ && l.cables.length).map(({ all: _, ...l }) => l),
-    progress: prog,
+    progress: prog, ...(print(q.chosen) ? { chosen: q.chosen } : {}), ...(print(built.layout) ? { built: { layout: built.layout, lean: built.lean === true, ...(built.gone === true ? { gone: true as const } : {}) } } : {}),
   });
   return q.version === 2 ? project : inEnglish(project);
 }

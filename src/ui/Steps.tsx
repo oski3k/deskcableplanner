@@ -8,13 +8,15 @@ import { maxStraight } from '../engine/channels';
 import { footprint } from '../engine/devices';
 import { buildGrid, gridIssues, gridKey } from '../engine/grid';
 import { projectSafety } from '../engine/safety';
-import type { CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
+import { cableSwaps } from '../engine/swap';
+import type { Cable, CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
 import { fits } from '../engine/util';
-import { newId, useStore, type View } from '../state/store';
+import { newId, useSolution, useStore, type View } from '../state/store';
 import { getSystem } from '../systems';
 import { Check, More, Num, Pick, Row, Seg, Txt } from './fields';
 import { useUnits } from './units';
 import { Icon } from './icons';
+import { splitIssue } from './issueText';
 import { calm, Reveal, type Lazy } from './motion';
 import { AutoPlace, BrickCables, Outlets, PlaceBox, PowerBox, Turn } from './Place';
 export const upd = <T extends { id: string }>(l: T[], id: string, q: Partial<T>) => l.map(o => (o.id === id ? { ...o, ...q } : o));
@@ -27,12 +29,17 @@ export function Item({ name, info, on, pick, del, dash, bad, children }: { name:
   useEffect(() => { if (!on) return; const h = setTimeout(() => { /* wybrany wiersz w środku przewija się sam */ if (!ref.current?.querySelector('[aria-current]')) ref.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 260); return () => clearTimeout(h); }, [on]);
   return <li ref={ref} className={`item${on ? ' on' : ''}`}><button className="line" aria-expanded={on} onClick={pick}>{dash && <Dash c={dash} />}<span className="nm">{name || '–'}</span>{info && <span className={`in${bad ? ' bad' : ''}${/\d/.test(info) ? '' : ' txt'}`}>{info}</span>}</button><Reveal open={on}>{() => <div className="item-b">{typeof children === 'function' ? children() : children}{del && <button className="quiet del" onClick={del}>Delete</button>}</div>}</Reveal></li>;
 }
-/** Pierwsze zdanie jest tytułem, reszta i rada są pod spodem. */
-export function Issues({ list }: { list: Issue[] }) {
-  const { msg } = useUnits(), pr = useStore(s => s.project), set = useStore(s => s.set);
+/** Zamienia posiadane długości dwóch kabli i układa od nowa. Cofnij oddaje obie naraz. */
+export function SwapButton({ pair: [a, b] }: { pair: [Cable, Cable] }) {
+  const { metres } = useUnits();
+  return <button className="second" onClick={() => useStore.getState().own({ [a.id]: b.owned, [b.id]: a.owned }, `Swapped. Use your ${metres(b.owned!)} cable for “${a.name}” and the ${metres(a.owned!)} one for “${b.name}”.`)}>Swap these two cables</button>;
+}
+/** Pierwsze zdanie jest tytułem, reszta i rada są pod spodem. Błędy są zawsze rozwinięte, a `open` mówi, ile innych pozycji od początku listy też. */
+export function Issues({ list, open = 0 }: { list: Issue[]; open?: number }) {
+  const sol = useSolution(), { msg } = useUnits(), pr = useStore(s => s.project), set = useStore(s => s.set);
   const go = (i: Issue) => { const id = i.refs?.[0]; if (!id) return; const c = pr.cables.some(x => x.id === id), d = pr.devices.find(x => x.id === id), hole = pr.desk.cutouts.some(x => x.id === id), ob = pr.obstacles.some(x => x.id === id); set(c ? { step: 'layout', sel: { t: 'cable', id } } : d ? { step: 'devices', view: d.zone === 'top' ? 'top' : 'bottom', sel: { t: 'device', id } } : hole || ob ? { step: 'desk', view: 'bottom', sel: { t: hole ? 'cutout' : 'obstacle', id } } : { step: 'layout', view: 'bottom', sel: { t: 'parts', ids: i.refs! } }); };
-  if (!list.length) return null;
-  return <ul className="issues">{list.map((i, n) => { const full = msg(i.text), cut = full.length > 90 ? full.indexOf(': ') : -1, [a, ...rest] = cut > 0 ? [full.slice(0, cut), full.slice(cut + 2)] : full.split(/(?<=[^\s.]{3})\.\s+(?=[A-Z“])/), more = rest.join('. '); return <li key={n} className={i.level}><details open={i.level === 'error'}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{i.fix && <p>{msg(i.fix)}</p>}{i.refs?.length ? <button className="link" onClick={() => go(i)}>Show on the drawing</button> : null}</div></details></li>; })}</ul>;
+  if (!list.length) return null; const swaps = sol ? cableSwaps(pr, sol.routes) : new Map<string, Cable>(), names = [...pr.cables, ...pr.devices, ...pr.obstacles, ...pr.desk.cutouts].map(o => o.name);
+  return <ul className="issues">{list.map((i, n) => { const { title: a, more } = splitIssue(msg(i.text), names), own = i.code === 'too-short' || i.code === 'tight' ? pr.cables.find(c => c.id === i.refs?.[0]) : undefined, mate = own && swaps.get(own.id), pair: [Cable, Cable] | null = own && mate ? [own, mate] : null; return <li key={n} className={i.level}><details open={i.level === 'error' || n < open}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{/* sama liczba kabli nic nie mówi */ i.code === 'length-unknown' && <p>{pr.cables.filter(c => i.refs?.includes(c.id)).map(c => c.name).join('; ')}.</p>}{i.fix && <p>{msg(i.fix)}</p>}{pair && <SwapButton pair={pair} />}{i.refs?.length ? <button className="link" onClick={() => go(i)}>Show on the drawing</button> : null}</div></details></li>; })}</ul>;
 }
 function DeskSize() {
   const D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
@@ -62,6 +69,7 @@ export function DeskStep() {
   const pick = (k: 'cutout' | 'obstacle', id: string) => () => set({ sel: sel?.t === k && sel.id === id ? null : { t: k, id }, tool: 'select' }), short = (v: number) => len(v).replace(' mm', ''), tools = [['select', 'Select'], ['erase', 'Erase cells'], ['erase-rect', 'Erase area'], ['restore', 'Restore cells'], ['restore-rect', 'Restore area']] as const;
   return <>
     <Head title="What is under the desk?">Add what the channels must avoid and drag it into place. Nothing there? Move on.</Head>
+    <section><PrinterPick custom={() => { setOpen(true); setBed(true); }} /><p className="note">Every part is sized to fit its bed, so check this before you print.</p></section>
     <section><div className="kinds" role="group" aria-label="Add an obstacle or a hole">{OBSTACLES.filter(o => common.includes(o.kind)).map(tile)}<button onClick={() => hole('grommet')}>+ Grommet</button>{rare && <>{OBSTACLES.filter(o => !common.includes(o.kind)).map(tile)}<button onClick={() => hole('cutout')}>+ Desktop cutout</button></>}<button aria-expanded={rare} className="other" onClick={() => setRare(!rare)}>{rare ? 'Fewer' : 'Something else'}</button></div><ul className="list">
       {pr.obstacles.map(o => <Item key={o.id} name={o.name} info={`${short(o.w)} × ${short(o.d)}`} on={sel?.t === 'obstacle' && sel.id === o.id} pick={pick('obstacle', o.id)} del={() => edit(p => ({ ...p, obstacles: p.obstacles.filter(x => x.id !== o.id) }))}>
         <Txt label="Name" value={o.name} set={v => ob(o.id, { name: v }, 'n')} />
@@ -76,7 +84,6 @@ export function DeskStep() {
       {!D.cutouts.length && <p className="note">Without a grommet, cables go down behind the rear edge.</p>}
     </section>
     <section><Check label="Height-adjustable desk" hint="Floor and wall cables get enough length for the highest position." value={D.sitStand} set={v => d({ sitStand: v, heightMax: v ? Math.max(D.heightMax, D.heightMin + 400) : D.heightMin })} />{D.sitStand && <Heights />}</section>
-    <PrinterPick custom={() => { setOpen(true); setBed(true); }} />
     <Issues list={gridIssues(pr, g, pack)} />
     <div className="mores"><More title="More settings" on={open} toggle={v => { setOpen(v); if (!v && mesh) set({ mesh: false, tool: 'select' }); }}><div>
       <More title="Grid under the desk" on={mesh} toggle={v => set({ mesh: v, tool: 'select', sel: null, ...(v ? { view: 'bottom' } : {}) })}>
@@ -163,16 +170,16 @@ export function DevicesStep() {
 }
 function PrinterPick({ custom }: { custom: () => void }) {
   const P = useStore(s => s.project.printer), edit = useStore(s => s.edit);
-  return <Pick label="Printer" value={P.id} set={v => { const q = PRINTERS.find(x => x.id === v)!; edit(p => ({ ...p, printer: { ...p.printer, id: v, name: q.name, ...(v === 'custom' ? {} : { x: q.x, y: q.y, z: q.z }) } })); if (v === 'custom') custom(); }} options={PRINTERS.map(q => [q.id, q.id === 'custom' ? 'Other, I will enter the size below' : q.name])} />;
+  return <Pick label="Which printer do you have?" value={P.id} set={v => { const q = PRINTERS.find(x => x.id === v)!; edit(p => ({ ...p, printer: { ...p.printer, id: v, name: q.name, ...(v === 'custom' ? {} : { x: q.x, y: q.y, z: q.z }) } })); if (v === 'custom') custom(); }} options={PRINTERS.map(q => [q.id, q.id === 'custom' ? 'Other, I will enter the size below' : q.name])} />;
 }
 function PrinterForm() {
-  const { len } = useUnits(), pr = useStore(s => s.project), edit = useStore(s => s.edit), P = pr.printer, pack = getSystem(pr.system), s = (q: Partial<Project['printer']>, tag = '') => edit(p => ({ ...p, printer: { ...p.printer, ...q } }), tag);
+  const pr = useStore(s => s.project), edit = useStore(s => s.edit), P = pr.printer, pack = getSystem(pr.system), s = (q: Partial<Project['printer']>, tag = '') => edit(p => ({ ...p, printer: { ...p.printer, ...q } }), tag);
   const best = useMemo(() => { let b = [0, 0]; for (let x = 1; x <= pack.plate.maxCells; x++) for (let y = 1; y <= x; y++) if (x * y > b[0] * b[1] && fits(pack.plate.size({ nx: x, ny: y, borders: { top: false, right: false, bottom: false, left: false }, custom: false }), P)) b = [x, y]; return b; }, [P, pack]), run = maxStraight(pack, 1, pack.channel.heights[0], P);
   return <>
-    <Row n={3}><Num label="Width X" value={P.x} min={20} max={2000} set={v => s({ x: v, id: 'custom', name: 'Custom' }, 'x')} /><Num label="Depth Y" value={P.y} min={20} max={2000} set={v => s({ y: v, id: 'custom', name: 'Custom' }, 'y')} /><Num label="Height Z" value={P.z} min={10} max={2000} set={v => s({ z: v, id: 'custom', name: 'Custom' }, 'z')} /></Row>
-    <Num label="Margin from the bed edge" value={P.margin} max={50} set={v => s({ margin: v }, 'm')} />
+    <Row n={3}><Num label="Width X" unit="mm" value={P.x} min={20} max={2000} set={v => s({ x: v, id: 'custom', name: 'Custom' }, 'x')} /><Num label="Depth Y" unit="mm" value={P.y} min={20} max={2000} set={v => s({ y: v, id: 'custom', name: 'Custom' }, 'y')} /><Num label="Height Z" unit="mm" value={P.z} min={10} max={2000} set={v => s({ z: v, id: 'custom', name: 'Custom' }, 'z')} /></Row>
+    <Num label="Margin from the bed edge" unit="mm" value={P.margin} max={50} set={v => s({ margin: v }, 'm')} />
     <Check label="Diagonal printing is fine" hint="Allows longer channels on a small bed." value={P.diagonal} set={v => s({ diagonal: v })} />
-    <dl className="facts"><Fact k="Largest plate" v={best[0] ? `${best[0]} × ${best[1]}` : 'none fits'} /><Fact k="Longest straight channel" v={run ? len(run * pack.pitch) : 'none fits'} /></dl>
+    <dl className="facts"><Fact k="Largest plate" v={best[0] ? `${best[0]} × ${best[1]}` : 'none fits'} /><Fact k="Longest straight channel" v={run ? `${Math.round(run * pack.pitch)} mm` : 'none fits'} /></dl>
     <p className="note">{'Plate teeth are included in the size. Bed sizes come from the makers; some slicers also reserve purge zones.'}</p>
   </>;
 }

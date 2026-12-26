@@ -71,6 +71,8 @@ export interface Progress { printed: number; mounted: number }
 export interface Project {
   version: 2; name: string; system: string; desk: Desk; removed: string[]; obstacles: Obstacle[]; devices: Device[]; cables: Cable[]; bundles: Bundle[];
   avoid: AvoidZone[]; rules: Rules; printer: Printer; locks: Lock[]; progress: Record<string, Progress>;
+  /** odcisk układu, który wybrała osoba (`layoutPrint`); brak: najlepszy znaleziony */ chosen?: string;
+  /** układ i siatka, przy których ostatnio coś odhaczono */ built?: { layout: string; lean: boolean; /** tego układu już nie ma i użytkownik o tym wie */ gone?: true };
 }
 
 export interface Issue {
@@ -96,7 +98,7 @@ export interface BundleInst { id: string; device: string; cables: string[]; way:
 export interface Wound { id: string; r: number; loops: number; under: number }
 /** Zwinięty nadmiar kabla. at: środek zwoju pod blatem, null gdy trzeba go zostawić poza nim. */
 export interface Coil {
-  end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpule, na które trafia nadmiar, w kolejności od początku kabla */ spools: Wound[]; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number;
+  end: 'a' | 'b'; at: [number, number] | null; r: number; loops: number; spare: number; box: Rect | null; /** szpule, na które trafia nadmiar, w kolejności od początku kabla */ spools: Wound[]; /** ile nadmiaru nie wejdzie na szpulę i zostaje jako luz przy wtyczkach */ left: number; /** luźny zwój: numer kanału albo uchwytu tuż obok, za którym przejdzie opaska; null, gdy nie ma się czego trzymać */ tie?: string | null;
   /** dlaczego bez szpuli: za sztywny, za długi nadmiar, za duży prąd, za mało wysokości, brak miejsca */ why: 'stiff' | 'long' | 'hot' | 'low' | 'room' | null;
 }
 /** at: pole początkowe prostego boku, dir: jego kierunek; bęben leży po lewej stronie tego kierunku. inline: szpula zastępuje kawałek kanału. */
@@ -108,13 +110,14 @@ export interface CableRoute {
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; screw?: true };
+  /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; /** długość wkrętu [mm] */ screw?: number };
+  /** wkręt przebiłby ten blat: jest na liście tylko po to, żeby o tym powiedzieć */ avoid?: true;
 }
 export interface Solution {
   id: string; title: string; preference: Preference; width: number; ok: boolean;
   /** czy płytki są tylko tam, gdzie coś trzymają */ lean: boolean; /** ten sam układ z drugą siatką: pełną albo oszczędną */ twin: Solution | null;
   devices: PlacedDevice[]; routes: CableRoute[]; channels: ChannelInst[]; plates: PlateInst[]; holders: HolderInst[]; spools: SpoolInst[]; drops: DropInst[]; bundles: BundleInst[];
-  cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; bom: BomRow[];
+  cells: Cell[]; issues: Issue[]; failed: { cable: string; issue: Issue }[]; metrics: Metrics; /** błędy i ostrzeżenia tego układu, bez samych informacji */ warnings: number; /** milimetry kabla na widoku: na blacie i pod nim poza kanałem */ exposed: number; bom: BomRow[];
   /** gniazda listwy inne niż w projekcie: kabel i port. Projekt z tymi gniazdami daje `wired` */ ports?: Record<string, string>;
 }
 export interface SolveResult { solutions: Solution[]; issues: Issue[] }

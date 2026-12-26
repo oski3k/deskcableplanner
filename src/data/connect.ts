@@ -1,6 +1,8 @@
 import { bundleable, liveBundles } from '../engine/bundles';
 
-import type { Cable, Device, End, Port, Project } from '../engine/types';
+import { buildGrid, OFF } from '../engine/grid';
+import type { Cable, Device, End, Lock, Port, Project } from '../engine/types';
+import { getSystem } from '../systems';
 import { place } from '../engine/arrange';
 import { CABLES, DEVICES, newCable, type CableTemplate } from './presets';
 
@@ -103,6 +105,17 @@ export function dropRefs(old: Project, p0: Project): Project {
   const q = freed(p, gone), left = (l: string[]) => l.filter(c => !gone.has(c));
   return { ...q, rules: { ...q.rules, pairs: q.rules.pairs.filter(r => !gone.has(r.a) && !gone.has(r.b)) }, bundles: q.bundles.filter(b => !dev.has(b.device)).map(b => ({ ...b, cables: left(b.cables) })).filter(b => b.cables.length > 1),
     avoid: q.avoid.map(z => ({ ...z, cables: left(z.cables), was: z.cables.length })).filter(z => !z.was || z.cables.length).map(({ was: _, ...z }) => z) };
+}
+
+/** Po zmianie biurka usuwa punkty przejścia i blokady, które wypadły poza jego siatkę. was: projekt sprzed całej serii zmian w jednym polu, bo „130” na drodze do „1300” nie może niczego skasować na stałe. note: co powiedzieć osobie, pusto, gdy nic nie zniknęło. */
+export function fitDesk(p0: Project, was?: Project): { project: Project; note: string } {
+  const old = was && new Map(was.cables.map(c => [c.id, c.via])), p = was ? { ...p0, locks: was.locks, cables: p0.cables.map(c => ({ ...c, via: old!.get(c.id) ?? c.via })) } : p0;
+  if (!p.locks.length && !p.cables.some(c => c.via.length)) return { project: p0, note: '' };
+  const g = buildGrid(p, getSystem(p.system)), on = (i: number, j: number) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && g.s[j * g.nx + i] !== OFF, block = (l: Lock) => l.cells.every(([i, j]) => on(i, j) && on(i + l.w - 1, j + l.w - 1));
+  const cut = p.cables.filter(c => !c.via.every(([i, j]) => on(i, j))), gone = p.locks.filter(l => !block(l)); if (!cut.length && !gone.length) return { project: was ? p : p0, note: '' };
+  const n = cut.reduce((a, c) => a + c.via.filter(([i, j]) => !on(i, j)).length, 0), names = (ids: string[]) => { const l = [...new Set(ids)].map(id => `“${p.cables.find(c => c.id === id)?.name ?? id}”`); return `${l.slice(0, 3).join(', ')}${l.length > 3 ? '…' : ''}`; };
+  const what = [...(n ? [`${n} ${n === 1 ? 'waypoint' : 'waypoints'} of ${names(cut.map(c => c.id))}`] : []), ...(gone.length ? [`${gone.length} locked ${gone.length === 1 ? 'route' : 'routes'} of ${names(gone.flatMap(l => l.cables))}`] : [])].join(' and ');
+  return { project: { ...p, locks: p.locks.filter(block), cables: p.cables.map(c => (cut.includes(c) ? { ...c, via: c.via.filter(([i, j]) => on(i, j)) } : c)) }, note: `Removed ${what}: ${n + gone.length === 1 ? 'it was' : 'they were'} outside the changed desk.` };
 }
 
 /** Nowe urządzenie w pierwszym wolnym miejscu, od środka na boki. */

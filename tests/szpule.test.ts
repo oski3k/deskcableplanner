@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { cable, device, emptyProject } from '../src/data/sample';
 import { benchProject } from './biurko';
-import { buildGrid } from '../src/engine/grid';
+import { beside } from '../src/engine/drops';
+import { buildGrid, cellRect } from '../src/engine/grid';
 import { instructions } from '../src/engine/instructions';
 import { cableShapes } from '../src/engine/paths';
 import { solve } from '../src/engine/solve';
 import { coolLength, spoolRect, spoolSets, winding, woundBend } from '../src/engine/spools';
-import type { Cable, Project, Solution } from '../src/engine/types';
+import type { Cable, Project, Rect, Solution } from '../src/engine/types';
 import { validate } from '../src/engine/validate';
 import { decodeProject, encodeProject } from '../src/state/io';
 import { multiboard as pack } from '../src/systems/multiboard';
+import { randomProject, strictProject } from './random';
 
 /** Jeden kabel między sprzętem na dwóch końcach blatu. */
 function one(type: string, owned: number, f: (p: Project) => void = () => {}): Project {
@@ -54,6 +56,26 @@ describe('szpula na nadmiar kabla', () => {
     const m = p.cables.find(c => c.kind === 'power' && c.from.device === 'strip' && p.devices.find(d => d.id === c.to.device)!.template === 'monitor')!, dev = p.devices.find(d => d.id === m.to.device)!; dev.watts = 40; const low = coolLength(p, pack, m, big); dev.watts = 450; expect(coolLength(p, pack, m, big)).toBeLessThan(low); expect(coolLength(p, pack, p.cables.find(c => c.kind !== 'power')!, big)).toBe(Infinity);
   });
   it('za niski limit wysokości: luźny zwój i podpowiedź', () => { const s = best(one('usbc', 3000, p => { p.rules.maxHeight = 12; })); expect(s.spools).toEqual([]); expect(s.routes[0].coil).toMatchObject({ spools: [], why: 'low' }); expect(codes(s)).toContain('spool-low'); });
+  it.each([false, true])('luźny zwój leży przy kanale albo uchwycie, a instrukcja mówi, przy którym (oszczędna siatka: %s)', lean => {
+    const p = benchProject(); p.rules.hide = false; p.rules.minimalGrid = lean; let n = 0;
+    for (const s of solve(p, undefined, 1).solutions) { expect(validate(p, s, pack)).toEqual([]); const st = instructions(p, s, pack);
+      for (const r of s.routes) if (r.coil?.at) { const { tie } = r.coil, l = st.find(x => x.cables[0] === r.id)!.lines.find(q => q.includes('left over'))!; if (!tie) { expect(codes(s)).toContain('coil-loose'); expect(l).toContain('adhesive cable clip'); continue; } n++; expect([...s.channels, ...s.holders].some(c => c.id === tie)).toBe(true); expect(l).toContain(` ${tie},`); } }
+    expect(n).toBeGreaterThan(2);
+  });
+  it('walidator widzi zwój, którego nie ma do czego przypiąć', () => { const p = one('usbc', 3000, q => { q.rules.hide = false; }), s = best(p), bad = (f: (c: NonNullable<Solution['routes'][0]['coil']>) => void) => { const t = structuredClone(s); f(t.routes[0].coil!); return validate(p, t, pack).length; }; expect(s.routes[0].coil!.tie).toMatch(/^[KU]\d+$/); expect(bad(c => { c.tie = null; })).toBe(2); expect(bad(c => { c.tie = 'K99'; })).toBe(1); });
+  it('zwój nie ma `tie` wtedy i tylko wtedy, gdy żaden jego bok nie dotyka kanału ani uchwytu', () => {
+    // biurka, na których miejsce przy kanale zajmowało pole przed cudzym wylotem
+    let none = 0, some = 0;
+    for (const n of [108, 129, 135, 168, 175]) {
+      const p = (n % 2 ? strictProject : randomProject)(n), g = buildGrid(p, pack); if (n % 3 === 0) p.rules.hide = false; if (n % 2 === 0) p.cables = p.cables.map((c, i) => (i % 2 ? { ...c, owned: 3000 } : c));
+      for (const v of solve(p, undefined, 1).solutions) for (const s of [v, v.twin!]) { expect(validate(p, s, pack), `${n} ${s.id}`).toEqual([]); for (const r of s.routes) if (r.coil?.at && !r.coil.spools.length) {
+        const b = r.coil.box!, side = (o: Rect) => { const x = Math.max(o.x - b.x - b.w, b.x - o.x - o.w), y = Math.max(o.y - b.y - b.d, b.y - o.y - o.d); return (x < pack.pitch - 0.5 && y < -0.5) || (y < pack.pitch - 0.5 && x < -0.5); };
+        const by = [...s.channels.filter(c => c.cells.some(q => beside(b, cellRect(g, q[0], q[1]), pack.pitch))), ...s.holders.filter(h => side(h.rect))].map(q => q.id);
+        if (r.coil.tie) { some++; expect(by, `${n} ${r.id}`).toContain(r.coil.tie); } else { none++; expect(by, `${n} ${r.id}`).toEqual([]); }
+      } }
+    }
+    expect(some).toBeGreaterThan(5); expect(none).toBeGreaterThan(0);
+  }, 120000);
   it('wolny kabel do szpuli nie przechodzi nad inną szpulą', () => {
     const p = benchProject(); for (const s of solve(p, undefined, 2).solutions) {
       expect(validate(p, s, pack)).toEqual([]); const g = buildGrid(p, pack), lines = cableShapes(p, s, g, pack);
