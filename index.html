@@ -15,9 +15,20 @@
     <meta property="og:site_name" content="%NAME%" />
     <meta property="og:title" content="%TITLE%" />
     <meta property="og:description" content="%DESCRIPTION%" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="%TITLE%" />
+    <meta name="twitter:description" content="%DESCRIPTION%" />
+    <meta name="robots" content="index, follow" />
+    <script type="application/ld+json">%JSONLD%</script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>%NAME%: free under-desk cable planner for Multiboard</h1>
+      <p>%DESCRIPTION%</p>
+      <p>Desk Cable Planner needs JavaScript to run. Please turn it on in your browser.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

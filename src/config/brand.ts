@@ -5,7 +5,7 @@ export const BRAND = {
   url: 'https://www.deskcableplanner.com/',
   title: 'Desk Cable Planner: free under-desk cable planner for Multiboard',
   description: 'Plan the cables under your desk for free. Add your devices and get cable routes, a list of parts to 3D print for Multiboard and step-by-step assembly instructions. Unofficial tool.',
-  /** Kod źródłowy i autor (stopka, okno About). */
+  /** Source code and author (footer, About window). */
   github: 'https://github.com/oski3k/deskcableplanner',
   portfolio: 'https://oskarsledz.com/',
   instagram: 'https://www.instagram.com/oski3k/',
