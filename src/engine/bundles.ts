@@ -1,14 +1,17 @@
 import type { SystemPack } from '../systems/types';
+import { deep, rearDoors, wayAround, type Stop } from './around';
 import { clearLine, portWorld, topLead, type Placement } from './devices';
 import { SKEW, channelZ, plugFits } from './ends';
 import { OK, type Grid } from './grid';
 import { floorZ } from './heights';
-import { toDesk } from './shape';
+import { outline, toDesk } from './shape';
 import type { BundleInst, Cable, Cell, Device, P3, Project, Rect, Solution } from './types';
 import { polyLen } from './util';
 
 /** Jak daleko za sprzętem kable schodzą się w jeden pęk i jak daleko pod blatem rozchodzą się do kanałów. */
 const GATHER = 45, REACH = 110;
+/** Gdy za sprzętem jest ciasno, kable schodzą się bliżej niego (założenie). */
+const CLOSER = [GATHER, 25, 12];
 /** Odcinek na widoku kosztuje więcej niż ten sam odcinek schowany pod blatem. */
 const VISIBLE = 3;
 /** Z tylu najlepszych przejść wybiera każda plecionka; numer przejścia to jej cyfra w `seed` zapisanym w tym systemie. */
@@ -67,7 +70,8 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
     /** Punkt za sprzętem, w którym kable się schodzą: po tej stronie, z której wychodzi ich najwięcej. */
     const lead = (q: Member[]): P3[] => {
       const ports = q.map(m => port(dv, m.c)!.o), n = (s: string) => ports.filter(p => (p.side === 'bottom' ? 'back' : p.side) === s).length, side = (['back', 'left', 'right', 'front'] as const).reduce((a, b) => (n(b) > n(a) ? b : a)), same = ports.filter(p => (p.side === 'bottom' ? 'back' : p.side) === side), o = same.reduce((s, p) => s + p.offset, 0) / same.length;
-      const [x, y] = toDesk(dv, at.rect, at.rot, side === 'left' ? -GATHER : side === 'right' ? dv.w + GATHER : o, side === 'back' ? dv.d + GATHER : side === 'front' ? -GATHER : o), z = q.reduce((s, m) => s + m.p0[2], 0) / q.length;
+      const spot = (G: number) => toDesk(dv, at.rect, at.rot, side === 'left' ? -G : side === 'right' ? dv.w + G : o, side === 'back' ? dv.d + G : side === 'front' ? -G : o), from = q.map(m => port(dv, m.c)!).filter(p => same.includes(p.o)).map((p): Stop => ({ p: [p.w.x, p.w.y], u: p.w.u, own: device }));
+      const [x, y] = spot(top && !dv.arm ? CLOSER.find(G => from.every(p => wayAround(pr, p, { p: spot(G) })?.pts.length === 0)) ?? GATHER : GATHER), z = q.reduce((s, m) => s + m.p0[2], 0) / q.length;
       if (!top) return [[x, y, z]];
       const X = Math.min(D.width - 5, Math.max(5, x)), Y = Math.min(D.depth - 5, Math.max(5, y)), arm = dv.arm ? topLead(pr, dv, port(dv, q[0].c)!.w).slice(1).map((p, i): P3 => (i ? p : [p[0], p[1], z])) : null;
       return arm ? [[X, Y, z], ...arm] : z > t + 60 ? [[X, Y, z], [X, Y, t + 5]] : [[X, Y, t + 5]];
@@ -75,6 +79,8 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
     const ways = (q: Member[]): Way[] => {
       const head = lead(q), s = head[head.length - 1], d = braidSize(q.map(m => m.c)), groups: Member[][] = [], list: Way[] = [];
       for (const m of q) { const k = groups.find(o => o.every(x => compat(x.c.id, m.c.id))); if (k) k.push(m); else groups.push([m]); }
+      // po blacie pęk omija sprzęt; gdy ten stoi przy samej krawędzi, miejsce zbiórki wypada w jego obrysie, więc drogę do przelotki liczymy od gniazda
+      const start: Stop = { p: [s[0], s[1]] }, first = port(dv, q[0].c)!.w, hole: Stop = !dv.arm && deep(outline(dv, at.rect, at.rot), s[0], s[1], 1) ? { p: [first.x, first.y], u: first.u, own: device } : start, lying = (l: readonly (readonly [number, number])[]) => l.map(([x, y]): P3 => [x, y, t + 5]);
       const add = (w: Omit<Way, 'score' | 'path'>, tail: P3[]) => {
         const m = tail[tail.length - 1], path = [...head, ...tail];
         list.push({ ...w, path, score: polyLen(path) * q.length * VISIBLE + q.reduce((a, o) => a + Math.abs(m[0] - o.goal[0]) + Math.abs(m[1] - o.goal[1]), 0) });
@@ -89,13 +95,13 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
       };
       if (top) {
         for (const h of D.cutouts) if (h.kind === 'grommet' && d <= Math.min(h.w, h.d) && (taken.get(h.id) ?? 0) + Math.PI * d ** 2 / 4 <= holeArea(h) && q.every(m => plugFits(m.c.plugA, h) || plugFits(m.c.plugB, h))) {
-          const x = h.x + h.w / 2, y = h.y + h.d / 2; add({ way: 'grommet', hole: h.id, reach: Math.max(h.w, h.d) / 2 + REACH, rect: null, cells: [] }, [[x, y, t + 5], [x, y, zc]]);
+          const x = h.x + h.w / 2, y = h.y + h.d / 2, way = wayAround(pr, hole, { p: [x, y] }); if (way) add({ way: 'grommet', hole: h.id, reach: Math.max(h.w, h.d) / 2 + REACH, rect: null, cells: [] }, [...lying(way.pts), [x, y, t + 5], [x, y, zc]]);
         }
-        const yb = D.depth + Math.min(D.wallGap / 2, 10);
-        if (d <= D.wallGap && q.every(m => [m.c.plugA, m.c.plugB].some(p => Math.min(p.w, p.h) + 2 <= D.wallGap))) for (let i = 0; i < mx; i++) {
+        const yb = D.depth + Math.min(D.wallGap / 2, 10), doors = rearDoors(pr, start, yb);
+        if (doors.length && d <= D.wallGap && q.every(m => [m.c.plugA, m.c.plugB].some(p => Math.min(p.w, p.h) + 2 <= D.wallGap))) for (let i = 0; i < mx; i++) {
           const x = g.ox + (i + 0.5) * size; if (rear.some(o => Math.abs(o.x - x) < (o.d + d) / 2 + g.p)) continue;
           // dalej w bok pęk idzie za krawędzią, poniżej wierzchu, tak samo jak pojedynczy kabel
-          const xe = Math.abs(x - s[0]) > SKEW ? s[0] : x; add({ way: 'rear', hole: null, reach: REACH + yb - D.depth + g.rest.back, rect: null, cells: [] }, [[xe, yb, t + 5], [xe, yb, zc], ...(xe === x ? [] : [[x, yb, zc] as P3])]);
+          const far = (o: (typeof doors)[number]) => o.len + Math.abs(x - o.x), o = doors.reduce((a, b) => (far(b) < far(a) ? b : a)), xe = Math.abs(x - o.x) <= SKEW && o.open(x) ? x : o.x; add({ way: 'rear', hole: null, reach: REACH + yb - D.depth + g.rest.back, rect: null, cells: [] }, [...lying(o.pts), [xe, yb, t + 5], [xe, yb, zc], ...(xe === x ? [] : [[x, yb, zc] as P3])]);
         }
       } else for (let j = 0; j + SPAN <= g.ny; j++) for (let i = 0; i + SPAN <= g.nx; i++) {
         const cells: Cell[] = []; for (let k = 0; k < SPAN * SPAN; k++) cells.push([i + k % SPAN, j + ((k / SPAN) | 0)]); if (!cells.every(([a, b]) => cell(a, b))) continue;

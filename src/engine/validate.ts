@@ -169,13 +169,13 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   for (const r of s.routes) {
     const c = cab.get(r.id)!, A = stop(c.from), B = stop(c.to), parts = r.direct ? [{ l: r.startFree, e: c.from, a: A, b: B }] : [{ l: r.startFree, e: c.from, a: A, b: null }, { l: [...r.endFree].reverse(), e: c.to, a: B, b: null }];
     for (const { l, e, a, b } of parts) {
-      // wspólna droga plecionki nie omija jeszcze sprzętu, więc jej tu nie oceniamy
-      if (s.bundles.some(q => q.device === e.device && q.cables.includes(c.id))) continue;
+      // w plecionce kable najpierw schodzą się tuż za sprzętem (na ramieniu przy ekranie), a dopiero dalej jest droga, która coś omija
+      const tied = !r.direct && s.bundles.some(q => q.device === e.device && q.cables.includes(c.id)), skip = !tied ? 0 : a?.d.arm ? 3 : 1;
       const lies = l.filter(p => p[2] === T + 5), from = (q: typeof a, p?: P3) => (q && p && Math.hypot(p[0] - q.w.x, p[1] - q.w.y) >= 0.5 ? { p: [p[0], p[1]] as [number, number] } : q?.at); const u = from(a, lies[0]), v = from(b, lies[lies.length - 1]); if (u && v && !wayAround(pr, u, v)) continue;
       // sprzęt, wewnątrz którego kabel zaczyna albo ma przelotkę, stoi tam z woli osoby
       const others = bodies.filter(q => !l.some(p => p[2] - T > q.z0 - 4 && p[2] - T < q.z1 + 4 && deep(q.p, p[0], p[1], 1)));
       const near = (p: P3) => [a, b].find(q => q && Math.hypot(p[0] - q.w.x, p[1] - q.w.y) < 0.5);
-      for (let i = 1; i < l.length; i++) {
+      for (let i = 1 + skip; i < l.length; i++) {
         const p = l[i - 1], q = l[i]; if (Math.min(p[2], q[2]) < T) continue; const id = pierced(p, q, others); if (!id) continue;
         const drop = Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, P = near(p), Q = near(q);
         if (drop ? !!P && !P.d.arm && !!fallAt(pr, P.d.id, P.at.p, P.w.u, P.w.z) : Math.abs(p[2] - q[2]) < 1 && !!wayAround(pr, P && !P.d.arm ? P.at : { p: [p[0], p[1]] }, Q && !Q.d.arm ? Q.at : { p: [q[0], q[1]] }, p[2] - T)) err.push(`${c.id}: the cable passes through ${id} on the desk`);
