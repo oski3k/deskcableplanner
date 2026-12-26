@@ -49,7 +49,7 @@ export function lanes(pr: Project, S: Strand[], wells: Well[]): P3[][] {
   const by = S.map(s => s.l.map((): { n: P3; v: P3 } | null => null));
   for (const l of on.values()) {
     if (l.length < 2) continue; l.sort((a, b) => a.s - b.s); const win = l.map(() => 0); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const v = side(l[i], l[j]); win[i] += v; win[j] -= v; }
-    const row = l.map((_, i) => i).sort((a, b) => win[b] - win[a] || a - b).map(i => l[i]), d = row.map(o => S[o.s].d), a = S[row[0].s].l[row[0].i], b = S[row[0].s].l[row[0].i + 1], n = across(pr, a, b), pin = row.findIndex(o => S[o.s].pin);
+    const row = l.map((_, i) => i).sort((a, b) => win[b] - win[a] || a - b).map(i => l[i]), d = row.map(o => S[o.s].d), a = S[row[0].s].l[row[0].i], b = S[row[0].s].l[row[0].i + 1], n = across(pr, a, b), pins = row.flatMap((o, i) => (S[o.s].pin ? [i] : [])), pin = pins.length ? pins[0] : -1;
     const line = (ids: number[]) => { let at = (ids.reduce((q, i) => q + d[i], 0) + GAP * (ids.length - 1)) / 2; return ids.map(i => { const x = at - d[i] / 2; at -= d[i] + GAP; return x; }); };
     const well = Math.hypot(a[0] - b[0], a[1] - b[1]) < 1 && pin < 0 ? wells.find(q => Math.hypot(q.x - a[0], q.y - a[1]) < 1) : undefined; let v: P3[];
     if (well) {
@@ -58,7 +58,7 @@ export function lanes(pr: Project, S: Strand[], wells: Well[]): P3[][] {
       rows.forEach((r, m) => { const x = line(r); r.forEach((i, k) => { v[i] = [x[k], y - high[m] / 2, 0]; }); y -= high[m]; }); const most = Math.max(...v.map(q => Math.hypot(q[0], q[1]))), k = Math.min(1, Math.max(0, well.room - Math.max(...d)) / 2 / (most || 1)); v = v.map(q => [q[0] * k, q[1] * k, 0]);
     } else {
       // pod krawędzią kable schodzą jeden pod drugi, nigdy w stronę blatu
-      const x = line(d.map((_, i) => i)), z = pin >= 0 ? x[pin] : n[2] && a[2] < 0 ? x[0] : 0; v = x.map(q => [n[0] * (q - z), n[1] * (q - z), n[2] * (q - z)]);
+      const x = line(d.map((_, i) => i)), z = pin >= 0 ? (n[2] && a[2] < 0 ? x[pin] : pins.reduce((q, i) => q + x[i], 0) / pins.length) : n[2] && a[2] < 0 ? x[0] : 0; v = x.map(q => [n[0] * (q - z), n[1] * (q - z), n[2] * (q - z)]);
     }
     row.forEach((o, i) => { by[o.s][o.i] = { n, v: v[i] }; });
   }

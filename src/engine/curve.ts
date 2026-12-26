@@ -1,13 +1,15 @@
 import type { P3 } from './types';
 
 /** Punkt, przez który prowadzi wolny odcinek kabla. r: własny promień łuku w tym miejscu, way: kabel mija tu narożnik sprzętu, więc łuk ma iść przez ten punkt, a nie ścinać róg. */
-export interface Knot { p: P3; r?: number; way?: boolean }
+export interface Knot { p: P3; r?: number; way?: boolean; /** miejsce, w którym kabel jest przypięty do ramienia: nie znika i najwyżej lekko się od niego odsuwa */ keep?: P3 }
 
 export const add = (a: P3, u: P3, k: number): P3 => [a[0] + u[0] * k, a[1] + u[1] * k, a[2] + u[2] * k];
 export const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const span = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Kierunek od a do b; zero, gdy punkty się pokrywają. */
 export const unit = (a: P3, b: P3): P3 => { const l = span(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; };
+/** Droga od początku linii do każdego punktu. */
+export const runs = (l: P3[]) => { const s = [0]; for (let i = 1; i < l.length; i++) s.push(s[i - 1] + span(l[i - 1], l[i])); return s; };
 /** Od tego kąta skrętu [rad] punkt jest zakrętem, a powyżej MOST kabel zawraca w miejscu i żaden łuk się nie zmieści. */
 const FLAT = 0.02, MOST = 2.8;
 
@@ -45,4 +47,8 @@ export function filleted(k: Knot[], want: number, step = 8): P3[] {
     for (let j = 1; j <= m; j++) { const f = a[i] * j / m; out.push(add(add(A, u[i - 1], r * Math.sin(f)), v, r * (1 - Math.cos(f)))); }
   }
   line(k[k.length - 1].p); return out;
+}
+/** Najmniejszy promień wygięcia gotowej linii. */
+export function tightest(l: P3[]): number {
+  let least = Infinity; for (let i = 1; i + 1 < l.length; i++) { const a = span(l[i - 1], l[i]), b = span(l[i], l[i + 1]); if (a < 0.5 || b < 0.5) continue; const w = Math.acos(Math.min(1, Math.max(-1, dot(unit(l[i - 1], l[i]), unit(l[i], l[i + 1]))))); if (w > 0.02) least = Math.min(least, (a + b) / 2 / w); } return least;
 }
