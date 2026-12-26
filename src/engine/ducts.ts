@@ -1,6 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import type { Grid } from './grid';
-import { stackRows, WALL } from './stack';
+import { CABLE_GAP, stackRows, WALL } from './stack';
+import { steady, type Beside, type Strip, type Wish } from './steady';
 import type { Cable, CableRoute, Cell, ChannelInst, P3, Project, Solution } from './types';
 
 type V2 = [number, number];
@@ -11,11 +12,11 @@ export interface Duct {
   /** kierunek, w którym kabel wychodzi z kanału na początku i na końcu */ outA: V2; outB: V2;
 }
 /** Najszerszy odstęp między kablami, dopuszczalne wejście w sąsiada, krok próbkowania, rampa przejścia nad kablem, luz nad podstawą [mm]. */
-const SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 30, LIFT = 0.3;
+const SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 60, LIFT = 0.3, /** najdłuższa zmiana pasa po każdej stronie i luz między nią a łukiem */ DRIFT = 70, REST = 6;
 const Q = Math.SQRT2;
 
 /** Prosty odcinek trasy. v: przesunięcie osi na kolejnych krawędziach, w stronę rosnącego x lub y; A i B: gdzie zaczyna się i kończy część prosta, liczone od pierwszego węzła. */
-interface Run { x: number; y: number; u: V2; L: number; k: number; v: number[]; A: number; B: number; stub: boolean }
+interface Run { x: number; y: number; u: V2; L: number; k: number; v: number[]; /** zmiany pasa: przed krawędzią i, od a do b */ moves: { i: number; a: number; b: number }[]; A: number; B: number; stub: boolean }
 /** Zakręt między odcinkiem i oraz i+1. ub, va: odsunięcie obu ramion do środka zakrętu. */
 interface Turn { run: number; ub: number; va: number; cap: number; round: number; key: string; r: number }
 interface Line { c: Cable; r: CableRoute; n: number[]; runs: Run[]; turns: Turn[]; ends: [V2, V2]; cut: [V2 | null, V2 | null]; reels: [number, number][]; h: number }
@@ -59,31 +60,48 @@ export function ductPaths(pr: Project, s: Solution, g: Grid, pack: SystemPack): 
   const edges = new Map<number, On[]>(), lane = new Map<number, Map<string, number>>(), lone = new Map<number, Line[]>(), key = (a: number, b: number) => Math.min(a, b) * 2 + (Math.abs(a - b) >= g.nx ? 1 : 0);
   for (const l of lines) { if (l.n.length === 1) lone.set(l.n[0], [...(lone.get(l.n[0]) ?? []), l]); for (let k = 0; k + 1 < l.n.length; k++) { const e = key(l.n[k], l.n[k + 1]), q = edges.get(e); if (q) q.push({ l, k, up: l.n[k] < l.n[k + 1] }); else edges.set(e, [{ l, k, up: l.n[k] < l.n[k + 1] }]); } }
   /** Miejsca kabli podanych od lewej: odległość w lewo od osi kanału i wolne miejsce po każdej stronie. */
-  const spread = (d: number[]): { x: number[]; room: number } => {
-    const wide = inner - 2 * WALL, x: number[] = []; let most = 0;
-    for (const row of stackRows(d, wide)) { const sum = row.reduce((a, i) => a + d[i], 0), gap = row.length > 1 ? Math.min(SPREAD, (wide - sum) / (row.length - 1)) : 0, all = sum + gap * (row.length - 1); let at = all / 2; most = Math.max(most, all); for (const i of row) { x[i] = at - d[i] / 2; at -= d[i] + gap; } }
-    return { x, room: Math.max(0, (wide - most) / 2) };
+  const spread = (d: number[]): { x: number[]; /** sąsiedzi: lewy, prawy, pożądany odstęp */ next: [number, number, number][] } => {
+    const wide = inner - 2 * WALL, x: number[] = [], next: [number, number, number][] = [];
+    for (const row of stackRows(d, wide)) { const sum = row.reduce((a, i) => a + d[i], 0), gap = row.length > 1 ? Math.min(SPREAD, (wide - sum) / (row.length - 1)) : 0, all = sum + gap * (row.length - 1); let at = all / 2; row.forEach((i, k) => { x[i] = at - d[i] / 2; at -= d[i] + gap; if (k) next.push([row[k - 1], i, gap]); }); }
+    return { x, next };
   };
   const turnAt = (l: Line, m: number): number => { if (m < 1 || m + 1 >= l.n.length) return 0; const a = dir(l.n[m - 1], l.n[m]), b = dir(l.n[m], l.n[m + 1]); return a[0] * b[1] - a[1] * b[0]; };
   /** Promień osi gotowego łuku C w tym węźle, 0 poza nim. */
   const curve = (n: number) => { const c = chan.get(n); return c?.spec.kind === 'C' && id(c.at) === n ? pack.channel.curveRadius(W, c.spec.r!) : 0; };
-  for (const [e, on] of edges) {
+  const beside: Beside[] = [], wishes: Wish[] = [], no = new Map(lines.map((l, i) => [l, i]));
+  for (const on of edges.values()) {
     const win = on.map(() => 0); for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) { const v = left(on[i], on[j]); win[i] += v; win[j] -= v; }
-    const row = on.map((_, i) => i).sort((a, b) => win[b] - win[a] || a - b).map(i => on[i]), { x, room } = spread(row.map(o => o.l.c.diameter));
-    // przed ciasnym zakrętem cały rząd odsuwa się ku zewnętrznej ściance, tylko o tyle, ile trzeba do promienia zgięcia
-    let plus = 0, minus = 0, still = false;
-    row.forEach((o, i) => { for (const f of [1, -1]) for (let t = 1; t <= 3; t++) {
-      const m = f > 0 ? o.k + t : o.k + 1 - t, w = turnAt(o.l, m); if (!w) continue; const R = curve(o.l.n[m]); if (R) { if (t <= Math.ceil(R / S + 0.5 - 1e-9)) still = true; break; } if (t > 2) break;
-      // skręt w lewo na trasie jest skrętem w lewo w obie strony tylko po odwróceniu znaku
-      const inward = w * (o.up ? 1 : -1), need = Math.max(0, x[i] * inward - (half - ((Q - 1) * o.l.c.minBend + o.l.c.diameter / 2 + WALL) / Q)); if (inward > 0) minus = Math.max(minus, need); else plus = Math.max(plus, need); break;
+    const row = on.map((_, i) => i).sort((a, b) => win[b] - win[a] || a - b).map(i => on[i]), { x, next } = spread(row.map(o => o.l.c.diameter));
+    for (const [i, j, gap] of next) { const a = row[i], b = row[j], r = (a.l.c.diameter + b.l.c.diameter) / 2; beside.push({ L: [no.get(a.l)!, a.k], R: [no.get(b.l)!, b.k], min: r + CABLE_GAP, want: r + gap }); }
+    // przy zakręcie kabel leży tak daleko od wewnętrznego rogu, żeby zmieścił się jego promień zgięcia; w łuku C pośrodku swojego rzędu
+    row.forEach((o, i) => { for (const m of [o.k, o.k + 1]) {
+      const w = turnAt(o.l, m); if (!w) continue; const R = curve(o.l.n[m]), { diameter, minBend } = o.l.c, line = no.get(o.l)!; if (R) { wishes.push({ line, k: o.k, lo: x[i], hi: x[i], keep: Math.ceil(R / S + 0.5 - 1e-9) }); continue; }
+      const most = Math.max(WALL + diameter / 2 - half, half - ((Q - 1) * minBend + diameter / 2 + WALL) / Q), inward = w * (o.up ? 1 : -1); wishes.push({ line, k: o.k, lo: inward > 0 ? -Infinity : -most, hi: inward > 0 ? most : Infinity, keep: Math.ceil(minBend / S + 0.5) });
     } });
-    const move = still ? 0 : Math.max(-room, Math.min(room, plus - minus)), sign = e % 2 ? -1 : 1; lane.set(e, new Map(row.map((o, i) => [o.l.c.id, (x[i] + move) * sign])));
   }
+  const strips = lines.flatMap((l, line): Strip[] => { const out: Strip[] = [], most = half - WALL - l.c.diameter / 2; for (let k = 0; k + 1 < l.n.length; k++) if (!k || turnAt(l, k)) out.push({ line, a: k, b: k, lo: -most, hi: most, x: 0 }); else out[out.length - 1].b = k; return out; });
+  for (const q of steady(strips, beside, wishes)) { const l = lines[q.line]; for (let k = q.a; k <= q.b; k++) { const e = key(l.n[k], l.n[k + 1]), m = lane.get(e) ?? new Map<string, number>(); lane.set(e, m.set(l.c.id, q.x * (e % 2 ? -1 : 1))); } }
+  /** Jak długo może trwać zmiana pasa między krawędziami k-1 i k, zanim kabel dotknie sąsiada. */
+  const drift = (l: Line, k: number, before: number, after: number): [number, number] => {
+    const w = (e: number) => lane.get(key(l.n[e], l.n[e + 1])), v0 = w(k - 1)!.get(l.c.id)!, v1 = w(k)!.get(l.c.id)!, ease = (f: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, f)))) / 2;
+    for (let h = DRIFT; h > S / 2; h -= 5) {
+      const a = Math.max(S / 2, Math.min(h, before)), b = Math.max(S / 2, Math.min(h, after)); let ok = true;
+      for (const [e0, f, room] of [[k - 1, -1, a], [k, 1, b]]) for (let t = 0; ok && t * S < room; t++) {
+        const e = e0 + f * t, own = w(e)!, mine = own.get(l.c.id)!, now = v0 + (v1 - v0) * ease((a + f * t * S) / (a + b));
+        for (const [i, v] of own) { if (i === l.c.id) continue; const o = byId.get(i)!, x = o.n.indexOf(l.n[k]), p = x > 0 && x + 1 < o.n.length && !turnAt(o, x) ? [x - 1, x].map(q => lane.get(key(o.n[q], o.n[q + 1]))!.get(i)!) : null, need = (l.c.diameter + o.c.diameter) / 2, was = Math.abs(mine - v);
+          // sąsiad, który zmienia pas w tym samym miejscu, przesuwa się razem z tym kablem
+          const flip = p && o.n[x - 1] !== l.n[k - 1] ? [p[1], p[0]] : p, his = flip && Math.abs(flip[0] - flip[1]) > 0.05 ? flip[0] + (flip[1] - flip[0]) * ease((a + f * t * S) / (a + b)) : v; if (was >= need && (Math.abs(now - his) < need || (now - his) * (mine - v) < 0)) ok = false; }
+      }
+      if (ok) return [a, b];
+    }
+    return [S / 2, S / 2];
+  };
+  const byId = new Map(lines.map(l => [l.c.id, l]));
 
   /* 2. Odcinki i zakręty. */
   const groups = new Map<string, number[]>(), /** środek wycięcia względem środka węzła */ gate = ((W >> 1) + 0.5 - W / 2) * g.p;
   for (const l of lines) {
-    const { n, runs, turns } = l, m = n.length - 1, add = (k: number, u: V2, v: number[], stub = false) => { const [x, y] = mid(n[k]); runs.push({ x, y, u, L: stub || !m ? 0 : v.length * S, k, v, A: -S / 2, B: 0, stub }); };
+    const { n, runs, turns } = l, m = n.length - 1, add = (k: number, u: V2, v: number[], stub = false) => { const [x, y] = mid(n[k]); runs.push({ x, y, u, L: stub || !m ? 0 : v.length * S, k, v, moves: [], A: -S / 2, B: 0, stub }); };
     if (!m) { // kanał o jednym polu: każdy koniec kabla wychodzi swoją stroną
       const f = (chan.get(n[0])?.dirs[0] ?? 0) % 2, w = l.ends[1][f] < l.ends[0][f] ? -1 : 1, all = lone.get(n[0])!, at = (q: Line) => q.ends[0][1 - f] + q.ends[1][1 - f], row = [...all].sort((a, b) => at(b) - at(a) || (a.c.id < b.c.id ? -1 : 1));
       add(0, f ? [0, w] : [w, 0], [spread(row.map(q => q.c.diameter)).x[row.indexOf(l)]]);
@@ -95,10 +113,14 @@ export function ductPaths(pr: Project, s: Solution, g: Grid, pack: SystemPack): 
       if (l.cut[1]) add(m, l.cut[1], [hole(dir(n[m - 1], n[m]))], true);
     }
     const round = (i: number) => (i < 0 || i + 1 >= runs.length || runs[i].stub || runs[i + 1].stub ? 0 : curve(n[runs[i + 1].k]));
+    runs.forEach((q, i) => {
+      if (q.stub) return; const at = q.v.flatMap((v, k) => (k && Math.abs(v - q.v[k - 1]) > 0.05 ? [k] : [])), edge = (j: number) => (j < 0 || j + 1 >= runs.length ? -S / 2 : (round(j) || l.c.minBend) + REST);
+      q.moves = at.map((k, j) => { const p = k * S, [a, b] = drift(l, q.k + k, j ? (p - at[j - 1] * S) / 2 : p - edge(i - 1), j + 1 < at.length ? (at[j + 1] * S - p) / 2 : q.L - p - edge(i)); return { i: k, a: p - a, b: p + b }; });
+    });
     /** Jak daleko od zakrętu kabel trzyma swój pas, więc ile miejsca ma łuk. */
     const hold = (i: number, back: boolean) => {
-      const q = runs[i], v = back ? [...q.v].reverse() : q.v, k = v.findIndex(o => Math.abs(o - v[0]) > 0.05), far = back ? i - 1 : i, last = back ? i === 0 : i + 1 === runs.length, R = last ? 0 : round(far);
-      let H = Math.min(k > 0 ? (k - 0.3) * S : Infinity, last ? q.L + S / 2 : R ? q.L - R : q.L / 2); if (!q.stub) for (const [a, b] of l.reels) { const t = back ? q.L - (b - q.k) * S : (a - q.k) * S; if (t > 0 && t < q.L) H = Math.min(H, t); } return H;
+      const q = runs[i], move = q.moves[back ? q.moves.length - 1 : 0], far = back ? i - 1 : i, last = back ? i === 0 : i + 1 === runs.length, R = last ? 0 : round(far);
+      let H = Math.min(move ? (back ? q.L - move.b : move.a) + 0.2 * S : Infinity, last ? q.L + S / 2 : R ? q.L - R : q.L / 2); if (!q.stub) for (const [a, b] of l.reels) { const t = back ? q.L - (b - q.k) * S : (a - q.k) * S; if (t > 0 && t < q.L) H = Math.min(H, t); } return H;
     };
     for (let i = 0; i + 1 < runs.length; i++) {
       const p = runs[i], q = runs[i + 1], va = p.v[p.v.length - 1] * (q.u[0] + q.u[1]), ub = -q.v[0] * (p.u[0] + p.u[1]), R = round(i), rad = l.c.diameter / 2, wu = q.stub ? pack.channel.cutWidth / 2 - gate * (p.u[0] + p.u[1]) : half, wv = p.stub ? pack.channel.cutWidth / 2 + gate * (q.u[0] + q.u[1]) : half;
@@ -117,8 +139,8 @@ export function ductPaths(pr: Project, s: Solution, g: Grid, pack: SystemPack): 
   const flats = lines.map(l => {
     const X: number[] = [], Y: number[] = [], K: number[] = [], put = (x: number, y: number, k: number) => { const e = X.length - 1; if (e >= 0 && Math.hypot(X[e] - x, Y[e] - y) < 0.01) return; X.push(x); Y.push(y); K.push(k); };
     l.runs.forEach((q, i) => {
-      const n = q.v.length, mids = q.stub || !q.L ? [] : q.v.map((_, k) => (k + 0.5) * S).filter(t => t > q.A && t < q.B), lat = (t: number) => {
-        const k = Math.floor(t / S - 0.5 + 1e-9); if (k < 0) return q.v[0]; if (k >= n - 1) return q.v[n - 1]; const a = Math.max((k + 0.5) * S, q.A), b = Math.min((k + 1.5) * S, q.B), f = b - a < 1e-6 ? 0 : Math.min(1, Math.max(0, (t - a) / (b - a))); return q.v[k] + (q.v[k + 1] - q.v[k]) * (1 - Math.cos(Math.PI * f)) / 2; };
+      const mids = q.stub || !q.L ? [] : q.v.map((_, k) => (k + 0.5) * S).filter(t => t > q.A && t < q.B), lat = (t: number) => {
+        let o = q.v[0]; for (const w of q.moves) { const a = Math.max(w.a, q.A), b = Math.min(w.b, q.B); if (t <= a) break; o += (q.v[w.i] - o) * (t >= b ? 1 : (1 - Math.cos(Math.PI * (t - a) / (b - a))) / 2); } return o; };
       const point = (t: number) => { const o = lat(t); put(q.x + q.u[0] * t + (q.u[1] ? o : 0), q.y + q.u[1] * t + (q.u[0] ? o : 0), q.stub ? NaN : q.k + t / S); };
       point(q.A); [...mids, q.B].forEach((b, j) => { const a = j ? mids[j - 1] : q.A, m = Math.max(1, Math.ceil((b - a) / STEP)); for (let k = 1; k <= m; k++) point(a + (b - a) * k / m); });
       const t = l.turns[i]; if (!t) return; const p = l.runs[i + 1], m = Math.max(4, Math.ceil(t.r * Math.PI / 2 / STEP)), ka = q.k + q.B / S, kb = p.k + p.A / S;
