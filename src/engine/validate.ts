@@ -1,13 +1,15 @@
 import type { SystemPack } from '../systems/types';
+import { deep, fallAt, MAT, wayAround } from './around';
+import { portWorld } from './devices';
 import { buildGrid, clamps, OK } from './grid';
 import { alike, wired } from './outlets';
 import { bendInC, bendInL, occupied } from './router';
 import { fillLimit, makeCompat, maxHeight, pairRule } from './solve';
-import type { Cell, ChannelInst, Project, Rect, Solution } from './types';
+import type { Cell, ChannelInst, End, P3, Project, Rect, Solution } from './types';
 import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from './bom';
 import { liveBundles } from './bundles';
 import { COIL_FROM, coolLength, spoolLow, woundBend } from './spools';
-import { outline, polyHit, rectPoly, rotOf, segPoly } from './shape';
+import { outline, placedSolids, polyHit, rectPoly, rotOf, segPoly } from './shape';
 import { DX, DY, fits, segHits } from './util';
 
 const k = (c: Cell) => `${c[0]},${c[1]}`;
@@ -129,7 +131,10 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   // kable
   const load = new Map<string, string[]>(), compat = makeCompat(pr), routed = new Set(s.routes.map(r => r.id)), failed = new Set(s.failed.map(f => f.cable));
   for (const c of pr.cables) if (routed.has(c.id) === failed.has(c.id)) err.push(`cable ${c.id}: no clear result`);
+  const below = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under'), cuts = (a: P3, b: P3, d: Solution['devices'][number]) => (d.rot % 90 ? segPoly(a[0], a[1], b[0], b[1], tilted(d)) : segHits(a[0], a[1], b[0], b[1], d.rect));
   for (const r of s.routes) {
+    // między sąsiadami pod blatem kabel nie przechodzi przez żaden sprzęt ani przeszkodę
+    if (r.why === 'near') { const [, a, b] = r.startFree; if (a && b && ([...pr.obstacles, ...clamps(pr)].some(q => segHits(a[0], a[1], b[0], b[1], q)) || below.some(d => cuts(a, b, d)))) err.push(`${r.id}: a loose section passes through an obstacle`); }
     if (r.direct) continue;
     const c = cab.get(r.id)!, N = r.nodes;
     if (new Set(N.map(k)).size !== N.length) err.push(`${c.id}: the route doubles back`);
@@ -153,7 +158,29 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     }
     const cf = pr.cables.find(q => q.id === r.id)!, others = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under' && d.id !== cf.from.device && d.id !== cf.to.device), flat = [...pr.obstacles, ...clamps(pr), ...others.filter(d => d.rot % 90 === 0).map(d => d.rect)], skew = others.filter(d => d.rot % 90).map(tilted);
     for (const path of [r.startFree, r.endFree]) for (let i = 1; i < path.length; i++) if (path[i][2] < 0 && path[i - 1][2] < 0 && path[i][2] > -120 && path[i - 1][2] > -120 && (flat.some(q => segHits(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q)) || skew.some(q => segPoly(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1], q)))) err.push(`${c.id}: a loose section passes through an obstacle`);
+    // własny sprzęt pod blatem: od końca wtyczki do kanału kabel idzie obok niego
+    for (const [e, l] of [[cf.from, r.startFree], [cf.to, [...r.endFree].reverse()]] as const) { const d = below.find(q => q.id === e.device), port = pr.devices.find(q => q.id === e.device)?.ports.find(q => q.id === e.port); if (d && port && port.side !== 'bottom' && l.length === 3 && cuts(l[1], l[2], d)) err.push(`${c.id}: a loose section passes through its own device`); }
     if (r.needed + 1e-6 < r.length) err.push(`${c.id}: negative slack`);
+  }
+  // nad blatem: kabel omija bryły sprzętu. Błędem jest tylko droga, którą dało się poprowadzić obok; sprzęt ustawiony jeden w drugim zgłasza osobna uwaga
+  const T = pr.desk.thickness, bodies = s.devices.flatMap(q => { const d = pr.devices.find(o => o.id === q.id)!; return d.zone === 'top' && d.h > MAT ? placedSolids(d, q.rect, q.rot).map(o => ({ id: d.id, ...o })) : []; });
+  const pierced = (a: P3, b: P3, bodies: readonly { id: string; p: [number, number][]; z0: number; z1: number }[]) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 5) || 1; for (let i = 0; i <= n; i++) { const [x, y, z] = a.map((v, m) => v + (b[m] - v) * i / n), o = bodies.find(q => z - T > q.z0 + 1 && z - T < q.z1 - 1 && deep(q.p, x, y, 3)); if (o) return o.id; } return null; };
+  const stop = (e: End) => { const d = pr.devices.find(q => q.id === e.device), port = d?.ports.find(q => q.id === e.port), q = s.devices.find(o => o.id === e.device); if (d?.zone !== 'top' || !port || !q) return null; const w = portWorld(d, port, q.rect, q.rot); return { d, w, at: { p: [w.x, w.y] as [number, number], u: w.u, own: d.id } }; };
+  for (const r of s.routes) {
+    const c = cab.get(r.id)!, A = stop(c.from), B = stop(c.to), parts = r.direct ? [{ l: r.startFree, e: c.from, a: A, b: B }] : [{ l: r.startFree, e: c.from, a: A, b: null }, { l: [...r.endFree].reverse(), e: c.to, a: B, b: null }];
+    for (const { l, e, a, b } of parts) {
+      // wspólna droga plecionki nie omija jeszcze sprzętu, więc jej tu nie oceniamy
+      if (s.bundles.some(q => q.device === e.device && q.cables.includes(c.id))) continue;
+      const lies = l.filter(p => p[2] === T + 5), from = (q: typeof a, p?: P3) => (q && p && Math.hypot(p[0] - q.w.x, p[1] - q.w.y) >= 0.5 ? { p: [p[0], p[1]] as [number, number] } : q?.at); const u = from(a, lies[0]), v = from(b, lies[lies.length - 1]); if (u && v && !wayAround(pr, u, v)) continue;
+      // sprzęt, wewnątrz którego kabel zaczyna albo ma przelotkę, stoi tam z woli osoby
+      const others = bodies.filter(q => !l.some(p => p[2] - T > q.z0 - 4 && p[2] - T < q.z1 + 4 && deep(q.p, p[0], p[1], 1)));
+      const near = (p: P3) => [a, b].find(q => q && Math.hypot(p[0] - q.w.x, p[1] - q.w.y) < 0.5);
+      for (let i = 1; i < l.length; i++) {
+        const p = l[i - 1], q = l[i]; if (Math.min(p[2], q[2]) < T) continue; const id = pierced(p, q, others); if (!id) continue;
+        const drop = Math.hypot(p[0] - q[0], p[1] - q[1]) < 1, P = near(p), Q = near(q);
+        if (drop ? !!P && !P.d.arm && !!fallAt(pr, P.d.id, P.at.p, P.w.u, P.w.z) : Math.abs(p[2] - q[2]) < 1 && !!wayAround(pr, P && !P.d.arm ? P.at : { p: [p[0], p[1]] }, Q && !Q.d.arm ? Q.at : { p: [q[0], q[1]] }, p[2] - T)) err.push(`${c.id}: the cable passes through ${id} on the desk`);
+      }
+    }
   }
   // długości: każdy brak musi być nazwany, a długość policzona z tego samego przebiegu, który widać
   const said = (id: string, code: string) => s.issues.some(q => q.code === code && q.refs?.includes(id)), run = (p: readonly (readonly number[])[]) => p.reduce((q, a, i) => (i ? q + Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) : 0), 0);
