@@ -29,14 +29,3 @@ export function bestArc(face: P3, out: readonly [number, number], tip: Tip): Arc
   }
   const { a, b, turn, ease } = best!, n = Math.max(6, Math.ceil(L / 10)); return { turn, ease, pts: Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map(k => at(face, a, b, tip.p, i / n, k)) as P3) };
 }
-/** Zaokrągla załamania łamanej promieniem r. */
-export function rounded(p: P3[], r: number, n = 5): P3[] {
-  const q = p.filter((a, i) => !i || Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) > 0.5); if (q.length < 3) return q;
-  const out: P3[] = [q[0]];
-  for (let i = 1; i + 1 < q.length; i++) {
-    const [a, b, c] = [q[i - 1], q[i], q[i + 1]], d = (u: P3, v: P3) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]), da = d(a, b), dc = d(b, c), t = Math.min(r, da / 2, dc / 2);
-    const A = b.map((v, k) => v + (a[k] - v) * t / da), C = b.map((v, k) => v + (c[k] - v) * t / dc);
-    for (let k = 0; k <= n; k++) { const u = k / n; out.push(b.map((v, m) => A[m] * (1 - u) ** 2 + 2 * v * u * (1 - u) + C[m] * u * u) as P3); }
-  }
-  out.push(q[q.length - 1]); return out;
-}

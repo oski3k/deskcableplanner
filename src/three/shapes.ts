@@ -132,6 +132,11 @@ export function chainBaseGeometry(c: SystemPack['drop']['chain'], s: { x: number
 }
 /** Osłona na rzep: miękka rura z zakładką. */
 export const sleeveGeometry = (d: number, len: number): G => merge([loft(32, [[d / 2 + 1.6, 0], [d / 2 + 1.6, -len], [d / 2 - 0.4, -len], [d / 2 - 0.4, 0]], Math.PI / 32, true), box(-7, d / 2 + 0.6, -len, 14, 1.8, 0, 0.8, 0.3)]);
+/** Osłona zejścia ułożona wzdłuż kabli: miękka rura widoczna także od środka i opaski na obu końcach. */
+export function hoseGeometry(line: THREE.Curve<THREE.Vector3>, len: number, d: number): G {
+  const n = Math.max(24, Math.round(len / 8)), R = d / 2 + 1.6, a = line.getPointAt(0), b = line.getPointAt(1), strap = (p: THREE.Vector3, z: number) => loft(32, [[R + 1.4, z + 14], [R + 1.4, z], [R - 0.2, z], [R - 0.2, z + 14]], Math.PI / 32, true).translate(p.x, p.y, p.z);
+  return merge([new THREE.TubeGeometry(line, n, R, 32), strap(a, -20), strap(b, 6)]);
+}
 /** Plecionka: rdzeń i pasma biegnące w obie strony, na przemian nad sobą i pod sobą. */
 export function braidGeometry(line: THREE.Curve<THREE.Vector3>, len: number, r: number, lite = false): G {
   const n = Math.min(lite ? 160 : 420, Math.max(12, Math.round(len / (lite ? 7 : 3)))), f = line.computeFrenetFrames(n, false), at = Array.from({ length: n + 1 }, (_, i) => line.getPointAt(i / n)), many = 8, lay = r * 7;
