@@ -153,7 +153,7 @@ export class Net {
       }
     }
     for (const n of this.nodeCables.keys()) {
-      if (this.extra[n]) ok = false;
+      if (this.extra[n] || (this.mask[n] && this.single.has(n))) ok = false;
       if (this.reach[n] >= 0) for (let d = 0; d < 4; d++) if (this.mask[n] & (1 << d) && this.clear(n, d) < this.reach[n]) ok = false;
       if (this.exits[n]) {
         const m = this.mask[n], open = (d: number) => this.isOpen(this.step(n, d));
@@ -254,7 +254,7 @@ export class Net {
     const startOf = new Map<number, number>(); c.starts.forEach((e, i) => { const o = startOf.get(e.n); if (o === undefined || c.starts[o].cost > e.cost) startOf.set(e.n, i); });
     const ahead = this.ahead, behind = this.behind; ahead.size = behind.size = 0;
     const okAll = (l: string[] | undefined) => !l || l.every(o => o === c.id || this.compat(c.id, o));
-    const can = (n: number) => this.avail[n] === 1 && !this.extra[n] && !ban.has(n) && (!this.wound[n] || this.passes([...this.nodeCables.get(n)!.filter(q => q !== this.winder.get(n)!.id), c.id], this.winder.get(n)!.room)) && !(c.avoid && c.avoid[n]);
+    const can = (n: number) => this.avail[n] === 1 && /* kabel w kanale o jednym polu wchodzi jednym końcem, a wychodzi drugim, więc nikt już się tam nie dołączy */ !this.single.has(n) && !this.extra[n] && !ban.has(n) && (!this.wound[n] || this.passes([...this.nodeCables.get(n)!.filter(q => q !== this.winder.get(n)!.id), c.id], this.winder.get(n)!.room)) && !(c.avoid && c.avoid[n]);
     const open = new Uint8Array(N); for (let n = 0; n < N; n++) if (can(n)) open[n] = 1;
     const usable = (n: number) => n >= 0 && open[n] === 1;
     const okEnd = (n: number) => { const here = this.nodeCables.get(n); return !here || (!this.wound[n] && okAll(here)); };
