@@ -11,7 +11,7 @@ import type { SystemPack } from '../systems/types';
 import type { Proj } from './projection';
 export const PORT_COLORS = { power: '#d8381c', data: '#1467cf', video: '#6a3fd0', audio: '#b98a00' };
 export interface DrawingProps {
-  pr: Project; pack: SystemPack; sol: Solution | null; /** układ, z którego bierzemy tylko miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Solution | null; q: Proj;
+  pr: Project; pack: SystemPack; sol: Solution | null; /** układ, z którego bierzemy tylko miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Pick<Solution, 'devices'> | null; q: Proj;
   /** milimetry blatu na jeden piksel: napisy i kreski mają stały rozmiar na ekranie */
   k: number;
   /** pod rysunkiem leży zdjęcie z modelu, więc rysujemy tylko opisy i pola do klikania */
