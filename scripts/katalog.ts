@@ -9,7 +9,7 @@ for (const g of [...new Set(p.catalog.map(e => e.group))]) {
   for (const e of p.catalog.filter(x => x.group === g)) {
     const s = p.sources[e.source];
     o.push(`### ${e.name}`, '', `- Status: ${U[e.use]}`, `- Author and licence: ${s.author}, ${s.licence}`, `- Source: ${s.title}`, `- Lengths and sizes: ${e.lengths}`, `- Capacity: ${e.capacity}`, `- Mounting: ${e.mounting}`, `- Printing: ${e.printing}`, ...(e.note ? [`- Note: ${e.note}`] : []), '');
-    if (e.dims.length) o.push('| Dimension | Value | Certainty | Source | Note |', '|---|---|---|---|---|', ...e.dims.map(({ label, dim }) => `| ${label} | ${dim.v} | ${C[dim.c]} | ${dim.src === 'own' ? 'GridRoute' : p.sources[dim.src]?.title ?? dim.src} | ${dim.note ?? ''} |`), '');
+    if (e.dims.length) o.push('| Dimension | Value | Certainty | Source | Note |', '|---|---|---|---|---|', ...e.dims.map(({ label, dim }) => `| ${label} | ${dim.v} | ${C[dim.c]} | ${dim.src === 'own' ? 'Desk Cable Planner' : p.sources[dim.src]?.title ?? dim.src} | ${dim.note ?? ''} |`), '');
   }
 }
 o.push('## Sources', '', ...Object.values(p.sources).filter(s => s.url).map(s => `- [${s.title}](${s.url}): ${s.author}, ${s.licence}`), '');

@@ -1,16 +1,18 @@
-# GridRoute
+# Desk Cable Planner
 
 English | [Polski](README.pl.md)
 
+**Open the app: [www.deskcableplanner.com](https://www.deskcableplanner.com/)**
+
 An under-desk cable planner for the MultiBuild (Multiboard) system. You enter your desk, devices, cables and
-3D printer. GridRoute routes the cables on a 25 mm grid and gives you a list of parts to print and step-by-step assembly instructions.
+3D printer. Desk Cable Planner routes the cables on a 25 mm grid and gives you a list of parts to print and step-by-step assembly instructions.
 
 ![Best layout found for the example desk, seen from below](docs/img/layout-en.jpg)
 
 > **Early version.** Nothing has been printed yet, and no dimension has been checked on a real part.
 > Print the [test set](zestaw-probny/CZYTAJ.md) before you print a whole desk.
 
-GridRoute is **unofficial**. It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files.
+Desk Cable Planner is **unofficial**. It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files.
 
 ## What it does
 
@@ -30,7 +32,15 @@ The result is the best layout found in many attempts, not proof that no better o
 
 ## Running it
 
-You need Node.js 22.12 or newer.
+To use the app, open [www.deskcableplanner.com](https://www.deskcableplanner.com/). To run it on your own computer, you need the code and Node.js 22.12 or newer.
+
+```bash
+git clone https://github.com/oski3k/deskcableplanner.git
+```
+
+```bash
+cd deskcableplanner
+```
 
 ```bash
 npm install
@@ -52,7 +62,7 @@ Open the address shown in the terminal. The start screen lets you plan your own 
 ## Limits
 
 - It plans for Original Octagon plates and Underware 2.0 channels. The newer MultiBuild plates have no thread and are not supported.
-- Nobody publishes how much weight these parts hold when hung upside down, so GridRoute gives no figure. Give the power strip and heavier devices a second fixing.
+- Nobody publishes how much weight these parts hold when hung upside down, so Desk Cable Planner gives no figure. Give the power strip and heavier devices a second fixing.
 - Many device sizes, cable diameters and bend radii are typical values. Replace the device sizes with your own.
 - So far it has only been checked in Chromium, not in Safari, in Firefox or on a real phone.
 
@@ -68,8 +78,8 @@ Most documents and the code comments are in Polish.
 
 ## Licence
 
-The GridRoute code is under the [MIT licence](LICENSE).
+The Desk Cable Planner code is under the [MIT licence](LICENSE).
 
-It does not cover the parts GridRoute plans for. You get those from their authors, under their own terms: Underware 2.0
+It does not cover the parts Desk Cable Planner plans for. You get those from their authors, under their own terms: Underware 2.0
 (Hands on Katie and BlackjackDuck) is CC BY-NC-SA 4.0, and the plates are under the MultiBuild licence. The app shows the
 author and licence of each part. Product names belong to their owners.

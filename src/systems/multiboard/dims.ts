@@ -15,7 +15,7 @@ export const sources: Record<string, Source> = {
   'uw-spool-36': { id: 'uw-spool-36', title: 'Underware Cable Spool [3x6]', url: 'https://makerworld.com/en/models/1539678-underware-cable-spool-3x6', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
   'nx-bend': { id: 'nx-bend', title: 'Radius of curvature for flexible cables (HD 516)', url: 'https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf', author: 'Nexans', licence: 'technical data' },
   'iec-60228': { id: 'iec-60228', title: 'IEC 60228, class 5 conductors', url: 'https://www.bayka.de/en/service/technical-information/conductor-resistance', author: 'IEC', licence: 'technical data' },
-  own: { id: 'own', title: 'GridRoute', url: '', author: '', licence: '' },
+  own: { id: 'own', title: 'Desk Cable Planner', url: '', author: '', licence: '' },
 };
 
 /** Każdy wymiar ma źródło i pewność. Zmierzysz element? Zmień wartość i ustaw 'measured'. */

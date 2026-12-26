@@ -1,16 +1,18 @@
-# GridRoute
+# Desk Cable Planner
 
 [English](README.md) | Polski
 
+**Otwórz aplikację: [www.deskcableplanner.com](https://www.deskcableplanner.com/)**
+
 Planer kabli pod biurkiem dla systemu MultiBuild (Multiboard). Podajesz biurko, sprzęt, kable i drukarkę 3D.
-GridRoute układa kable na siatce 25 mm i podaje listę części do wydrukowania oraz instrukcję montażu krok po kroku.
+Desk Cable Planner układa kable na siatce 25 mm i podaje listę części do wydrukowania oraz instrukcję montażu krok po kroku.
 
 ![Najlepszy znaleziony układ przykładowego biurka, widok od spodu](docs/img/layout-en.jpg)
 
 > **Wczesna wersja.** Niczego jeszcze nie wydrukowano i żaden wymiar nie jest sprawdzony na prawdziwej części.
 > Zanim wydrukujesz całe biurko, wydrukuj [zestaw próbny](zestaw-probny/CZYTAJ.md).
 
-GridRoute jest **nieoficjalny**. Nie stoją za nim MultiBuild ani autorzy Underware i nie ma tu ich plików.
+Desk Cable Planner jest **nieoficjalny**. Nie stoją za nim MultiBuild ani autorzy Underware i nie ma tu ich plików.
 
 ## Co robi
 
@@ -30,7 +32,15 @@ Wynik to najlepszy układ znaleziony w wielu próbach, a nie dowód, że lepszeg
 
 ## Uruchomienie
 
-Potrzebny jest Node.js 22.12 lub nowszy.
+Żeby używać aplikacji, otwórz [www.deskcableplanner.com](https://www.deskcableplanner.com/). Żeby uruchomić ją u siebie, potrzebujesz kodu i Node.js 22.12 lub nowszego.
+
+```bash
+git clone https://github.com/oski3k/deskcableplanner.git
+```
+
+```bash
+cd deskcableplanner
+```
 
 ```bash
 npm install
@@ -55,7 +65,7 @@ Otwórz adres z terminala. Ekran startowy pozwala zaplanować swoje biurko albo 
 ## Ograniczenia
 
 - Planuje na płytkach Original Octagon i kanałach Underware 2.0. Nowsze płytki MultiBuild nie mają gwintu i nie są obsługiwane.
-- Nikt nie podaje, ile te części utrzymają zawieszone pod blatem, więc GridRoute też nie podaje żadnej liczby. Listwę i cięższe urządzenia zamocuj dodatkowo.
+- Nikt nie podaje, ile te części utrzymają zawieszone pod blatem, więc Desk Cable Planner też nie podaje żadnej liczby. Listwę i cięższe urządzenia zamocuj dodatkowo.
 - Wiele wymiarów sprzętu, średnic kabli i promieni zgięcia to typowe wartości. Wymiary sprzętu popraw na swoje.
 - Na razie sprawdzono tylko Chromium, bez Safari, Firefoksa i prawdziwego telefonu.
 
@@ -71,8 +81,8 @@ Nazwę aplikacji zmienisz w `src/config/brand.ts`.
 
 ## Licencja
 
-Kod GridRoute jest na [licencji MIT](LICENSE).
+Kod Desk Cable Planner jest na [licencji MIT](LICENSE).
 
-Nie obejmuje ona części, które GridRoute planuje. Pobierasz je od autorów, na ich warunkach: Underware 2.0
+Nie obejmuje ona części, które Desk Cable Planner planuje. Pobierasz je od autorów, na ich warunkach: Underware 2.0
 (Hands on Katie i BlackjackDuck) ma licencję CC BY-NC-SA 4.0, a płytki licencję MultiBuild. Autora i licencję każdej
 części podaje aplikacja. Nazwy produktów należą do ich właścicieli.

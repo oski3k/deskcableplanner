@@ -11,7 +11,7 @@ Stan na 2026-12-23. Wymiary z ich pewnością są w [katalogu części](katalog-
 | Generator | `/tools/octagon-plate-generator-pro` (link z zadania) | Plate Generator |
 | Snap z Underware 2.0 | zaprojektowany pod tę płytkę | zgodność nieopisana |
 
-**Decyzja:** GridRoute planuje na Original Octagon Plate. To generator z zadania i płytka, pod którą powstało Underware 2.0.
+**Decyzja:** Desk Cable Planner planuje na Original Octagon Plate. To generator z zadania i płytka, pod którą powstało Underware 2.0.
 MultiBuild pisze, że tylko część starych elementów działa z nowymi płytkami, i nie podaje które.
 
 Źródła: [Simplicity Update](https://multibuild.io/knowledge-hub/simplicity-update-1010),
@@ -42,12 +42,12 @@ MultiBuild nie ma jeszcze własnych kanałów. „Cable Management” i jego gen
 Dlatego kanały to **Underware 2.0** (Hands on Katie i BlackjackDuck, CC BY-NC-SA 4.0). Wymiary odczytane z
 [publicznego kodu](https://github.com/AndyLevesque/QuackWorks) i zapisane jako liczby. Kod nie został skopiowany.
 
-Autorzy Underware polecają dziś openGrid i nazywają wersję Multiboard „legacy”. Dlatego system jest w GridRoute
+Autorzy Underware polecają dziś openGrid i nazywają wersję Multiboard „legacy”. Dlatego system jest w Desk Cable Planner
 wymiennym pakietem danych (`src/systems`).
 
 ## Licencje
 
-| Temat | Co mówi źródło | Skutek w GridRoute |
+| Temat | Co mówi źródło | Skutek w Desk Cable Planner |
 |---|---|---|
 | Oryginalne pliki | nie wolno udostępniać ani kopiować | brak plików; test pilnuje repozytorium i buildu |
 | Linki | zakaz zbiorów z ponad 100 linkami, plikami **lub odniesieniami** do projektów; dozwolone są pojedyncze linki | kilka linków do narzędzi i dokumentacji, części opisane nazwą |

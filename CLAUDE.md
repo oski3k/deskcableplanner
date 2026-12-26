@@ -1,6 +1,7 @@
-# GridRoute: zasady dla kolejnych sesji
+# Desk Cable Planner: zasady dla kolejnych sesji
 
 Planer kabli pod biurkiem dla MultiBuild (Multiboard). Z użytkownikiem rozmawiaj po polsku.
+Aplikacja: https://www.deskcableplanner.com/, repozytorium: https://github.com/oski3k/deskcableplanner. Dawna nazwa to GridRoute; `storageKey` w `src/config/brand.ts` zostaje stary, bo trzyma zapisane biurka.
 
 ## Twarde zasady
 - Nie skrobiemy stron MultiBuild, nie pobieramy hurtowo, nie omijamy logowania, nie odtwarzamy ich generatorów. Dotyczy też subagentów.

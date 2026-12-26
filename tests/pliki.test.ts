@@ -19,7 +19,7 @@ describe('brak oryginalnych plików', () => {
     expect(ever.filter(f => MODEL.test(f) && !OWN.includes(f))).toEqual([]);
   });
   it('w zbudowanej aplikacji, a linków jest niewiele', () => {
-    const out = mkdtempSync(join(tmpdir(), 'gridroute-'));
+    const out = mkdtempSync(join(tmpdir(), 'desk-cable-planner-'));
     try {
       execSync(`npx vite build --outDir "${out}" --emptyOutDir --logLevel error`, { env: { ...process.env, NODE_ENV: 'production', VITEST: '' } });
       const all = walk(out); expect(all.some(f => f.endsWith('index.html'))).toBe(true);

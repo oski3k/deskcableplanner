@@ -5,7 +5,7 @@ import type { Project, SolveResult } from './types';
 
 export type WorkerOut = { type: 'progress'; value: number } | { type: 'done'; result: SolveResult } | { type: 'error'; message: string };
 /** Ten sam plik jest głównym workerem i jego pomocnikami. Pomocników rozpoznaje po nazwie, a ich praca kończy się razem z głównym. */
-const HELPER = 'gridroute-helper', send = (m: unknown) => (self as unknown as Worker).postMessage(m), out = (m: WorkerOut) => send(m);
+const HELPER = 'planner-helper', send = (m: unknown) => (self as unknown as Worker).postMessage(m), out = (m: WorkerOut) => send(m);
 function helpers(): Helper[] {
   const l: Helper[] = []; if (typeof Worker === 'undefined') return l;
   try { for (let k = crew(navigator); k > 0; k--) l.push(new Worker(self.location.href, { type: 'module', name: HELPER })); } catch { /* bez pomocników układ policzy się tutaj, po kolei */ } return l;

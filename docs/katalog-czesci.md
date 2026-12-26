@@ -55,9 +55,9 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 | Dimension | Value | Certainty | Source | Note |
 |---|---|---|---|---|
 | Length | 15 | documented | Plate mounting |  |
-| Length for a thin desktop | 12 | assumed | GridRoute | A common shorter 4 mm wood screw, for thin desktops. The plate maker only names 15 mm. |
-| Stays in the plate | 3 | assumed | GridRoute | How much of the screw stays inside the plate. |
-| Desktop left under the tip | 3 | assumed | GridRoute | Desktop that must stay whole beyond the screw tip. |
+| Length for a thin desktop | 12 | assumed | Desk Cable Planner | A common shorter 4 mm wood screw, for thin desktops. The plate maker only names 15 mm. |
+| Stays in the plate | 3 | assumed | Desk Cable Planner | How much of the screw stays inside the plate. |
+| Desktop left under the tip | 3 | assumed | Desk Cable Planner | Desktop that must stay whole beyond the screw tip. |
 | Per plate | 4 | documented | Plate mounting | Written for the new plates; the Underware docs give the same for the original ones. |
 
 ### Threaded Snap Connector
@@ -73,8 +73,8 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 | Dimension | Value | Certainty | Source | Note |
 |---|---|---|---|---|
 | Standoff | 3 | documented | Underware 2.0 (QuackWorks) | Gap between the channel and the plate on the snap. |
-| Mass [g] | 2.6 | assumed | GridRoute | Estimated from the outline. |
-| Snap spacing [cells] | 3 | assumed | GridRoute | At most 3 cells between snaps. The sources give no recommendation. |
+| Mass [g] | 2.6 | assumed | Desk Cable Planner | Estimated from the outline. |
+| Snap spacing [cells] | 3 | assumed | Desk Cable Planner | At most 3 cells between snaps. The sources give no recommendation. |
 
 ### DS Snap (Part A and B)
 
@@ -341,8 +341,8 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 | Height | 27 | assumed | Underware Cable Spool | The author gives no height. Estimated from the 3D preview on the page; measure your print. |
 | Wall | 2 | assumed | Underware Cable Spool | Wall as in a channel. |
 | Core radius | 5 | assumed | Underware Cable Spool | Core pin radius, from the photo. |
-| Cable fill | 0.7 | assumed | GridRoute | A hand-wound cable does not fill the spool. The author does not say how much cable fits. |
-| Allowed warming [°C] | 15 | assumed | GridRoute | How many degrees the spool wall may warm up at full load. PLA softens around 55°C. |
+| Cable fill | 0.7 | assumed | Desk Cable Planner | A hand-wound cable does not fill the spool. The author does not say how much cable fits. |
+| Allowed warming [°C] | 15 | assumed | Desk Cable Planner | How many degrees the spool wall may warm up at full load. PLA softens around 55°C. |
 | Mass [g] | 35 | documented | Underware Cable Spool | From the author’s print profile. |
 
 ### Underware Cable Spool [3x6]
@@ -362,8 +362,8 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 | Height | 27 | assumed | Underware Cable Spool | The author gives no height. Estimated from the 3D preview on the page; measure your print. |
 | Wall | 2 | assumed | Underware Cable Spool | Wall as in a channel. |
 | Core radius | 5 | assumed | Underware Cable Spool | Core pin radius, from the photo. |
-| Cable fill | 0.7 | assumed | GridRoute | A hand-wound cable does not fill the spool. The author does not say how much cable fits. |
-| Allowed warming [°C] | 15 | assumed | GridRoute | How many degrees the spool wall may warm up at full load. PLA softens around 55°C. |
+| Cable fill | 0.7 | assumed | Desk Cable Planner | A hand-wound cable does not fill the spool. The author does not say how much cable fits. |
+| Allowed warming [°C] | 15 | assumed | Desk Cable Planner | How many degrees the spool wall may warm up at full load. PLA softens around 55°C. |
 | Mass [g] | 74 | documented | Underware Cable Spool [3x6] | From the author’s print profile. |
 
 ### MultiBuild Cable Management
@@ -412,13 +412,13 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 | Outer width | 42 | documented | Cable Drag Chain for Adjustable Height Desk |  |
 | Outer height | 26 | documented | Cable Drag Chain for Adjustable Height Desk |  |
 | Link pitch | 35 | documented | Cable Drag Chain for Adjustable Height Desk | Distance between link pivots. |
-| Link length | 55 | assumed | GridRoute | Whole link with its hinge. The author only gives the pivot distance. |
-| Base outline | 50 | assumed | GridRoute | Outline of the chain bases. Check the file before printing. |
+| Link length | 55 | assumed | Desk Cable Planner | Whole link with its hinge. The author only gives the pivot distance. |
+| Base outline | 50 | assumed | Desk Cable Planner | Outline of the chain bases. Check the file before printing. |
 | Top base screws | 4 | documented | Cable Drag Chain for Adjustable Height Desk | Holes in the top base. |
-| Screw length | 20 | assumed | GridRoute | The screw passes the base and the plate opening (6.4 mm) and enters the desk by about 9 mm. |
-| Screw length for a thin desktop | 16 | assumed | GridRoute | A common shorter 4 mm wood screw, for thin desktops. |
-| Screw part in the base and plate | 11 | assumed | GridRoute | The part of that screw that stays in the base and the plate. Follows from the 9 mm above. |
-| Spare links | 2 | assumed | GridRoute | Extra links for the bend of the chain. |
+| Screw length | 20 | assumed | Desk Cable Planner | The screw passes the base and the plate opening (6.4 mm) and enters the desk by about 9 mm. |
+| Screw length for a thin desktop | 16 | assumed | Desk Cable Planner | A common shorter 4 mm wood screw, for thin desktops. |
+| Screw part in the base and plate | 11 | assumed | Desk Cable Planner | The part of that screw that stays in the base and the plate. Follows from the 9 mm above. |
+| Spare links | 2 | assumed | Desk Cable Planner | Extra links for the bend of the chain. |
 
 ### Hooks
 

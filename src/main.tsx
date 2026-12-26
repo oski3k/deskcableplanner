@@ -11,6 +11,6 @@ import './drawing.css';
 import App from './ui/App';
 import Crash from './ui/Crash';
 
-document.title = BRAND.name;
+document.title = BRAND.title;
 createRoot(document.getElementById('root')!).render(<Crash><App /></Crash>);
 void start();

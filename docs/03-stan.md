@@ -1,6 +1,12 @@
 # Stan projektu
 
-Stan na 2026-12-25.
+Stan na 2026-12-26.
+
+## Nazwa i adresy
+
+- Aplikacja nazywa się Desk Cable Planner (dawniej GridRoute). Nazwa, tytuł, opis i adres są w `src/config/brand.ts`, a `vite.config.ts` wstawia je do `index.html`.
+- Aplikacja: https://www.deskcableplanner.com/ (Vercel). Repozytorium: https://github.com/oski3k/deskcableplanner
+- Klucz zapisu w przeglądarce zostaje `gridroute`, inaczej zniknęłyby zapisane biurka.
 
 ## Do sprawdzenia
 
