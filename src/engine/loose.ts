@@ -11,7 +11,7 @@ import type { Coil, Cutout, Device, P3, PlacedDevice, Project } from './types';
 export interface Tie { p: P3; u: P3 }
 interface Block { id: string; p: Pt[]; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; /** pod blatem: kabel może przejść pod spodem */ low: boolean }
 /** Wszystko, w co wolny kabel mógłby wejść: blat, ściana, podłoga, sprzęt i przeszkody. */
-export interface Space { pr: Project; floor: number; /** szkic liczony co klatkę: mniej prób */ quick?: boolean; /** przelotki, przez które przechodzi właśnie układany kabel; inne są dla niego zamknięte */ holes: Cutout[]; blocks: Block[]; bad(p: P3, r: number, own: ReadonlySet<string>): boolean; /** najbliższe wolne miejsce, gdy kabel w tym punkcie w coś wchodzi */ out(p: P3, r: number, own: ReadonlySet<string>): P3 | null }
+export interface Space { pr: Project; floor: number; /** szkic liczony co klatkę: mniej prób */ quick?: boolean; /** przelotki, przez które przechodzi właśnie układany kabel; inne są dla niego zamknięte */ holes: Cutout[]; blocks: Block[]; /** nazwy wszystkich brył: z nimi liczy się sam blat, ściana i podłoga */ every: ReadonlySet<string>; bad(p: P3, r: number, own: ReadonlySet<string>): boolean; /** najbliższe wolne miejsce, gdy kabel w tym punkcie w coś wchodzi */ out(p: P3, r: number, own: ReadonlySet<string>): P3 | null }
 
 /** O tyle kabel może wejść w sprzęt lub blat, zanim uznamy to za przenikanie; sprzęt nie wyższy niż MAT kabel po prostu przykrywa [mm]. */
 const TOUCH = 0.6, MAT = 8;
@@ -29,7 +29,7 @@ export function space(pr: Project, at: (d: Device) => PlacedDevice | null | unde
   for (const o of pr.obstacles) put(`!${o.id}`, rectPoly(o), -o.h, 0, true);
   for (const o of solid) put(o.id, o.p, o.z0, o.z1);
   const open = (x: number, y: number, e: number) => all.holes.some(c => { const a = c.w / 2 - e, b = c.d / 2 - e, u = x - c.x - c.w / 2, v = y - c.y - c.d / 2; return a > 0 && b > 0 && (c.round ? (u / a) ** 2 + (v / b) ** 2 < 1 : Math.abs(u) < a && Math.abs(v) < b); });
-  const all: Space = { pr, floor, blocks, holes: cutouts, bad: ([x, y, z], r, own) => {
+  const all: Space = { pr, floor, blocks, every: new Set(blocks.map(b => b.id)), holes: cutouts, bad: ([x, y, z], r, own) => {
     const m = r - TOUCH; if (z < floor + m || y > D + gap - m) return true;
     if (z > -m && z < t + m) { const e = z > 0 && z < t ? m : 0; if (x > -e && x < W + e && y > -e && y < D + e && !(n && x > n.x + e && x < n.x + n.w - e && y < n.y + n.d - e) && !open(x, y, e)) return true; }
     return blocks.some(b => z > b.z0 - m && z < b.z1 + m && x > b.x0 - m && x < b.x1 + m && y > b.y0 - m && y < b.y1 + m && !own.has(b.id) && deep(b.p, x, y, -m));
@@ -110,9 +110,13 @@ const SLAB = 1000;
 /** Kara za kolizje: zwykłe do pewnej granicy, przejście przez blat zawsze droższe od nich. */
 const fine = (n: number, each: number) => Math.min(16, each * (n % SLAB)) + 40 * Math.floor(n / SLAB);
 /** W ilu miejscach linii, próbkowanej co `step` mm, kabel wchodzi w blat, sprzęt, podłogę albo ścianę. */
-export function clash(w: Space, l: P3[], r: number, own: ReadonlySet<string>, step: number): number {
-  const h = w.pr.desk.thickness / 2, none = w.blocks.length ? new Set(w.blocks.map(b => b.id)) : own; let n = 0;
-  for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = span(a, b), m = Math.max(1, Math.ceil(L / step)), u = unit(a, b); if ((a[2] > h) !== (b[2] > h) && w.bad(add(a, u, L * (h - a[2]) / (b[2] - a[2])), r, none)) n += SLAB; for (let k = 1; k <= m; k++) if (w.bad(add(l[i - 1], u, L * k / m), r, own)) n++; } return n;
+export function clash(w: Space, l: P3[], r: number, own: ReadonlySet<string>, step: number, /** powyżej tylu dalej nie liczymy */ most = Infinity): number {
+  const h = w.pr.desk.thickness / 2; let n = 0;
+  for (let i = 1; i < l.length && n <= most; i++) {
+    const a = l[i - 1], b = l[i], x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], m = Math.max(1, Math.ceil(Math.sqrt(x * x + y * y + z * z) / step)); if ((a[2] > h) !== (b[2] > h)) { const f = (h - a[2]) / z; if (w.bad([a[0] + x * f, a[1] + y * f, h], r, w.every)) n += SLAB; }
+    for (let k = 1; k <= m && n <= most; k++) { const f = k / m; if (w.bad([a[0] + x * f, a[1] + y * f, a[2] + z * f], r, own)) n++; }
+  }
+  return n;
 }
 /** Własny sprzęt kabla, który trzeba pominąć: tylko ten, w którego bryle leży już koniec wtyczki. */
 export const inside = (w: Space, tips: P3[], ids: string[], r: number) => { const all = w.blocks.map(b => b.id); return new Set(ids.filter(id => { const rest = new Set(all.filter(q => q !== id)), none = new Set(all); return tips.some(p => w.bad(p, r, rest) && !w.bad(p, r, none)); })); };
@@ -126,15 +130,15 @@ export function leg(w: Space, a: Tie, mid: Knot[], b: Tie, want: number, r: numb
   const make = (m: Knot[], i: number, j: number) => prune([{ p: a.p }, { p: add(a.p, a.u, i) }, ...m, { p: add(b.p, b.u, j) }, { p: b.p }]);
   const hits = (l: P3[], step: number) => clash(w, l, r, own, step);
   interface Try { k: Knot[]; s: number; least: number }
-  const rate = (k: Knot[], over: number): Try | null => { const { least, turn } = measure(k, want), s = 2 * least / want - 0.1 * turn; return s <= over ? null : { k, least, s: s - fine(hits(k.map(q => q.p), 14), 0.2) }; };
+  const rate = (k: Knot[], over: number): Try | null => { const { least, turn } = measure(k, want), s = 2 * least / want - 0.1 * turn; return s <= over ? null : { k, least, s: s - fine(clash(w, k.map(q => q.p), r, own, w.quick ? 40 : 14, (s - over) / 0.2 > 16 ? Infinity : (s - over) / 0.2), 0.2) }; };
   /** Długości prostych odcinków przy końcu t: im bliżej następny punkt, tym krótsze. Punkt leżący w osi końca wyznacza własną. */
-  const leads = (t: Tie, next: P3, axis: P3[], all: boolean) => { const far = span(t.p, next), l = (all ? [1.15, 0.7, 0.4, 0.2] : [1.15, 0.4]).map(f => Math.max(2, Math.min(f * want, far * 0.9))); for (const q of axis) { const k = dot([q[0] - t.p[0], q[1] - t.p[1], q[2] - t.p[2]], t.u); if (k > 4 && k < 3 * want) l.push(k); } return [...new Set(l)]; };
+  const leads = (t: Tie, next: P3, axis: P3[], all: boolean) => { const far = span(t.p, next), l = (all && !w.quick ? [1.15, 0.7, 0.4, 0.2] : [1.15, 0.4]).map(f => Math.max(2, Math.min(f * want, far * 0.9))); for (const q of axis) { const k = dot([q[0] - t.p[0], q[1] - t.p[1], q[2] - t.p[2]], t.u); if (k > 4 && k < 3 * want) l.push(k); } return [...new Set(l)]; };
   const best = (m: Knot[], over: Try | null, gone: P3[] = []): Try | null => {
     let top = over; const A = leads(a, m[0]?.p ?? b.p, m[0] ? [m[0].p, ...gone] : gone, !over), B = leads(b, m[m.length - 1]?.p ?? a.p, m.length ? [m[m.length - 1].p, ...gone] : gone, !over);
-    for (const i of A) for (const j of B) { const q = rate(make(m, i, j), (top?.s ?? -Infinity) + (over ? 0.02 : 0)); if (q && q.s > (top?.s ?? -Infinity) + (top === over && over ? 0.02 : 0)) top = q; } return top;
+    for (const i of A) for (const j of B) { if (w.quick && top && top.least > EASY * want) return top; const q = rate(make(m, i, j), (top?.s ?? -Infinity) + (over ? 0.02 : 0)); if (q && q.s > (top?.s ?? -Infinity) + (top === over && over ? 0.02 : 0)) top = q; } return top;
   };
   let m = mid, cur = best(m, null)!;
-  for (let n = 0; n < (w.quick ? 1 : 4) && cur.least < EASY * want; n++) {
+  for (let n = 0; n < (w.quick ? 1 : 4) && cur.least < (w.quick ? 0.35 : EASY) * want; n++) {
     let next = cur, by = m; const go = (l: Knot[], gone: P3[] = []) => { const q = best(l, next, gone)!; if (q !== next) { next = q; by = l; } };
     m.forEach((q, i) => { if (q.keep) return; go(m.filter((_, j) => j !== i), [q.p]); const o = m[i + 1]; if (o && !o.keep) go([...m.slice(0, i), { ...q, p: [0, 1, 2].map(k => (q.p[k] + o.p[k]) / 2) as P3 }, ...m.slice(i + 2)], [q.p, o.p]); });
     // nawrót bez miejsca na łuk: kabel zatacza go bokiem albo dołem
@@ -144,7 +148,7 @@ export function leg(w: Space, a: Tie, mid: Knot[], b: Tie, want: number, r: numb
   const first = filleted(cur.k, want);
   if (!w.quick && (cur.least < 0.97 * want || clash(w, first, r, own, 5))) return filleted(tune(w, a, mid, m, b, want, r, own), want);
   let out: P3[] = [], least = Infinity;
-  for (const f of [1, 0.65, 0.4]) for (const wide of cur.k.some(q => q.way) ? [true, false] : [false]) { if (!least) break; const l = filleted(wide ? widen(cur.k, want * f) : cur.k, want * f), n = hits(l, 10); if (n < least) { least = n; out = l; } }
+  for (const f of [1, 0.65, 0.4]) for (const wide of cur.k.some(q => q.way) ? [true, false] : [false]) { if (!least) break; const l = filleted(wide ? widen(cur.k, want * f) : cur.k, want * f), n = hits(l, w.quick ? 25 : 10); if (n < least) { least = n; out = l; } }
   return out;
 }
 
@@ -155,7 +159,7 @@ function tune(w: Space, a: Tie, way: Knot[], mid: Knot[], b: Tie, want: number, 
   interface Way { m: Knot[]; i: number; j: number; s: number }
   const plan = [a.p, add(a.p, a.u, want / 2), ...way.map(q => q.p), add(b.p, b.u, want / 2), b.p].reduce((q, p, i, l) => (i ? q + span(l[i - 1], p) : 0), 0);
   const t = w.pr.desk.thickness, lies = (p: P3) => Math.abs(p[2] - t - r) < 1 || Math.abs(p[2] - w.floor - r) < 1, make = (m: Knot[], i: number, j: number) => prune([{ p: a.p }, { p: add(a.p, a.u, i) }, ...m, { p: add(b.p, b.u, j) }, { p: b.p }]);
-  const rate = (m: Knot[], i: number, j: number, over: number): Way | null => { const k = make(m, i, j), { least, turn } = measure(k, want); let len = 0; for (let q = 1; q < k.length; q++) len += span(k[q - 1].p, k[q].p); let s = 2 * least / want - 0.1 * turn - LONG * (Math.max(0, len - plan) + 3 * Math.max(0, plan * 0.9 - len)) / want; if (s > over) s -= fine(clash(w, filleted(k, want), r, own, 6), 0.4); return s > over ? { m, i, j, s } : null; };
+  const rate = (m: Knot[], i: number, j: number, over: number): Way | null => { const k = make(m, i, j), { least, turn } = measure(k, want); let len = 0; for (let q = 1; q < k.length; q++) len += span(k[q - 1].p, k[q].p); let s = 2 * least / want - 0.1 * turn - LONG * (Math.max(0, len - plan) + 3 * Math.max(0, plan * 0.9 - len)) / want; if (s > over) s -= fine(clash(w, filleted(k, want), r, own, 6, (s - over) / 0.4 > 16 ? Infinity : (s - over) / 0.4), 0.4); return s > over ? { m, i, j, s } : null; };
   const down = (q: Way): Way => {
     for (const f of MOVES) for (let n = 0, any = true; any && n < 6; n++) {
       any = false; const go = (m: Knot[], i: number, j: number) => { const v = i > 1 && j > 1 ? rate(m, i, j, q.s + 1e-3) : null; if (v) { q = v; any = true; } }, d = f * want;
@@ -198,7 +202,7 @@ export function duck(w: Space, l: P3[], r: number, own: ReadonlySet<string>, und
 }
 /** Ostatnie zabezpieczenie: punkt, który po wszystkich poprawkach leży w blacie, w ścianie albo pod podłogą, wraca na powierzchnię. */
 export function guard(w: Space, l: P3[], r: number) {
-  const none = new Set<string>(w.blocks.map(b => b.id));
+  const none = w.every;
   for (let n = 0; n < 2; n++) for (let k = 1; k + 1 < l.length; k++) { const q = w.out(l[k], r, none); if (q) l[k] = q; }
 }
 

@@ -67,13 +67,21 @@ function hose(pr: Project, s: Pick<Solution, 'devices'>, q: DropInst, pack: Syst
   const bx = q.rect.x + q.rect.w / 2, by = q.rect.y + q.rect.d / 2, top = collar(pack, pr.cables.filter(c => q.cables.includes(c.id))); let x = 0, y = 0, n = 0, foot = q.foot;
   for (const c of pr.cables) if (q.cables.includes(c.id)) for (const [e, plug] of [[c.from, c.plugA], [c.to, c.plugB]] as const) {
     const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = s.devices.find(o => o.id === e.device); if (!d || !port || !at || d.zone === 'top' || d.zone === 'under') continue;
-    const f = plugFit(pr, d, port, at, plug); x += f.tip[0] + f.u[0] * wide(c) - bx; y += f.tip[1] + f.u[1] * wide(c) - by; n++; foot = Math.max(foot, level(pr, q, c) + wide(c) + 6);
+    const f = plugFit(pr, d, port, at, plug); x += f.tip[0] + f.u[0] * wide(c) - bx; y += f.tip[1] + f.u[1] * wide(c) - by; n++; foot = Math.max(foot, level(pr, s, q, c) + wide(c) + 6);
   }
-  foot = Math.min(foot, top - 80); const H = top - foot, far = Math.hypot(x, y) / (n || 1), k = Math.min(75, 0.16 * H, Math.max(18, far)) / (Math.hypot(x, y) || 1), dx = n && far > 1 ? x * k : 18, dy = n && far > 1 ? y * k : 0;
-  return { top, foot, m: [[bx, by, top - 0.3 * H], [bx + dx, by + dy, top - 0.75 * H]], r: 0.12 * H / Math.tan(Math.atan(Math.hypot(dx, dy) / (0.45 * H)) / 2), end: [bx + dx, by + dy] };
+  foot = Math.min(foot, top - 80); const H = top - foot, far = Math.hypot(x, y) / (n || 1), k = Math.min(75, 0.16 * H, Math.max(18, far)) / (Math.hypot(x, y) || 1); let ex = bx + (n && far > 1 ? x * k : 18), ey = by + (n && far > 1 ? y * k : 0), low = top - 0.75 * H;
+  // osłona nie wchodzi w sprzęt stojący pod nią na podłodze: odchyla się jeszcze nad nim i schodzi obok
+  for (const d of pr.devices) {
+    const a = d.zone === 'floor' ? s.devices.find(o => o.id === d.id)?.rect : null, m = q.d / 2 + 3, roof = floorZ(pr) + d.h; if (!a || roof < foot || ex < a.x - m || ex > a.x + a.w + m || ey < a.y - m || ey > a.y + a.d + m) continue;
+    const go: [number, number][] = [[a.x - m - ex, 0], [a.x + a.w + m - ex, 0], [0, a.y - m - ey], [0, a.y + a.d + m - ey]], v = go.reduce((p, c) => (Math.hypot(...c) < Math.hypot(...p) ? c : p)); if (Math.hypot(...v) > 90) continue; ex += v[0]; ey += v[1]; low = Math.max(low, Math.min(top - 40, roof + 8));
+  }
+  const D = top - low, high = top - 0.4 * D; return { top, foot, m: [[bx, by, high], [ex, ey, low]], r: 0.16 * D / Math.tan(Math.atan(Math.hypot(ex - bx, ey - by) / (high - low)) / 2 || 1e-3), end: [ex, ey] };
 }
-/** Wysokość, na której kabel dochodzi do osłony: na podłodze, a gdy gniazdo jest w ścianie, przy dolnym końcu zejścia. */
-const level = (pr: Project, q: DropInst, c: Cable) => (q.foot <= floorZ(pr) + 60 ? lying(pr, c.diameter / 2) : q.foot);
+/** Wysokość, na której kabel dochodzi do osłony: na podłodze, a gdy zejście kończy się wyżej, na wysokości wtyczki, żeby osłona nie mijała gniazda. */
+const level = (pr: Project, s: Pick<Solution, 'devices'>, q: DropInst, c: Cable) => {
+  if (q.foot <= floorZ(pr) + 60) return lying(pr, c.diameter / 2);
+  return Math.max(q.foot, ...([[c.from, c.plugA], [c.to, c.plugB]] as const).flatMap(([e, plug]) => { const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = s.devices.find(o => o.id === e.device); return d && port && at && (d.zone === 'wall' || d.zone === 'floor') ? [plugFit(pr, d, port, at, plug).tip[2]] : []; }));
+};
 /** Oś osłony od góry do dołu. Kable w środku mają na całej długości stałe miejsca wokół niej. */
 export function sleeveShape(pr: Project, s: Pick<Solution, 'devices' | 'ports'>, q: DropInst, pack: SystemPack): P3[] {
   const h = hose(wired(pr, s), s, q, pack), [a, b] = h.m; return filleted([{ p: [a[0], a[1], h.top] }, { p: a }, { p: b }, { p: [b[0], b[1], h.foot] }], h.r);
@@ -122,7 +130,7 @@ function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string
   for (const b of s.bundles) tube(b.id, bundleShape(pr, s, b), b.d, b.cables, c => (c.from.device === b.device ? c.from : c.to));
   const low = (e: Cable['from']) => ['floor', 'wall'].includes(pr.devices.find(d => d.id === e.device)?.zone ?? '');
   for (const q of s.drops) {
-    const x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2, l = pr.cables.filter(c => q.cables.includes(c.id)), R = Math.max(...l.map(wide)), top = collar(pack, l), foot = Math.min(top - 40, Math.max(q.foot, ...l.map(c => level(pr, q, c) + R + 6))), n = Math.ceil((top - foot) / 8), C = pack.drop.chain.inner;
+    const x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2, l = pr.cables.filter(c => q.cables.includes(c.id)), R = Math.max(...l.map(wide)), top = collar(pack, l), foot = Math.min(top - 40, Math.max(q.foot, ...l.map(c => level(pr, s, q, c) + R + 6))), n = Math.ceil((top - foot) / 8), C = pack.drop.chain.inner;
     tube(q.id, q.kind === 'sleeve' ? sleeveShape(pr, s, q, pack).reverse() : Array.from({ length: n + 1 }, (_, i): P3 => [x, y, foot + (top - foot) * i / n]), q.kind === 'sleeve' ? q.d : Math.min(C.w, C.h), q.cables, c => (low(c.from) ? c.from : low(c.to) ? c.to : null));
   }
 
@@ -159,7 +167,7 @@ function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string
       const fall = (q: P3): Knot[] => { const S = add(h.tip, h.u, R), far = Math.hypot(q[0] - S[0], q[1] - S[1]), f = Math.min(0.5, Math.max(R, (S[2] - q[2]) * 0.5) / far); return far > 2.5 * R ? [{ p: [S[0] + (q[0] - S[0]) * f, S[1] + (q[1] - S[1]) * f, q[2]] }, { p: q }] : [{ p: q }]; };
       if (T) {
         // w plecionce i w osłonie kabel ma swoje miejsce na całej długości, a rozchodzi się dopiero za jej końcem
-        const n = T.length - 1, k = tie ? [] : around(w, fall([T[0][0], T[0][1], level(pr, drop!, c)]), floor, rad), p = settle(leg(w, A, k, { p: T[0], u: unit(T[1], T[0]) }, R, rad, gear), -1), q = close({ p: T[n], u: unit(T[n - 1], T[n]) }, []); line = [...p.slice(0, -1), ...T, ...q.slice(1)]; skip = [p.length - 1, p.length + n + (mid ? skip[1] : 0)];
+        const n = T.length - 1, k = tie ? [] : around(w, fall([T[0][0], T[0][1], level(pr, s, drop!, c)]), floor, rad), p = settle(leg(w, A, k, { p: T[0], u: unit(T[1], T[0]) }, R, rad, gear), -1), q = close({ p: T[n], u: unit(T[n - 1], T[n]) }, []); line = [...p.slice(0, -1), ...T, ...q.slice(1)]; skip = [p.length - 1, p.length + n + (mid ? skip[1] : 0)];
       } else if (zone === 'under' && !mid) { const p = [...bestArc(m, v, { p: h.tip, u: h.u, r: c.minBend }).pts].reverse(), n = clash(w, p, rad, gear, 4), least = tightest(p); let q = p; if (n || least < 0.9 * R) { const o = leg(w, A, [], M, R, rad, gear), k = clash(w, o, rad, gear, 4); if (k < n || (k === n && tightest(o) > least)) q = o; } line = settle(q, gate); }
 else if (zone === 'floor' && l.length === 3) {
         // bez wspólnego zejścia: po podłodze, a potem w górę tuż przed wylotem
