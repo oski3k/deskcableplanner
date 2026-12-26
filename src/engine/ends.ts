@@ -58,14 +58,14 @@ export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, 
   return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l], ...(q.tip ? { face: { c: b, half: lat.W * g.p / 2 }, arcs: arcsFor(pr, q.tip, b, lat.W * g.p / 2) } : {}) }; }) };
 }
 /** Dlaczego kabel z blatu nie zejdzie pod spód. Szpara za biurkiem, zasłonięta krawędź i usunięta siatka to różne kłopoty i różne rady. */
-function noPass(pr: Project, g: Grid, pl: Placement, c: Cable, refs: string[], hole: 'small' | 'full' | null, rear: boolean): Issue {
+function noPass(pr: Project, g: Grid, W: number, pl: Placement, c: Cable, refs: string[], hole: 'small' | 'full' | null, rear: boolean): Issue {
   const D = pr.desk.depth, need = mm(Math.min(c.plugA.w, c.plugA.h, c.plugB.w, c.plugB.h) + 2), by = new Map<string, number>(); let gone = 0, rest = 0;
   let why = `the gap behind the desk is only ${mm(pr.desk.wallGap)}`, fix = `Add a ${hole === 'small' ? 'larger ' : ''}grommet or move the desk at least ${need} away from the wall.`;
   if (rear) {
-    // w każdej kolumnie przy krawędzi liczy się to, co kabel spotyka najpierw
+    // w każdej kolumnie przy krawędzi liczy się to, co kabel spotyka najpierw; głębokość ta sama, na jakiej `rawCands` szuka wejścia
     const solid = [...pr.obstacles.map(o => ({ key: o.id, r: grow(o, o.margin) })), ...clamps(pr).map(o => ({ key: `!${o.id}`, r: o as Rect })), ...pr.devices.flatMap(d => { const q = pl.placed.get(d.id); return d.zone === 'under' && q ? [{ key: d.id, r: q.outer }] : []; })];
     for (let i = 0; i < g.nx; i++) for (let j = g.ny - 1; ; j--) {
-      if (j < Math.max(0, g.ny - 4)) { rest++; break; }
+      if (j < Math.max(0, g.ny - 4 * W)) { rest++; break; }
       const x = g.ox + (i + 0.5) * g.p, y = g.oy + j * g.p, s = g.s[j * g.nx + i], o = solid.find(q => segHits(x, D, x, y + g.p / 2, q.r) || (s === OBSTACLE && overlap({ x: g.ox + i * g.p, y, w: g.p, d: g.p }, q.r)));
       if (o) { by.set(o.key, (by.get(o.key) ?? 0) + 1); break; } if (s !== OK && s !== OFF) { gone++; break; }
     }
@@ -142,7 +142,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
       for (const n of l) { const y = lat.mid(n)[1]; (doors.length ? out : jam).push({ n, cost: along + back * 1.2 + far + off * TOPSIDE + t + (D - y) * LOOSE, top: off, path: [...head, ...P(d.pts), [xe, yb, t + 5], [xe, yb, zc], ...(xe === x ? [] : [[x, yb, zc] as P3]), [x, y, zc]] }); }
     });
     if (!out.length) out.push(...jam);
-    if (!out.length) return { cands: [], issue: noPass(pr, g, pl, c, refs, any ? (tooSmall ? 'small' : 'full') : null, rear) };
+    if (!out.length) return { cands: [], issue: noPass(pr, g, lat.W, pl, c, refs, any ? (tooSmall ? 'small' : 'full') : null, rear) };
   } else {
     const fz = floorZ(pr) + (dv.zone === 'wall' ? dv.z : 0) + w.z, drop = Math.abs(fz - zc);
     const dr = pl.drops?.find(q => q.cables.includes(c.id));

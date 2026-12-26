@@ -28,7 +28,8 @@ describe('kabel nad blatem a sprzęt', () => {
   it('mówi, co zasłania tylną krawędź, a szparę wini tylko wtedy, gdy jest za mała', () => {
     const say = (f: (p: Project) => void) => { const p = smallProject(); f(p); const s = solve(p, undefined, 1).solutions[0], i = s.failed.map(q => q.issue).find(q => q.code === 'no-pass')!; expect(i.fix).toBeTruthy(); return i.text; };
     expect(say(p => { p.obstacles.push({ id: 'b', name: 'Rear beam', kind: 'beam', x: 0, y: 560, w: 1200, d: 40, h: 40, margin: 5 }); })).toMatch(/“Rear beam” covers the rear edge/);
-    expect(say(p => { for (let i = 0; i < 48; i++) for (let j = 18; j < 24; j++) p.removed.push(`${i},${j}`); })).toMatch(/no grid along the rear edge/);
+    // szeroki kanał sięga po wejście osiem pól od krawędzi, więc tyle musi zniknąć; listwa stoi przed nimi
+    expect(say(p => { p.devices[0].y = 300; for (let i = 0; i < 48; i++) for (let j = 16; j < 24; j++) p.removed.push(`${i},${j}`); })).toMatch(/no grid along the rear edge/);
     expect(say(p => { p.desk.wallGap = 5; })).toMatch(/gap behind the desk is only 5 mm/);
   });
 });
