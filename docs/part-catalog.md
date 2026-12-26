@@ -433,6 +433,7 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 - [Roadmap](https://multibuild.io/knowledge-hub/roadmap-1012): MultiBuild, MultiBuild License
 - [multiboard-parametric-stacked](https://github.com/asciipip/multiboard-parametric-stacked): asciipip, no licence file
 - [Underware 2.0 (QuackWorks)](https://github.com/AndyLevesque/QuackWorks): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
+- [Underware 2.0: Infinite Cable Management](https://makerworld.com/en/models/783010): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
 - [Underware 2.0 User Documentation](https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
 - [Underware Cable Spool](https://makerworld.com/en/models/1419947-underware-cable-spool): JoshPrints, MakerWorld Exclusive License
 - [Underware Cable Spool [3x6]](https://makerworld.com/en/models/1539678-underware-cable-spool-3x6): JoshPrints, MakerWorld Exclusive License

@@ -7,6 +7,7 @@ import { GLUE, screwNote } from '../engine/screws';
 import { cableSwaps } from '../engine/swap';
 import type { BomRow, Cable, CableKind, PlateInst, Project, Solution } from '../engine/types';
 import { getSystem } from '../systems';
+import { partLink } from './GetLink';
 
 /** One shopping list for the screen, the print and the CSV file. Data only, without units, so that the pieces and lengths are the same everywhere. */
 export interface Want {
@@ -95,10 +96,10 @@ const safe = (v: string) => { const t = v.replace(/(?:\r\n|[;\t\r\n\v\f\u0085\u2
 const cell = (v: string | number | string[]) => `"${(typeof v === 'number' ? String(v) : typeof v === 'string' ? safe(v) : v.map(safe).join(', ')).replace(/"/g, '""')}"`;
 /** The CSV file: first the trial, then shopping and prints. The piece counts are the same as on the screen and in print. The trial consists of pieces from the “Print” rows, so its quantity and mass are only in a note: the column totals do not change. */
 export function partsCsv(pr: Project, sol: Solution, metres: (mm: number) => string, msg: (s: string) => string = s => s): string {
-  const say = { buy: 'Buy', avoid: 'Do not use', swap: 'Swap', check: 'Check yours', have: 'Have' }, size = (w: Want) => [w.length === null ? '' : `${w.act === 'check' ? 'at least ' : ''}${metres(w.length)}`, w.detail].filter(Boolean).join(', ');
-  const rows: (string | number | string[])[][] = [['Get', 'Item', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers or cables', 'Settings', 'Notes', 'Where', 'Author', 'Licence'],
-    ...trial(pr, sol).map(t => ['Print first', t.row.info.name, t.row.info.size, '', '', t.ids, settingsOf(t.row, sol).map(x => x.join('=')), `Print ${t.qty} first, already counted in the ${t.row.qty} below. ${msg(t.check)}`, t.row.info.where, t.row.info.author, t.row.info.licence]),
-    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty ?? '', '', w.use, '', msg(w.note), w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '']),
-    ...sol.bom.filter(r => r.group !== 'buy').map(r => ['Print', r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids, settingsOf(r, sol).map(x => x.join('=')), '', r.info.where, r.info.author, r.info.licence])];
+  const say = { buy: 'Buy', avoid: 'Do not use', swap: 'Swap', check: 'Check yours', have: 'Have' }, size = (w: Want) => [w.length === null ? '' : `${w.act === 'check' ? 'at least ' : ''}${metres(w.length)}`, w.detail].filter(Boolean).join(', '), pack = getSystem(pr.system), link = (r: BomRow | null) => (r && partLink(pack, r.info)?.url) ?? '';
+  const rows: (string | number | string[])[][] = [['Get', 'Item', 'Size', 'Quantity', 'Est. mass [g]', 'Numbers or cables', 'Settings', 'Notes', 'Where', 'Author', 'Licence', 'Link'],
+    ...trial(pr, sol).map(t => ['Print first', t.row.info.name, t.row.info.size, '', '', t.ids, settingsOf(t.row, sol).map(x => x.join('=')), `Print ${t.qty} first, already counted in the ${t.row.qty} below. ${msg(t.check)}`, t.row.info.where, t.row.info.author, t.row.info.licence, link(t.row)]),
+    ...shopping(pr, sol).map(w => [say[w.act], w.name, size(w), w.qty ?? '', '', w.use, '', msg(w.note), w.row?.info.where ?? '', w.row?.info.author ?? '', w.row?.info.licence ?? '', link(w.row)]),
+    ...sol.bom.filter(r => r.group !== 'buy').map(r => ['Print', r.info.name, r.info.size, r.qty, Math.round(r.mass * r.qty), r.ids, settingsOf(r, sol).map(x => x.join('=')), '', r.info.where, r.info.author, r.info.licence, link(r)])];
   return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }

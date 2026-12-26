@@ -10,7 +10,7 @@ const area = {
 };
 const uwPrint = 'Flat, no supports. PLA or PETG, 0.2 mm layers. Print base and lid in the same material.';
 const uwWhere = 'Underware 2.0 on MakerWorld (customizer) or the OpenSCAD file in the QuackWorks repository';
-const uw = { author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0', source: 'uw-code', where: uwWhere, print: uwPrint, certainty: 'documented' as const };
+const uw = { author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0', source: 'uw-code', where: uwWhere, get: 'uw-makerworld', print: uwPrint, certainty: 'documented' as const };
 const n1 = (v: number) => String(Math.round(v * 10) / 10);
 
 /** Length of the part axis in cells, for estimating mass. */
@@ -61,7 +61,7 @@ export const multiboard: SystemPack = {
         name: `MultiBoard Octagon Plate ${s.nx}×${s.ny}, ${type}`,
         size: `${s.nx}×${s.ny} MU${count ? ' ' + (s.borders.top ? '↑' : '') + (s.borders.right ? '→' : '') + (s.borders.bottom ? '↓' : '') + (s.borders.left ? '←' : '') : ''}`,
         author: 'Jonathan Kobylanski, MultiBuild', licence: 'MultiBuild License', source: 'mb-generator', certainty: 'documented',
-        where: '“Original Octagon Plate Generator” on multibuild.io (free account required)',
+        where: '“Original Octagon Plate Generator” on multibuild.io (free account required)', get: 'mb-generator',
         settings: [
           ['X', String(s.nx)], ['Y', String(s.ny)],
           ['Borders', borderText(s.borders)],
@@ -165,7 +165,7 @@ export const multiboard: SystemPack = {
     mass: s => (s.n === 3 ? D.spoolMass3.v : D.spoolMass6.v),
     info: (s: SpoolSpec): PartInfo => ({
       name: s.n === 3 ? 'Underware Cable Spool' : 'Underware Cable Spool [3x6]',
-      size: `3×${s.n}`, author: 'JoshPrints', licence: 'MakerWorld Exclusive License', source: s.n === 3 ? 'uw-spool' : 'uw-spool-36', certainty: 'assumed', settings: [],
+      size: `3×${s.n}`, author: 'JoshPrints', licence: 'MakerWorld Exclusive License', source: s.n === 3 ? 'uw-spool' : 'uw-spool-36', certainty: 'assumed', settings: [], get: s.n === 3 ? 'uw-spool' : 'uw-spool-36',
       where: `MakerWorld, by JoshPrints: “Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”`,
       print: s.n === 3 ? 'Author’s profile: 0.2 mm layers, 2 walls, 9% infill, supports from the file. If the lid will not go on, the author suggests breaking off the 3 pins on the straight side.'
         : 'Author’s profile: 0.2 mm layers, 2 walls, 15% infill. Reviews say this version’s lid can be loose, so check it before mounting it under the desk.',

@@ -9,6 +9,7 @@ export const sources: Record<string, Source> = {
   'mb-roadmap': { id: 'mb-roadmap', title: 'Roadmap', url: 'https://multibuild.io/knowledge-hub/roadmap-1012', author: 'MultiBuild', licence: 'MultiBuild License' },
   'mb-parametric': { id: 'mb-parametric', title: 'multiboard-parametric-stacked', url: 'https://github.com/asciipip/multiboard-parametric-stacked', author: 'asciipip', licence: 'no licence file' },
   'uw-code': { id: 'uw-code', title: 'Underware 2.0 (QuackWorks)', url: 'https://github.com/AndyLevesque/QuackWorks', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
+  'uw-makerworld': { id: 'uw-makerworld', title: 'Underware 2.0: Infinite Cable Management', url: 'https://makerworld.com/en/models/783010', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-docs': { id: 'uw-docs', title: 'Underware 2.0 User Documentation', url: 'https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-spool': { id: 'uw-spool', title: 'Underware Cable Spool', url: 'https://makerworld.com/en/models/1419947-underware-cable-spool', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
   'uw-spool-36': { id: 'uw-spool-36', title: 'Underware Cable Spool [3x6]', url: 'https://makerworld.com/en/models/1539678-underware-cable-spool-3x6', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },

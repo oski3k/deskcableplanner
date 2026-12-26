@@ -34,6 +34,7 @@ export interface SpoolSpec { n: number }
 export interface PartInfo {
   name: string; size: string; author: string; licence: string; source: string;
   where: string; settings: [string, string][]; print: string; certainty: Certainty;
+  /** the source whose page gives the file or the generator; missing for parts to buy */ get?: string;
 }
 
 export interface Screw { length: number; seat: number; margin: number; lengths: readonly number[]; info(length: number): PartInfo }
