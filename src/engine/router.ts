@@ -1,6 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import type { P3 } from './types';
 import { bestArc, type Tip } from './bend';
+import { CABLE_GAP, stackHeight } from './stack';
 import { DX, DY, opp } from './util';
 
 /** Punkt, w którym kabel może wejść do kanału: węzeł siatki, koszt i swobodny odcinek od portu. */
@@ -75,7 +76,7 @@ export class Net {
   /** tablice robocze szukania, używane wciąż od nowa */ private readonly stepK: Float64Array; private readonly passQ: Int8Array; private readonly passK: Float64Array;
   readonly rmax: number;
   constructor(readonly mx: number, readonly my: number, readonly W: number, readonly avail: Uint8Array, readonly pack: SystemPack,
-    readonly cables: ReadonlyMap<string, Pick<RCable, 'd' | 'area'>>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false) {
+    readonly cables: ReadonlyMap<string, Pick<RCable, 'd' | 'area'>>, readonly compat: (a: string, b: string) => boolean, readonly bonus: (a: string, b: string) => boolean, readonly cap: number, /** pola zajęte przez urządzenia i przeszkody: kabel tędy nie wyjdzie z kanału */ readonly solid: Uint8Array, /** dopłata za nowy kanał na tym węźle, np. z przodu przy kolanach */ readonly toll: Float64Array = new Float64Array(mx * my), /** czy kable należą do różnych stron biurka, więc lepiej, żeby szły osobno */ readonly foreign: (a: string, b: string) => boolean = () => false, /** wysokość wnętrza najwyższego dozwolonego kanału: tyle miejsca mają warstwy kabli */ readonly tall = Infinity) {
     const n = mx * my;
     this.mask = new Uint8Array(n); this.reach = new Int8Array(n).fill(-1); this.needC = new Uint8Array(n); this.extra = new Uint8Array(n); this.exits = new Uint8Array(n); this.thick = new Uint8Array(n); this.slim = Math.min(pack.channel.cutWidth - 1, pack.channel.cutHeight(pack.channel.heights[0]));
     this.flown = new Uint8Array(n); this.busy = new Uint8Array(n); this.wound = new Uint8Array(n); this.mouths = new Uint8Array(n); this.mouthOf = new Int32Array(n).fill(-1);
@@ -135,6 +136,7 @@ export class Net {
         }
       }
     }
+    for (const l of this.edgeCables.values()) if (l.length > 1 && !this.layered(l)) ok = false;
     for (const [id, r] of routes) for (const p of r.spools ?? []) {
       p.run.forEach((n, i) => { if (this.wound[n] || !this.passes(this.nodeCables.get(n)!.filter(q => q !== id), p.room)) ok = false; this.wound[n] = isMid(i, p.run.length) ? 2 : 1; this.winder.set(n, { id, room: p.room }); });
       for (const n of p.drum) if (!this.avail[n] || this.extra[n]) ok = false; else { this.extra[n] = 1; touch(n); }
@@ -158,6 +160,12 @@ export class Net {
       }
     }
     return ok;
+  }
+  private readonly layers = new Map<string, boolean>();
+  /** Czy warstwy tych kabli, razem z dokładanym, mieszczą się w najwyższym dozwolonym kanale. Samo pole przekroju nie wystarcza: okrągłe kable nie wypełniają go do końca. */
+  private layered(l: string[], more?: string): boolean {
+    const inner = this.pack.channel.innerWidth(this.W); let wide = more ? this.cables.get(more)!.d : -CABLE_GAP; for (const q of l) wide += CABLE_GAP + this.cables.get(q)!.d; if (this.tall === Infinity || wide <= inner) return true;
+    const k = more ? `${l.join()},${more}` : l.join(); let ok = this.layers.get(k); if (ok === undefined) this.layers.set(k, ok = stackHeight((more ? [...l, more] : l).map(q => this.cables.get(q)!.d), inner) <= this.tall + 1e-6); return ok;
   }
   /** Czy kabel może wyjść z kanału w stronę tego pola. Poza siatką zawsze może. */
   isOpen(q: number) { return q < 0 || (!this.nodeCables.has(q) && !this.extra[q] && !this.solid[q]); }
@@ -237,7 +245,7 @@ export class Net {
       const m = this.step(n, o); if (!usable(m) || (this.mouths[m] && !(this.mouths[m] === 1 && this.mouthOf[m] === n))) return Infinity;
       const l = mask[n] & (1 << o) ? this.edgeCables.get(this.edge(n, o)) : undefined; let k = pitch * w.len;
       if (l) {
-        if (!okAll(l) || (this.edgeArea.get(this.edge(n, o)) ?? 0) + c.area > this.cap) return Infinity;
+        if (!okAll(l) || (this.edgeArea.get(this.edge(n, o)) ?? 0) + c.area > this.cap || !this.layered(l, c.id)) return Infinity;
         if (l.some(q => this.bonus(c.id, q))) k -= pitch * w.len * 0.3;
         return mix && l.some(q => this.foreign(c.id, q)) ? k + mix : k;
       }

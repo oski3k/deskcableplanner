@@ -17,6 +17,7 @@ import { bendInC, bendInL, Net, occupied, type Cand, type Lead, type RCable, typ
 import { bundleIssues, mountAdvice, projectSafety, resultSafety } from './safety';
 import { run, type Stage } from './stages';
 import type { BundleInst, Cable, CableRoute, Cell, ChannelInst, Coil, HolderInst, Issue, Metrics, PlateInst, Preference, Project, Solution, SolveResult, SpoolInst } from './types';
+import { stackHeight } from './stack';
 import { mm, opp, overlap, polyLen, rng } from './util';
 
 export const WEIGHTS: Record<Preference, Weights> = {
@@ -187,7 +188,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   const sides = pr.rules.mode === 'smart' ? cableGroups(pr) : null, foreign = (a: string, b: string) => { const p = sides?.get(a), q = sides?.get(b); return !!p && !!q && p !== q && !bonus(a, b); };
   // miejsce zejścia do podłogi nie zasłania wylotu: kabel wchodzi z niego do kanału na wprost
   const shaft = new Set([...(pl.drops ?? []), ...(pl.bundles ?? [])].flatMap(q => q.cells.map(([i, j]) => j * g.nx + i)));
-  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => (pl.used[k] === 1 && !shaft.has(k)) || g.s[k] === OBSTACLE), toll, foreign);
+  const net = new Net(lat.mx, lat.my, W, avail, pack, cables, compat, bonus, cap, blocked(k => (pl.used[k] === 1 && !shaft.has(k)) || g.s[k] === OBSTACLE), toll, foreign, Hmax);
   const w = { ...WEIGHTS[pref] }; if (pr.rules.mode === 'together') w.fresh = w.fresh * 3 + 1;
   // osobny kanał obok, razem z dopłatą za sąsiedztwo, ma być tańszy niż wspólny z inną stroną biurka
   if (sides) w.mix = (w.fresh + w.near / g.p + 1) * SPLIT;
@@ -380,7 +381,7 @@ const lockIssue = (c: Cable): Issue => ({ level: 'error', code: 'lock-run', refs
 const bendIssue = (c: Cable): Issue => ({ level: 'error', code: 'bend', refs: [c.id], text: `“${c.name}” needs a ${c.minBend} mm bend radius and no corner in the catalog provides it.`, fix: 'Raise the channel height, or route this cable on its own.' });
 
 function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string, RCable>, pack: SystemPack, pr: Project, W: number) {
-  const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>();
+  const comp = net.components(), area = new Map<number, number>(), dia = new Map<number, number>(), heights = new Map<number, number>(), bad = new Set<string>(), /** wysokość warstw kabli w najpełniejszym miejscu sieci */ stack = new Map<number, number>();
   const turns = new Map<number, { id: string; ar: number; needC: number }[]>(), lim = fillLimit(pr), inner = pack.channel.innerWidth(W), Hs = pack.channel.heights.filter(h => h <= maxHeight(pr, pack));
   for (const [id, r] of routes) {
     const c = cables.get(id)!, k = comp.get(r.nodes[0])!;
@@ -390,8 +391,9 @@ function assignHeights(net: Net, routes: Map<string, Route>, cables: Map<string,
       if (i) { const p = net.dirOf(r.nodes[i - 1], r.nodes[i]); if (p !== d) turns.set(k, [...(turns.get(k) ?? []), { id, ar: Math.max(ar, net.edgeArea.get(net.edge(r.nodes[i], opp(p)))!), needC: net.needC[r.nodes[i]] }]); }
     }
   }
+  const known = new Map<string, number>(); for (const [e, l] of net.edgeCables) if (l.length > 1) { const q = l.join(), v = known.get(q) ?? stackHeight(l.map(id => cables.get(id)!.d), inner), k = comp.get(e >> 1)!; known.set(q, v); stack.set(k, Math.max(stack.get(k) ?? 0, v)); }
   for (const [k, ar] of area) {
-    const ok = Hs.filter(h => pack.channel.innerArea(W, h) * lim >= ar - 1e-6 && h >= dia.get(k)! + 1), H = ok.length ? ok : [Hs[Hs.length - 1]];
+    const ok = Hs.filter(h => pack.channel.innerArea(W, h) * lim >= ar - 1e-6 && h >= dia.get(k)! + 1 && h >= (stack.get(k) ?? 0) - 1e-6), H = ok.length ? ok : [Hs[Hs.length - 1]];
     const tight = (h: number) => (turns.get(k) ?? []).filter(t => { const c = cables.get(t.id)!, oc = occupied(t.ar, h, c.d, inner); return (t.needC ? bendInC(pack.channel.curveRadius(W, t.needC), inner, oc, c.d) : bendInL(inner, oc, c.d)) < c.minBend; });
     const h = H.find(q => !tight(q).length);
     heights.set(k, h ?? H[H.length - 1]); if (h === undefined) tight(H[H.length - 1]).forEach(t => bad.add(t.id));
