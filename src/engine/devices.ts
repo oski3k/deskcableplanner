@@ -1,4 +1,5 @@
 import type { SystemPack } from '../systems/types';
+import { fallAt, wayAround } from './around';
 import { cellMid, clamps, OK, type Grid } from './grid';
 import { floorZ } from './heights';
 import { assign, openOutlets, wired } from './outlets';
@@ -109,12 +110,14 @@ export function plugRect(pw: { x: number; y: number; dir: number | null }, l: nu
   const L = l + 5;
   return { x: DX[pw.dir] ? (DX[pw.dir] > 0 ? pw.x : pw.x - L) : pw.x - w / 2, y: DY[pw.dir] ? (DY[pw.dir] > 0 ? pw.y : pw.y - L) : pw.y - w / 2, w: DX[pw.dir] ? L : w, d: DY[pw.dir] ? L : w };
 }
-/** Droga kabla od portu sprzętu na blacie do samego blatu. Przy monitorze na ramieniu opada za ekranem i dopiero pod nim idzie do zacisku. */
+/** Droga kabla od portu sprzętu na blacie do samego blatu. Gdy pod gniazdem stoi inny sprzęt, kabel opada dopiero za nim. Przy monitorze na ramieniu opada za ekranem i dopiero pod nim idzie do zacisku, omijając to, co stoi po drodze. */
 export function topLead(pr: Project, d: Device, w: PortAt): P3[] {
-  const t = pr.desk.thickness, z = t + w.z; if (!d.arm) return [[w.x, w.y, z], [w.x, w.y, t + 5]];
+  const t = pr.desk.thickness, z = t + w.z; if (!d.arm) { const [x, y] = fallAt(pr, d.id, [w.x, w.y], w.u, w.z) ?? [w.x, w.y]; return [[w.x, w.y, z], ...(x === w.x && y === w.y ? [] : [[x, y, z] as P3]), [x, y, t + 5]]; }
   const y = pr.desk.depth - 30, k = w.u && d.template === 'monitor' ? d.d - monitorParts(d).housing : 0;
   const X = w.x - (w.u?.[0] ?? 0) * k, Y = w.y - (w.u?.[1] ?? 0) * k, low = Math.min(z, t + Math.max(20, d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) - 5));
-  return [[X, Y, z], [X, Y, low], [d.arm.x, y, low], [d.arm.x, y, t + 5]];
+  // tuż za obudową, pod gniazdem: dopiero stąd kabel odchodzi w bok, także w plecionce, która pomija punkt wyżej
+  const below: P3[] = w.u && k ? [[X + w.u[0] * 8, Y + w.u[1] * 8, low]] : [], from = below[0] ?? [X, Y], side = wayAround(pr, { p: [from[0], from[1]], skip: d.id }, { p: [d.arm.x, y] }, low - t)?.pts ?? [];
+  return [[X, Y, z], [X, Y, low], ...below, ...side.map((p): P3 => [...p, low]), [d.arm.x, y, low], [d.arm.x, y, t + 5]];
 }
 /** Sprawdza, czy odcinek pod blatem omija przeszkody, zaciski i podane urządzenia, także te pod kątem. */
 export function clearLine(pr: Project, near: { d: Device; at: PlacedDevice }[]) {

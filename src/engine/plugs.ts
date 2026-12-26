@@ -1,4 +1,3 @@
-import { rounded } from './bend';
 import { placedNow, portWorld } from './devices';
 import { floorZ } from './heights';
 import { cosSin, monitorParts, toDesk } from './shape';
@@ -66,20 +65,30 @@ export function tieLine(pr: Project, s: Pick<Solution, 'devices'>, b: BundleInst
   // sprzęt stoi przy krawędzi: pęk zbiera się już za nią
   const e = P[up]; return beyond(pr, e[0], e[1]) === out ? [[e[0], e[1], pr.desk.thickness / 2], ...P.slice(up + 1)] : P;
 }
-/** Zamienia początek linii kabla (od portu na zewnątrz) na wtyczkę w gnieździe i łagodne wyjście z niej. `tie`: plecionka, do której kabel zaraz wchodzi. */
-export function plugged(pr: Project, s: Pick<Solution, 'devices'>, l: P3[], c: Cable, e: End, plug: Plug, hung = HUNG, tie?: BundleInst): P3[] {
-  const q = find(pr, e), at = s.devices.find(o => o.id === e.device); if (!q || !at || l.length < 2) return l;
-  const { d, port } = q, f = plugFit(pr, d, port, at, plug, hung), R = reach(c); if (d.zone === 'under') return [f.p, f.tip, ...l.slice(2)];
-  const go = (mid: P3[], rest: P3[]) => { const m = [f.tip, ...mid, ...rest.slice(0, 1)]; return [f.p, ...rounded(m, R, 4), ...rest.slice(1)]; }, [x, y] = turnAt(pr, f, c);
-  if (tie) { const rest = [...tieLine(pr, s, tie), ...l.slice(1 + tie.path.length)], z = f.tip[2]; return go(f.u[2] ? [[f.tip[0], f.tip[1], Math.max(rest[0][2] + 4, z - 15)]] : [[x, y, Math.max(z - 2 * R, (z + rest[0][2]) / 2)]], rest); }
-  let rest = l.slice(1); const drop = same(l[0], rest[0]);
-  if (f.u[2]) { if (!drop) return go([], rest); if (d.arm) return go([], [[f.p[0], f.p[1], Math.min(rest[0][2], f.tip[2] - 5)], ...rest.slice(1)]); return go(d.zone === 'top' ? [[f.p[0], f.p[1], Math.max(rest[0][2] + 20, f.tip[2] - 30)]] : [], rest); }
-  if (!drop) return go([[x, y, f.tip[2]]], rest);
-  if (d.zone !== 'top') return go([[x, y, f.tip[2]]], [[x, y, rest[0][2]], ...rest.slice(1)]);
-  const out = beyond(pr, x, y), edge = rest[1];
+/** Początek kabla: środek gniazda, koniec wtyczki, kierunek wyjścia, pierwsze punkty za nią i liczba punktów drogi silnika, które zastępują. */
+export interface Head { p: P3; tip: P3; u: P3; k: P3[]; n: number }
+/**
+ * Zamienia początek drogi z silnika (od portu na zewnątrz) na to, co widać: wtyczkę w gnieździe i miejsce, w którym kabel opada na blat albo podłogę.
+ * r: promień kabla, R: promień łuku, floor: wysokość kabla leżącego na podłodze.
+ */
+export function plugged(pr: Project, s: Pick<Solution, 'devices'>, l: P3[], e: End, plug: Plug, r: number, R: number, floor: number, hung = HUNG): Head | null {
+  const q = find(pr, e), at = s.devices.find(o => o.id === e.device); if (!q || !at || l.length < 2) return null;
+  const { d, port } = q, f = plugFit(pr, d, port, at, plug, hung), { tip, u } = f, h = (k: P3[], n: number): Head => ({ p: f.p, tip, u, k, n }); if (d.zone === 'under') return h([], 2);
+  const x = tip[0] + u[0] * R, y = tip[1] + u[1] * R, /** punkt w stronę q, na wysokości z, tym dalej, im wyżej kabel zaczyna */ down = (q: P3, z: number, most: number): P3[] => { const far = Math.hypot(q[0] - x, q[1] - y), k = Math.min(far * most, Math.max(R, (tip[2] - z) * 0.5)); return far < 25 ? [] : [[x + (q[0] - x) * k / far, y + (q[1] - y) * k / far, z]]; };
+  if (d.zone !== 'top') {
+    if (!same(l[0], l[1])) return h(d.zone === 'floor' ? down(l[1], floor, 0.45) : [], 1);
+    // od razu w górę, pod blat, albo po podłodze
+    return l[1][2] > l[0][2] ? h([[x, y, l[1][2]]], 2) : h(l[2] ? down(l[2], floor, 0.45) : [], 2);
+  }
+  const lie = pr.desk.thickness + r + 0.3;
+  if (d.arm) { let n = 2; const z = Math.min(l[1][2], tip[2] - 5); while (l[n] && Math.abs(l[n][2] - l[1][2]) < 0.5 && Math.hypot(l[n][0] - f.p[0], l[n][1] - f.p[1]) < 14) n++; return h([u[2] ? [f.p[0], f.p[1], z] : [x, y, z]], n); }
+  // pod gniazdem stoi inny sprzęt: kabel opada dopiero za nim
+  if (!same(l[0], l[1])) return l[2] && same(l[1], l[2]) ? h([[l[1][0], l[1][1], u[2] ? Math.min(l[1][2], tip[2] - 5) : tip[2]], [l[1][0], l[1][1], lie]], 3) : h([], 1);
+  if (u[2]) return h([[f.p[0], f.p[1], lie]], 2);
+  const next = l[2] as P3 | undefined, out = beyond(pr, x, y); if (!next) return h([], 2);
   // wtyczka sięga za krawędź blatu: kabel opada od razu za nią, zamiast wracać na blat
-  if (out && edge && rest[2] && beyond(pr, edge[0], edge[1]) === out && edge[2] > pr.desk.thickness) { rest = rest.slice(2); return go([[x, y, f.tip[2]], [x, y, Math.max(f.tip[2] - 2 * R, rest[0][2] + 10)]], rest); }
-  return go(f.tip[2] - rest[0][2] > 4 ? [[x, y, f.tip[2]]] : [], [[x, y, out ? Math.max(rest[0][2] + 3, f.tip[2] - 2 * R) : rest[0][2]], ...rest.slice(1)]);
+  if (out && l[3] && beyond(pr, next[0], next[1]) === out && next[2] > pr.desk.thickness) return h([], 3);
+  return h(tip[2] - lie < 3 ? [] : down(next, lie, 0.45), 2);
 }
 /** Prosty odcinek od gniazda do kanału bez policzonego układu: z gniazda w dół kabel obchodzi sprzęt, zamiast przechodzić przez niego. */
 export function sketchUnder(pr: Project, d: Device, port: Port, at: PlacedDevice, plug: Plug, z: number): P3[] {

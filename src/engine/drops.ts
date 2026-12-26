@@ -82,7 +82,7 @@ export function planDrops(pr: Project, g: Grid, pack: SystemPack, pl: Placement,
     while (at && q.length) { const n = at, worst = q.map(m => ({ m, k: lack(m, n) })).sort((a, b) => b.k - a.k)[0]; if (worst.k <= 0) break; if (q.length > 1) groups.push([worst.m]); q = q.filter(m => m !== worst.m); at = q.length ? put(q) : null; }
     if (!at) continue;
     const cells: Cell[] = []; for (let v = 0; v < SPAN; v++) for (let u = 0; u < SPAN; u++) { cells.push([at.i + u, at.j + v]); used[(at.j + v) * g.nx + at.i + u] = 1; }
-    const kind = q[0].thread ? 'chain' : 'sleeve', links = kind === 'chain' ? Math.ceil(len / chain.pitch) + chain.spare : 0;
+    const /* pojedynczy kabel do gniazdka w ścianie dostaje osłonę: dolna podstawa łańcucha stoi na podłodze, a kilkadziesiąt wydruków dla jednego kabla to za dużo */ kind = q[0].thread && (q.length > 1 || q[0].lo.d.zone === 'floor') ? 'chain' : 'sleeve', links = kind === 'chain' ? Math.ceil(len / chain.pitch) + chain.spare : 0;
     drops.push({ id: `Z${drops.length + 1}`, kind, cables: q.map(m => m.c.id), rect: { x: g.ox + at.i * g.p, y: g.oy + at.j * g.p, w: SPAN * g.p, d: SPAN * g.p }, cells, foot, links, length: Math.ceil(len / 100) * 100, d: Math.max(20, Math.ceil(Math.sqrt(q.reduce((s, m) => s + area(m.c), 0) / 0.5 * 4 / Math.PI) / 5) * 5) });
   }
   return { drops, used };
