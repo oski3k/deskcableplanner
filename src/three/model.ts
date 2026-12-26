@@ -14,7 +14,7 @@ import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
 import { plugObject } from './plug';
 import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
-import { box, braidGeometry, chainBaseGeometry, channelGeometry, linkGeometry, sleeveGeometry, hoseGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
+import { box, braidGeometry, channelGeometry, sleeveGeometry, hoseGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef, BRAID = 0x3a3c40;
 /** Linia łamana jako krzywa dla rury kabla. Punkty są już gęste i wygładzone. */
@@ -95,7 +95,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
       for (const part of ['base', 'lid'] as const) { const m = new THREE.Mesh(q[part], fdm(WHITE, 0.55)); m.rotation.z = c.dir * Math.PI / 2; m.position.set(x, y, -th - pack.channel.standoff); add(m, { kind: part, id: c.id, key }); }
     }
     for (const h of s.holders) if (on(h.id)) { const m = new THREE.Mesh(get(['holder', h.rect, h.closed, h.spec, h.pair], () => holderGeometry(h.rect, h.closed, h.spec, h.pair, pack)), fdm(WHITE, 0.55)); m.position.z = -th; add(m, { kind: 'holder', id: h.id, key: holderKey(h) }); }
-    for (const q of s.drops) if (on(q.id)) add(q.kind === 'sleeve' ? hose(q, sleeveShape(pr, s, q, pack)) : dropObject(q, pack), { kind: 'drop', id: q.id, keys: dropParts(q, pack) });
+    for (const q of s.drops) if (on(q.id)) add(hose(q, sleeveShape(pr, s, q, pack)), { kind: 'drop', id: q.id, keys: dropParts(q) });
     for (const b of s.bundles) if (on(b.id)) { const p = bundleShape(pr, s, b), line = new Poly(p), braid = (lite: boolean) => along(`braid:${b.id}:${b.d}:${lite}`, line, p, () => braidGeometry(line, line.total, b.d / 2, lite)); add(new THREE.Mesh(braid(false), cord(BRAID, 0.88)), { kind: 'bundle', id: b.id, key: bundleKey(b), cables: b.cables, lite: braid(true) }); }
   }
   const hung = -th - pack.holder.back, spot = (d: Project['devices'][number]) => (s ? drawnAt(d, s, P) : placedNow(d, o.at ?? null));
@@ -131,12 +131,6 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
 }
 /** Osłona na rzep: zaczyna się tuż pod wylotem kanału i lekko wygina się razem z kablami. */
 function hose(q: DropInst, p: P3[]): THREE.Mesh { const line = new Poly(p); return new THREE.Mesh(along(`hose:${q.id}:${q.d}`, line, p, () => hoseGeometry(line, line.total, q.d)), plain(0x2a2b2e, 0.95)); }
-/** Łańcuch od spodu płytki do dolnego końca. */
-function dropObject(q: DropInst, pack: SystemPack): THREE.Group {
-  const g = new THREE.Group(), C = pack.drop.chain, th = pack.plate.thickness, put = (geo: THREE.BufferGeometry, m: THREE.Material, z: number) => { const o = new THREE.Mesh(geo, m); o.position.z = z; g.add(o); }; g.position.set(q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2, 0);
-  put(chainBaseGeometry(C, C.top.size), fdm(WHITE, 0.55), -th); const n = Math.floor((-th - C.top.size.z - q.foot - C.foot.size.z) / C.pitch); for (let i = 0; i < n; i++) put(linkGeometry(C), fdm(WHITE, 0.55), -th - C.top.size.z - i * C.pitch); put(chainBaseGeometry(C, C.foot.size), fdm(WHITE, 0.55), q.foot + C.foot.size.z);
-  return g;
-}
 /** Miniatura jednej pozycji listy, z tej samej geometrii co model. */
 export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
   const g = new THREE.Group(), t = r.thumb, put = (geo: THREE.BufferGeometry, m: THREE.Material, z = 0) => { const q = new THREE.Mesh(geo, m); q.position.z = z; g.add(q); };
@@ -147,7 +141,7 @@ export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
     const ring: THREE.Matrix4[] = [], node: THREE.Matrix4[] = []; for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.ny; j++) { ring.push(M(i + 0.5, j + 0.5)); if (i && j) node.push(M(i, j)); }
     const xs = Array.from({ length: p.nx - 1 }, (_, i) => i + 1), ys = Array.from({ length: p.ny - 1 }, (_, i) => i + 1); inst(ringGeometry(pack), ring); inst(nodeGeometry(pack), node); inst(edgeGeometry(1, pack), xs.map(x => M(x, 0))); inst(edgeGeometry(3, pack), xs.map(x => M(x, p.ny))); inst(edgeGeometry(0, pack), ys.map(y => M(0, y))); inst(edgeGeometry(2, pack), ys.map(y => M(p.nx, y)));
   } else if (t.holder) { const s = t.holder, pair = r.key.startsWith('U:p'); put(holderGeometry({ x: 0, y: 0, w: s.id + 3, d: s.iw + 4 }, 'left', s, pair, pack), fdm(WHITE, 0.55)); }
-  else if (t.drop) { const C = pack.drop.chain; if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else if (t.drop === 'sleeve') put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); else put(t.drop === 'link' ? linkGeometry(C) : chainBaseGeometry(C, C[t.drop].size), fdm(WHITE, 0.55)); }
+  else if (t.drop) { if (t.drop === 'braid') { const line = new Poly([[-60, 0, 0], [0, 14, 0], [60, 0, 0]].flatMap((p, i, l) => (i ? Array.from({ length: 8 }, (_, k): P3 => { const u = (i - 1 + (k + 1) / 8) / 2 * 2 - 1; return [u * 60, 14 * (1 - u * u), 0]; }) : [p as P3]))); put(braidGeometry(line, line.total, 13), plain(BRAID, 0.88)); } else put(sleeveGeometry(30, 120).rotateY(Math.PI / 2), plain(0x2a2b2e, 0.95)); }
   else if (t.snap) put(snapGeometry(pack, 16.4), fdm(WHITE, 0.55));
   else if (t.screw) { const q = screwGeometry(t.screw, true); put(q.head, steel()); put(q.slot, dark()); }
   return g;

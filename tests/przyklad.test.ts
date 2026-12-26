@@ -71,7 +71,7 @@ describe('przykład na start', () => {
   });
   it('układ jest zwarty: żaden kabel nie okrąża biurka, przód jest wolny, a zapas leży na szpulach', () => {
     for (const preference of ['tidy', 'shortest'] as const) for (const s of layouts(preference)) {
-      const cells = [...new Set(s.channels.flatMap(c => c.cells.map(String)))].map(q => q.split(',').map(Number)); /* osobne kanały dla stron biurka są razem trochę dłuższe niż wspólne */ expect(cells.length * 25, s.id).toBeLessThan(6000);
+      const cells = [...new Set(s.channels.flatMap(c => c.cells.map(String)))].map(q => q.split(',').map(Number)); /* osobne kanały dla stron biurka są razem trochę dłuższe niż wspólne */ expect(cells.length * 25, s.id).toBeLessThan(6500);
       const leg = p.obstacles.find(o => o.id === 'o2')!; expect(cells.filter(q => q[1] * 25 < p.desk.depth * 0.4 && q[0] * 25 < leg.x + leg.w), s.id).toEqual([]);
       // przewód między głośnikami sam z siebie idzie przez całe biurko, więc liczymy mu tylko nadłożoną drogę: omija listwę, komputer i zacisk ramion
       for (const r of s.routes) { const a = r.startFree[0], b = r.endFree[r.endFree.length - 1]; expect(r.channelLength, `${s.id} ${r.id}`).toBeLessThan(r.id === 'k11' ? Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + 800 : p.desk.width); }

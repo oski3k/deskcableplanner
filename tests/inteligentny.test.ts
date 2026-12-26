@@ -27,7 +27,7 @@ describe('układ inteligentny', () => {
     p.cables = ['a', 'b', 'c', 'd'].map((d, i) => cable('flat', d, d, `s.out${i + 1}`, `${d}.ac`)); const r = mixed(p); expect(r.failed).toBe(0); expect(r.mixed).toBeLessThanOrEqual(4); expect(r.shared).toBeGreaterThan(8);
   });
   it('na losowych biurkach miesza strony dużo rzadziej niż wspólne prowadnice i nie gubi przez to kabli', () => {
-    let smart = 0, plain = 0; for (let i = 0; i < 14; i++) { const p = randomProject(i), a = mixed(mode(p, 'smart')), b = mixed(mode(p, 'auto')); smart += a.mixed; plain += b.mixed; expect(a.failed, p.name).toBeLessThanOrEqual(b.failed); }
+    let smart = 0, plain = 0; for (let i = 0; i < 14; i++) { const p = randomProject(i), a = mixed(mode(p, 'smart'), 3), b = mixed(mode(p, 'auto'), 3); smart += a.mixed; plain += b.mixed; expect(a.failed, p.name).toBeLessThanOrEqual(b.failed); }
     expect(plain).toBeGreaterThan(20); expect(smart).toBeLessThan(plain * 0.4);
   }, 240000);
 });

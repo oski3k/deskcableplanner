@@ -51,9 +51,12 @@ export function busyCells(g: Grid, pl: Placement, channels: { cells: Cell[] }[],
   for (const c of channels) for (const [i, j] of c.cells) a[j * g.nx + i] = 1;
   return { a, grid: (i, j) => allow(j * g.nx + i) };
 }
+/** Krótki przeskok pod blatem, bez kanału. */
+export const isHop = (r: Pick<CableRoute, 'direct' | 'nodes'>) => !r.direct && !r.nodes.length;
 /** Miejsca pod blatem, w których kabel jest poza kanałem i można od niego odprowadzić zapas. */
 export function coilRefs(pr: Project, g: Grid, r: CableRoute, W: number): { end: 'a' | 'b'; p: [number, number] }[] {
   const mid = ([i, j]: Cell): [number, number] => [g.ox + (i + W / 2) * g.p, g.oy + (j + W / 2) * g.p], under = (p: P3) => p[2] < 0 && p[2] > -120 && p[0] >= 0 && p[1] >= 0 && p[0] <= pr.desk.width && p[1] <= pr.desk.depth;
+  if (isHop(r)) return [{ end: 'a', p: [r.endFree[0][0], r.endFree[0][1]] }];
   return r.why === 'near' ? [{ end: 'a', p: [(r.startFree[1][0] + r.startFree[2][0]) / 2, (r.startFree[1][1] + r.startFree[2][1]) / 2] }] : r.direct ? [] : [{ end: 'a', p: mid(r.exitA!) }, { end: 'b', p: mid(r.exitB!) }, ...r.startFree.filter(under).map(p => ({ end: 'a' as const, p: [p[0], p[1]] as [number, number] })), ...r.endFree.filter(under).map(p => ({ end: 'b' as const, p: [p[0], p[1]] as [number, number] }))];
 }
 /** Przewód 230 V zwijamy luźniej, bo ciasny zwój się grzeje. */
@@ -61,7 +64,7 @@ export const leastRadius = (c: Cable) => Math.max(c.minBend, c.kind === 'power' 
 
 /** Ile kabla widać pod blatem: od wtyczki, przelotki albo zejścia do kanału i między sprzętem połączonym wprost. Sama wtyczka się nie liczy. */
 export function openLength(pr: Project, g: Grid, r: CableRoute, W: number): number {
-  if (r.direct && r.why !== 'near') return 0; const c = pr.cables.find(q => q.id === r.id)!, half = r.direct ? 0 : W * g.p / 2, D = pr.desk.depth, on = (x: number) => Math.min(pr.desk.width, Math.max(0, x));
+  if (r.direct && r.why !== 'near') return 0; const c = pr.cables.find(q => q.id === r.id)!, half = r.direct || isHop(r) ? 0 : W * g.p / 2, D = pr.desk.depth, on = (x: number) => Math.min(pr.desk.width, Math.max(0, x));
   return [[c.from.device, r.startFree] as const, [c.to.device, [...r.endFree].reverse()] as const].reduce((sum, [id, p]) => {
     const under = pr.devices.find(d => d.id === id)?.zone === 'under'; let l = 0;
     for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (a[1] > D && b[1] > D) continue; /* za tylną krawędzią, poza blatem: liczy się jako droga w bok */ if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(on(a[0]) - on(b[0]), Math.min(D, a[1]) - Math.min(D, b[1])); }
@@ -85,7 +88,7 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
   const wants = routes.flatMap(r => {
     const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil || taken.has(r.id) || (r.direct && r.why !== 'near')) return [];
     const spare = c.owned - r.needed, set = spoolSets(pr, pack, c, spare), fit = { why: set.why, sizes: set.sets.filter(l => l.length === 1).map(l => ({ n: l[0].n })) }, xy = (p: P3): [number, number] => [p[0], p[1]], S = r.startFree, E = r.endFree;
-    const gaps: Gap[] = r.direct ? [{ end: 'a', exit: null, from: xy(S[1]), to: xy(S[2]) }] : [{ end: 'a', exit: r.exitA, from: xy(S[S.length - 2] ?? S[0]), to: xy(S[S.length - 1]) }, { end: 'b', exit: r.exitB, from: xy(E[0]), to: xy(E[1] ?? E[0]) }];
+    const gaps: Gap[] = r.direct ? [{ end: 'a', exit: null, from: xy(S[1]), to: xy(S[2]) }] : isHop(r) ? [{ end: 'a', exit: null, from: xy(S[S.length - 2]), to: xy(E[1]) }] : [{ end: 'a', exit: r.exitA, from: xy(S[S.length - 2] ?? S[0]), to: xy(S[S.length - 1]) }, { end: 'b', exit: r.exitB, from: xy(E[0]), to: xy(E[1] ?? E[0]) }];
     return [{ r, c, spare, fit, gaps }];
   });
   const why = new Map<string, Coil['why']>(wants.filter(q => q.fit.why).map(q => [q.r.id, q.fit.why])), able = wants.filter(q => q.fit.sizes.length);

@@ -15,7 +15,7 @@ const common = (s: Solution, a: string, b: string) => { const B = edges(s, b); r
 
 describe('przykładowe biurka', () => {
   it.each([['małe', smallProject], ['przykładowe', benchProject]])('%s: wszystkie kable, poprawny układ, różne warianty', (_, mk) => {
-    const p = mk(), r = solve(p, undefined, 4);
+    const p = mk(), r = solve(p, undefined, 5);
     expect(r.solutions.length).toBeGreaterThanOrEqual(2);
     for (const s of r.solutions) { check(p, s); expect(s.failed).toEqual([]); expect(s.ok).toBe(true); }
     const sig = r.solutions.map(s => JSON.stringify(s.channels.map(c => c.cells))); expect(new Set(sig).size).toBe(sig.length);

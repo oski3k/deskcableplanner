@@ -56,11 +56,11 @@ export function shopping(pr: Project, sol: Solution): Want[] {
   cables.sort((a, b) => ORDER.indexOf(a.act) - ORDER.indexOf(b.act) || pairs.indexOf(a) - pairs.indexOf(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : (a.length ?? 1e9) - (b.length ?? 1e9)));
   const parts = sol.bom.filter(r => r.group === 'buy').map((r): Want => ({ key: r.key, act: r.avoid ? 'avoid' : 'buy', name: r.info.name, detail: /* wymiar wkrętu jest już w nazwie */ r.thumb.screw ? '' : r.info.size, length: null, qty: r.avoid ? null : r.qty, use: [...new Set(r.ids)], note: r.info.print, row: r }));
   // ta sama rada przy kilku oplotach wystarczy raz
-  for (const w of parts) if (w.row!.thumb.screw) { const more = screwNote(w.key === 'screw' ? pack.screw : pack.drop.chain.screw, pr.desk.thickness); if (more && w.note.includes(more)) w.warn = more; }
+  for (const w of parts) if (w.row!.thumb.screw) { const more = screwNote(pack.screw, pr.desk.thickness); if (more && w.note.includes(more)) w.warn = more; }
   parts.forEach((w, i) => { if (parts.findIndex(o => o.row!.info.print === w.note) < i) w.note = ''; });
   const n = straps(sol), tie: Want[] = n ? [{ key: 'straps', act: 'buy', name: 'Hook-and-loop strap', detail: 'reusable cable tie', length: null, qty: n, use: [], note: 'For the spare cable and the ends of the sleeves.', row: null }] : [];
   // zamiast wkrętów, które przebiłyby blat, stoi to, co radzi silnik; ilości nie znamy
-  const bad = parts.filter(w => w.act === 'avoid'), what = bad.map(w => (w.key === 'screw' ? 'the plates' : 'the top chain base')).join(' and '), glue: Want[] = bad.length ? [{ key: 'glue', act: 'buy', name: GLUE.name, detail: GLUE.like, length: null, qty: null, use: [], note: `Instead of screws, for ${what}. ${GLUE.test}`, row: null }] : [];
+  const bad = parts.filter(w => w.act === 'avoid'), glue: Want[] = bad.length ? [{ key: 'glue', act: 'buy', name: GLUE.name, detail: GLUE.like, length: null, qty: null, use: [], note: `Instead of screws, for the plates. ${GLUE.test}`, row: null }] : [];
   return [...cables.filter(q => q.act === 'buy'), ...parts.filter(w => w.act === 'buy'), ...glue, ...tie, ...bad, ...cables.filter(q => q.act !== 'buy')];
 }
 /** Co wydrukować najpierw, po sztuce, i co wtedy sprawdzić. */

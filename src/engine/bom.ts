@@ -9,7 +9,7 @@ export const holderKey = (h: HolderInst) => `U:${h.pair ? 'p' : 's'}:${JSON.stri
 
 export const spoolKey = (s: Pick<SpoolInst, 'spec'>) => `S:${s.spec.n}`;
 /** Z czego składa się jedno zejście: klucz pozycji i liczba sztuk. */
-export const dropParts = (q: DropInst, pack: SystemPack): [string, number][] => q.kind === 'sleeve' ? [[`Z:sleeve:${q.d}:${q.length}`, 1]] : [['Z:link', q.links], ['Z:top', 1], ['Z:foot', 1], ['Z:screw', pack.drop.chain.screws]];
+export const dropParts = (q: DropInst): [string, number][] => [[`Z:sleeve:${q.d}:${q.length}`, 1]];
 
 export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
 /** Opaski na rzep: jedna na każdy zwój bez szpuli i po jednej na oba końce plecionki. */
@@ -24,14 +24,7 @@ export function makeBom(pack: SystemPack, plates: PlateInst[], channels: Channel
   for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { channel: c.spec } }; });
   for (const h of holders) add(holderKey(h), h.id, () => ({ group: 'holders', info: pack.holder.info(h.spec, h.pair), mass: h.mass, prints: [{ label: one, size: pack.holder.size(h.spec) }], thumb: { holder: h.spec } }));
   for (const s of spools) add(spoolKey(s), s.id, () => { const q = pack.spool!.prints(s.spec); return { group: 'spools', info: pack.spool!.info(s.spec), mass: s.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { spool: s.spec } }; });
-  const C = pack.drop.chain, what: Record<string, (q: DropInst) => Omit<BomRow, 'key' | 'qty' | 'ids'>> = {
-    link: () => ({ group: 'holders', info: C.link.info, mass: C.link.mass, prints: [{ label: one, size: C.link.size }], thumb: { drop: 'link' } }),
-    top: () => ({ group: 'holders', info: C.top.info, mass: C.top.mass, prints: [{ label: one, size: C.top.size }], thumb: { drop: 'top' } }),
-    foot: () => ({ group: 'holders', info: C.foot.info, mass: C.foot.mass, prints: [{ label: one, size: C.foot.size }], thumb: { drop: 'foot' } }),
-    screw: () => drill(C.screw),
-    sleeve: q => ({ group: 'buy', info: pack.drop.sleeve(q.d, q.length), mass: 0, prints: [], thumb: { drop: 'sleeve' } }),
-  };
-  for (const q of drops) for (const [key, n] of dropParts(q, pack)) for (let i = 0; i < n; i++) add(key, q.id, () => what[key.split(':')[1]](q));
+  for (const q of drops) for (const [key] of dropParts(q)) add(key, q.id, () => ({ group: 'buy', info: pack.drop.sleeve(q.d, q.length), mass: 0, prints: [], thumb: { drop: 'sleeve' } }));
   for (const b of bundles) add(bundleKey(b), b.id, () => ({ group: 'buy', info: pack.drop.braid(b.d, b.length), mass: 0, prints: [], thumb: { drop: 'braid' } }));
   const snaps = [...channels, ...holders, ...spools].reduce((s, c) => s + c.snaps.length, 0), screws = plates.reduce((s, p) => s + p.screws.length, 0);
   if (snaps) rows.set('snap', { key: 'snap', group: 'mounts', info: pack.snap.info, qty: snaps, ids: [], mass: pack.snap.mass, prints: [{ label: one, size: pack.snap.size }], thumb: { snap: true } });

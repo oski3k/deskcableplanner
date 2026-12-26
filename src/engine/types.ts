@@ -91,7 +91,7 @@ export interface ChannelInst {
 }
 export interface HolderInst { id: string; device: string; spec: HolderSpec; pair: boolean; rect: Rect; closed: Side; snaps: Cell[]; mass: number }
 /** Wspólne zejście kabli do podłogi lub ściany. rect: miejsce pod blatem, foot: wysokość dolnego końca, d: średnica pęku w osłonie. */
-export interface DropInst { id: string; kind: 'chain' | 'sleeve'; cables: string[]; rect: Rect; cells: Cell[]; foot: number; links: number; length: number; d: number }
+export interface DropInst { id: string; cables: string[]; rect: Rect; cells: Cell[]; foot: number; length: number; d: number }
 /** Plecionka na kablach jednego urządzenia. path: wspólna droga od miejsca, w którym się schodzą, do rozejścia pod blatem; way i hole: którędy pęk mija blat; reach: jak daleko od końca drogi zaczynają się kanały; rect i cells: miejsce pod blatem na pęk z podłogi. */
 export interface BundleInst { id: string; device: string; cables: string[]; way: 'grommet' | 'rear' | 'floor'; hole: string | null; path: P3[]; reach: number; rect: Rect | null; cells: Cell[]; d: number; length: number }
 /** Zwój na szpuli: najciaśniejszy promień, pętle i wysokość kabli, które przechodzą pod nim prosto. */
@@ -110,7 +110,7 @@ export interface CableRoute {
 export interface Metrics { cableLength: number; bends: number; parts: number; filament: number }
 export interface BomRow {
   key: string; group: 'plates' | 'mounts' | 'straight' | 'joints' | 'spools' | 'holders' | 'buy'; info: PartInfo; qty: number; ids: string[]; mass: number;
-  /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'link' | 'top' | 'foot' | 'sleeve' | 'braid'; snap?: true; /** długość wkrętu [mm] */ screw?: number };
+  /** obrysy wydruków jednej sztuki */ prints: { label: string; size: Size3 }[]; thumb: { plate?: PlateSpec; channel?: ChannelSpec; holder?: HolderSpec; spool?: SpoolSpec; drop?: 'sleeve' | 'braid'; snap?: true; /** długość wkrętu [mm] */ screw?: number };
   /** wkręt przebiłby ten blat: jest na liście tylko po to, żeby o tym powiedzieć */ avoid?: true;
 }
 export interface Solution {

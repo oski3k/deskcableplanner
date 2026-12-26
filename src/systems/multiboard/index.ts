@@ -43,13 +43,6 @@ const borderText = (b: PlateSpec['borders']) => {
   return on.length ? on.join(' + ') : 'none';
 };
 
-const chainInfo = (name: PartInfo['name'], size: string): PartInfo => ({
-  name, size, author: sources['mw-chain'].author, licence: sources['mw-chain'].licence, source: 'mw-chain', certainty: 'documented',
-  where: 'MakerWorld: “Cable Drag Chain for Adjustable Height Desk” (model 430223)', settings: [],
-  print: 'Settings from the author’s profile. Print 2 links first and check that they join.',
-});
-const linkMass = (D.chainOuterW.v * D.chainOuterH.v - D.chainInnerW.v * D.chainInnerH.v) * D.chainPitch.v * DENSITY * 0.6, base = D.chainBase.v;
-
 export const multiboard: SystemPack = {
   id: 'multiboard-original', name: 'MultiBuild Multiboard (Original)', version: '1', pitch: P, sources,
   plate: {
@@ -152,13 +145,6 @@ export const multiboard: SystemPack = {
     }),
   },
   drop: {
-    chain: {
-      inner: { w: D.chainInnerW.v, h: D.chainInnerH.v }, outer: { w: D.chainOuterW.v, h: D.chainOuterH.v }, pitch: D.chainPitch.v, spare: D.chainSpare.v, screws: D.chainScrews.v,
-      link: { size: { x: D.chainOuterW.v, y: D.chainLinkLength.v, z: D.chainOuterH.v }, mass: linkMass, info: chainInfo('Cable chain, link', `${D.chainInnerW.v}×${D.chainInnerH.v} mm`) },
-      top: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo('Cable chain, deskside base', 'deskside base') },
-      foot: { size: { x: base, y: base, z: 30 }, mass: 2 * linkMass, info: chainInfo('Cable chain, floorside base', 'floorside base') },
-      screw: { length: D.chainScrew.v, seat: D.chainScrewSeat.v, margin: D.screwMargin.v, lengths: [D.chainScrewShort.v, D.chainScrew.v], info: l => ({ name: `Wood screw 4.0 × ${l} mm`, size: `4×${l}`, author: '', licence: '', source: 'own', certainty: 'assumed', where: 'Hardware store', settings: [], print: 'For the top chain base. Check the base thickness so the screw does not pierce the desktop.' }) },
-    },
     sleeve: (d, length): PartInfo => ({
       name: 'Hook-and-loop cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
       where: 'Electronics or hardware store', print: 'It opens lengthwise, so no plug has to be threaded.',

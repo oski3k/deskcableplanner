@@ -8,6 +8,16 @@ export interface Mouth { cable: string; end: 'a' | 'b'; /** pola kanałów, nad 
 export const BELOW = 90;
 /** Odcinek pod blatem. Pionowe zejścia i droga po podłodze się nie liczą. */
 const low = (a: P3, b: P3) => a[2] < 0 && b[2] < 0 && Math.max(a[2], b[2]) > -200;
+/** Numery kanałów i szpul, nad którymi kabel przechodzi luzem. Tam leży na pokrywie, a nie w środku. */
+export function crossed(g: Grid, r: Pick<CableRoute, 'id' | 'direct' | 'nodes' | 'startFree' | 'endFree' | 'exitA' | 'exitB'>, s: Pick<Solution, 'channels' | 'spools' | 'width'>): string[] {
+  if (r.direct) return []; const own = (i: number, j: number) => [r.exitA, r.exitB].some(e => e && i >= e[0] && i < e[0] + s.width && j >= e[1] && j < e[1] + s.width), of = new Map<string, string>(), out = new Set<string>();
+  for (const c of [...s.channels, ...s.spools.filter(q => q.cable !== r.id)]) for (const q of c.cells) of.set(String(q), c.id);
+  for (const l of [r.startFree, r.endFree]) for (let k = 1; k < l.length; k++) {
+    const a = l[k - 1], b = l[k]; if (!low(a, b)) continue; const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5);
+    for (let t = 0; t <= m && m; t++) { if (a[2] + (b[2] - a[2]) * t / m < -BELOW) continue; const i = Math.floor((a[0] + (b[0] - a[0]) * t / m - g.ox) / g.p), j = Math.floor((a[1] + (b[1] - a[1]) * t / m - g.oy) / g.p), id = of.get(`${i},${j}`); if (id && !own(i, j)) out.add(id); }
+  }
+  return [...out].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
 /**
  * Czy kable naturalnie wychodzą z kanałów. Dobry wylot patrzy na wtyczkę: kabel idzie z niego prosto albo lekko na skos i nie przechodzi nad żadnym kanałem.
  * Liczone z gotowych tras i zajętych pól, więc tak samo dla szkicu i gotowego układu.

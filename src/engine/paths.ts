@@ -8,12 +8,12 @@ import { ductPaths } from './ducts';
 import { floorZ } from './ends';
 import type { Grid } from './grid';
 import { edgeOf, lanes, type Strand, type Well } from './lanes';
-import { freePath } from './lengths';
+import { freePath, isHop } from './lengths';
 import { clash, cross, duck, guard, inside, leg, mids, sag, skirt, space, wrap, type Free, type Space, type Tie } from './loose';
 import { wired } from './outlets';
 import { plugFit, plugged, sketchUnder, tieLine, type Head } from './plugs';
 import { spoolPath } from './spools';
-import type { BundleInst, Cable, Coil, DropInst, P3, Project, Solution } from './types';
+import type { BundleInst, Cable, CableRoute, Coil, DropInst, P3, Project, Solution } from './types';
 
 const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Gładka krzywa przez punkty (Catmull–Rom, wariant centripetalny), próbkowana co `step` mm. */
@@ -87,6 +87,8 @@ export function sleeveShape(pr: Project, s: Pick<Solution, 'devices' | 'ports'>,
   const h = hose(wired(pr, s), s, q, pack), [a, b] = h.m; return filleted([{ p: [a[0], a[1], h.top] }, { p: a }, { p: b }, { p: [b[0], b[1], h.foot] }], h.r);
 }
 
+/** Droga kabla, który nie wchodzi do kanału. Krótki przeskok pod blatem ma ją zapisaną w dwóch częściach. */
+const open = (r: CableRoute): P3[] => (isHop(r) ? [...r.startFree, ...r.endFree.slice(1)] : r.startFree);
 /** Cały kabel bez kanału: od wtyczki do wtyczki, przez punkty z silnika. */
 function whole(w: Space, l: P3[], off: P3[] | null, c: Cable, a: Head, b: Head, own: ReadonlySet<string>): P3[] {
   const pr = w.pr, r = c.diameter / 2, R = wide(c), low = [c.from, c.to].some(e => pr.devices.find(d => d.id === e.device)?.zone === 'floor'), z = lying(pr, r), k: Knot[] = [...a.k.map(p => ({ p })), ...mids(pr, l, off, a.n, l.length - b.n, r, R, low ? z : null), ...[...b.k].reverse().map(p => ({ p }))];
@@ -105,8 +107,7 @@ const DONE = new WeakMap<Solution, { from: unknown[]; out: Map<string, P3[]> }>(
 function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
   pr = wired(pr, s); const out = new Map<string, P3[]>(), ducts = ductPaths(pr, s, g, pack), hung = -(pack.plate.thickness + pack.holder.back), w = space(pr, d => s.devices.find(q => q.id === d.id) ?? null, hung, s.drops.flatMap(q => {
     // osłona odchyla się, więc zastępują ją trzy kawałki
-    const box = (x: number, y: number, a: number, b: number, z0: number, z1: number) => ({ id: q.id, p: [[x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b]] as [number, number][], z0, z1 }), C = pack.drop.chain.inner, cx = q.rect.x + q.rect.w / 2, cy = q.rect.y + q.rect.d / 2;
-    if (q.kind !== 'sleeve') return [box(cx, cy, C.w / 2, C.h / 2, q.foot, collar(pack, []))]; const l = sleeveShape(pr, s, q, pack), n = l.length - 1;
+    const box = (x: number, y: number, a: number, b: number, z0: number, z1: number) => ({ id: q.id, p: [[x - a, y - b], [x + a, y - b], [x + a, y + b], [x - a, y + b]] as [number, number][], z0, z1 }), l = sleeveShape(pr, s, q, pack), n = l.length - 1;
     return [0, 1, 2].map(i => { const a = l[Math.round(n * i / 3)], b = l[Math.round(n * (i + 1) / 3)]; return box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, q.d / 2 + Math.abs(a[0] - b[0]) / 4, q.d / 2 + Math.abs(a[1] - b[1]) / 4, b[2], a[2]); });
   })), byId = new Map(pr.cables.map(c => [c.id, c]));
   const base = pack.plate.thickness + pack.channel.standoff, cell = new Map<number, { id: number; low: number }>(), id = (i: number, j: number) => j * g.nx + i;
@@ -118,9 +119,9 @@ function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string
   for (const b of s.bundles) { strands.push({ id: b.id, d: b.d, l: b.path.map(p => [...p]), pin: true, lo: 0, hi: b.path.length - 1 }); }
   for (const r of [...s.routes].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const c = byId.get(r.id); if (!c) continue; const put = (end: string, l: P3[]) => { own.set(r.id + end, strands.length); strands.push({ id: r.id, d: c.diameter, l: l.map(p => [...p]), lo: 1, hi: l.length - 2 }); };
-    if (r.direct) put('', r.startFree); else { if (!bundleOf(s, c.from.device, c.id)) put('a', r.startFree); if (!bundleOf(s, c.to.device, c.id)) put('b', [...r.endFree].reverse()); }
+    if (r.direct || isHop(r)) put('', open(r)); else { if (!bundleOf(s, c.from.device, c.id)) put('a', r.startFree); if (!bundleOf(s, c.to.device, c.id)) put('b', [...r.endFree].reverse()); }
   }
-  const wells: Well[] = [...pr.desk.cutouts.map(o => ({ x: o.x + o.w / 2, y: o.y + o.d / 2, room: Math.min(o.w, o.d) * 0.7 })), ...s.drops.map(q => ({ x: q.rect.x + q.rect.w / 2, y: q.rect.y + q.rect.d / 2, room: q.kind === 'sleeve' ? q.d : Math.min(pack.drop.chain.inner.w, pack.drop.chain.inner.h) }))], off = lanes(pr, strands, wells);
+  const wells: Well[] = [...pr.desk.cutouts.map(o => ({ x: o.x + o.w / 2, y: o.y + o.d / 2, room: Math.min(o.w, o.d) * 0.7 })), ...s.drops.map(q => ({ x: q.rect.x + q.rect.w / 2, y: q.rect.y + q.rect.d / 2, room: q.d }))], off = lanes(pr, strands, wells);
 
   // plecionki i osłony: wspólna oś, a każdy kabel ma w pęku swoje miejsce, od wtyczek w stronę kanału
   const tubes = new Map<string, P3[]>(), tube = (key: string, axis: P3[], room: number, ids: string[], which: (c: Cable) => Cable['from'] | null) => {
@@ -130,8 +131,7 @@ function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string
   for (const b of s.bundles) tube(b.id, bundleShape(pr, s, b), b.d, b.cables, c => (c.from.device === b.device ? c.from : c.to));
   const low = (e: Cable['from']) => ['floor', 'wall'].includes(pr.devices.find(d => d.id === e.device)?.zone ?? '');
   for (const q of s.drops) {
-    const x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2, l = pr.cables.filter(c => q.cables.includes(c.id)), R = Math.max(...l.map(wide)), top = collar(pack, l), foot = Math.min(top - 40, Math.max(q.foot, ...l.map(c => level(pr, s, q, c) + R + 6))), n = Math.ceil((top - foot) / 8), C = pack.drop.chain.inner;
-    tube(q.id, q.kind === 'sleeve' ? sleeveShape(pr, s, q, pack).reverse() : Array.from({ length: n + 1 }, (_, i): P3 => [x, y, foot + (top - foot) * i / n]), q.kind === 'sleeve' ? q.d : Math.min(C.w, C.h), q.cables, c => (low(c.from) ? c.from : low(c.to) ? c.to : null));
+    tube(q.id, sleeveShape(pr, s, q, pack).reverse(), q.d, q.cables, c => (low(c.from) ? c.from : low(c.to) ? c.to : null));
   }
 
   const all: Free[] = [], join: { id: string; a: number; axis: P3[]; b: number | null }[] = [];
@@ -149,9 +149,9 @@ function shapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string
     const gear = inside(w, [c.from, c.to].flatMap(e => { const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = s.devices.find(o => o.id === e.device); return d && port && at ? [plugFit(pr, d, port, at, e === c.from ? c.plugA : c.plugB, hung).tip] : []; }), [c.from.device, c.to.device], rad); for (const q of s.drops) if (q.cables.includes(c.id)) gear.add(q.id);
 
     if (!duct) {
-      const k = own.get(r.id); if (k === undefined || r.startFree.length < 2) continue; const l = strands[k].l, a = fit(l, c.from), b = fit([...l].reverse(), c.to); if (!a || !b) { out.set(r.id, r.startFree); continue; }
-      const A: Tie = { p: a.tip, u: a.u }, B: Tie = { p: b.tip, u: b.u }, mid = r.why === 'near' ? chunk(a.tip, b.tip) : null; let line: P3[], skip: [number, number] = [0, 0];
-      if (mid) { const p = settle(leg(w, A, [], { p: mid[0], u: unit(mid[1], mid[0]) }, R, rad, gear), -1), n = mid.length - 1, q = settle(leg(w, { p: mid[n], u: unit(mid[n - 1], mid[n]) }, [], B, R, rad, gear), -1); line = [...p.slice(0, -1), ...mid, ...q.slice(1)]; skip = [p.length - 1, p.length + n]; }
+      const k = own.get(r.id); if (k === undefined || r.startFree.length < 2) continue; const l = strands[k].l, a = fit(l, c.from), b = fit([...l].reverse(), c.to); if (!a || !b) { out.set(r.id, open(r)); continue; }
+      const A: Tie = { p: a.tip, u: a.u }, B: Tie = { p: b.tip, u: b.u }, hop = isHop(r), i = r.startFree.length - 1, mid = hop ? chunk(l[i - 1], l[i + 1]) : r.why === 'near' ? chunk(a.tip, b.tip) : null, /** droga przeskoku od wtyczek do zwoju, który leży w jego połowie */ KA = hop && mid ? around(w, [...a.k.map(p => ({ p })), ...mids(pr, l, off[k], a.n, i, rad, R, floor)], floor, rad) : [], KB = hop && mid ? around(w, [...mids(pr, l, off[k], i + 1, l.length - b.n, rad, R, floor), ...[...b.k].reverse().map(p => ({ p }))], floor, rad) : []; let line: P3[], skip: [number, number] = [0, 0];
+      if (mid) { const p = settle(leg(w, A, KA, { p: mid[0], u: unit(mid[1], mid[0]) }, R, rad, gear), -1), n = mid.length - 1, q = settle(leg(w, { p: mid[n], u: unit(mid[n - 1], mid[n]) }, KB, B, R, rad, gear), -1); line = [...p.slice(0, -1), ...mid, ...q.slice(1)]; skip = [p.length - 1, p.length + n]; }
       else { line = settle(r.why === 'near' && !a.u[2] ? bestArc(a.tip, [a.u[0], a.u[1]], { p: b.tip, u: b.u, r: c.minBend }).pts : whole(w, l, off[k], c, a, b, gear), -1); if (lost) skip = wrap(w, line, lost, rad, gear, free([])); }
       join.push({ id: r.id, a: save(line, skip, a.p, b.p), axis: [], b: null }); continue;
     }

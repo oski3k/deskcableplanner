@@ -120,16 +120,6 @@ function shell(w: V2[][], cells: V2[], H: number, pack: SystemPack): { base: G; 
     lid: merge([ext(shape(w.flatMap(l => off(l, 4.5))), -H, -H + c.ceiling), ...w.map(l => sweep(l, lid))]),
   };
 }
-/** Ogniwo łańcucha: rama ze światłem na kable. Oś w pionie, z=0 u góry. */
-export function linkGeometry(c: SystemPack['drop']['chain'], h = c.pitch - 3): G {
-  const { inner: i, outer: o } = c, tx = (o.w - i.w) / 2, ty = (o.h - i.h) / 2;
-  return merge([box(-o.w / 2, -o.h / 2, -h, tx, o.h, 0, 2, 0.8), box(o.w / 2 - tx, -o.h / 2, -h, tx, o.h, 0, 2, 0.8), box(-i.w / 2 - 1, -o.h / 2, -h * 0.8, i.w + 2, ty, -h * 0.2, 1, 0.5), box(-i.w / 2 - 1, o.h / 2 - ty, -h * 0.8, i.w + 2, ty, -h * 0.2, 1, 0.5)]);
-}
-/** Podstawa łańcucha: rama przykręcana do blatu albo klejona do nogi. */
-export function chainBaseGeometry(c: SystemPack['drop']['chain'], s: { x: number; y: number; z: number }): G {
-  const { inner: i } = c, a = (s.x - i.w) / 2, b = (s.y - i.h) / 2, z = -4;
-  return merge([box(-s.x / 2, -s.y / 2, z, a, s.y, 0, 2, 0.6), box(s.x / 2 - a, -s.y / 2, z, a, s.y, 0, 2, 0.6), box(-i.w / 2 - 1, -s.y / 2, z, i.w + 2, b, 0, 1, 0.6), box(-i.w / 2 - 1, s.y / 2 - b, z, i.w + 2, b, 0, 1, 0.6), linkGeometry(c, s.z)]);
-}
 /** Osłona na rzep: miękka rura z zakładką. */
 export const sleeveGeometry = (d: number, len: number): G => merge([loft(32, [[d / 2 + 1.6, 0], [d / 2 + 1.6, -len], [d / 2 - 0.4, -len], [d / 2 - 0.4, 0]], Math.PI / 32, true), box(-7, d / 2 + 0.6, -len, 14, 1.8, 0, 0.8, 0.3)]);
 /** Osłona zejścia ułożona wzdłuż kabli: miękka rura widoczna także od środka i opaski na obu końcach. */

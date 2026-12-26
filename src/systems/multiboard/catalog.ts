@@ -71,12 +71,6 @@ export const catalog: CatalogEntry[] = [
     mounting: 'Threaded Snaps every 25 mm, centred on the back', printing: 'Upright, closed end on the bed', dims: [L('Back wall', D.holderBack)],
     note: 'Long devices use two identical halves.',
   },
-  {
-    id: 'chain', group: G.hold, name: 'Cable Drag Chain for Adjustable Height Desk', source: 'mw-chain', use: 'used', lengths: 'Any number of links', capacity: '30 × 19 mm opening',
-    mounting: 'Top with 4 screws, bottom taped to the desk leg', printing: 'as in the file',
-    dims: [L('Inner width', D.chainInnerW), L('Inner height', D.chainInnerH), L('Outer width', D.chainOuterW), L('Outer height', D.chainOuterH), L('Link pitch', D.chainPitch), L('Link length', D.chainLinkLength), L('Base outline', D.chainBase), L('Top base screws', D.chainScrews), L('Screw length', D.chainScrew), L('Screw length for a thin desktop', D.chainScrewShort), L('Screw part in the base and plate', D.chainScrewSeat), L('Spare links', D.chainSpare)],
-    note: 'For height-adjustable desks. The plug must pass through a link, so cables with larger plugs get a hook-and-loop sleeve.',
-  },
   ...([['hooks', 'Hooks'], ['cable-loop', 'Cable Loop Holder'], ['keyhole', 'Snap Keyhole']] as const).map(([id, n]): CatalogEntry => ({
     id, group: G.hold, name: n, source: 'uw-code', use: 'catalog', lengths: 'Parametric', capacity: 'depends on parameters', mounting: id === 'keyhole' ? 'Threaded Snap' : 'Multiconnect', printing: flat, dims: [],
     ...(id === 'keyhole' ? { note: 'Good for a strip with keyholes; check the hole spacing.' } : {}),

@@ -54,9 +54,9 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   const dropCells = new Map<string, string>(), compatible = makeCompat(pr);
   for (const q of s.drops) {
     for (const c of q.cells) { if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`${q.id} is off the grid`); if (holderCells.has(k(c)) || dropCells.has(k(c))) err.push(`${q.id} is on an occupied cell ${k(c)}`); dropCells.set(k(c), q.id); }
-    const len = -pack.plate.thickness - q.foot, area = q.cables.reduce((a, i) => a + Math.PI * cab.get(i)!.diameter ** 2 / 4, 0), C = pack.drop.chain;
-    if (q.kind === 'chain' ? q.links * C.pitch < len : q.length < len) err.push(`${q.id} is too short`);
-    if (area > (q.kind === 'chain' ? C.inner.w * C.inner.h * fillLimit(pr) : Math.PI * q.d ** 2 / 4) + 1e-6) err.push(`${q.id} is overfilled`);
+    const len = -pack.plate.thickness - q.foot, area = q.cables.reduce((a, i) => a + Math.PI * cab.get(i)!.diameter ** 2 / 4, 0);
+    if (q.length < len) err.push(`${q.id} is too short`);
+    if (area > (Math.PI * q.d ** 2 / 4) + 1e-6) err.push(`${q.id} is overfilled`);
     for (const a of q.cables) { for (const b of q.cables) if (a < b && !compatible(a, b)) err.push(`${a} and ${b} together in ${q.id}`); const r = s.routes.find(o => o.id === a), x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2; if (r && !r.direct && ![...r.startFree, ...r.endFree].some(p => Math.hypot(p[0] - x, p[1] - y) < 1 && Math.abs(p[2] - q.foot) < 1)) err.push(`${a} misses ${q.id}`); }
   }
   // plecionki: wspólna droga każdego kabla, jedno przejście, w którym pęk się mieści, i jasna lista tych, które zostały poza nią
@@ -148,7 +148,9 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     });
     for (const z of pr.avoid) if (!z.cables.length || z.cables.includes(c.id)) for (const n of N) { const x = g.ox + n[0] * P, y = g.oy + n[1] * P; if (z.x < x + P - 1 && z.x + z.w > x + 1 && z.y < y + P - 1 && z.y + z.d > y + 1) { err.push(`${c.id} enters an area to avoid`); break; } }
     for (const v of c.via) if (!N.some(n => Math.floor(v[0] / W) * W === n[0] && Math.floor(v[1] / W) * W === n[1])) err.push(`${c.id} misses point ${k(v)}`);
-    for (const [i, end] of [[0, r.exitA], [N.length - 1, r.exitB]] as const) {
+    // przeskok bez kanału: krótki i ciągły
+    if (!N.length) { const [a, m, b] = [r.startFree[r.startFree.length - 2], r.endFree[0], r.endFree[1]], far = Math.hypot(a[0] - m[0], a[1] - m[1]) + Math.hypot(b[0] - m[0], b[1] - m[1]); if (r.exitA || r.exitB || r.startFree[r.startFree.length - 1].some((v, i) => Math.abs(v - m[i]) > 1e-6)) err.push(`${c.id}: the short hop is broken`); if (far > 350.5) err.push(`${c.id}: too long without a channel`); }
+    for (const [i, end] of N.length ? [[0, r.exitA], [N.length - 1, r.exitB]] as const : []) {
       const deg = [...(joints.get(k(end!)) ?? [])].length, ch = at.get(k(N[i])); if (!ch) continue;
       const block: ChannelInst[] = []; for (let u = 0; u < W; u++) for (let v = 0; v < W; v++) { const z = at.get(k([end![0] + u, end![1] + v])); if (z) block.push(z); }
       const cutHere = (side: number) => block.some(z => z.spec.kind === 'I' && z.dirs[0] % 2 !== side && z.spec.cuts?.some(t => { const d = z.dirs[0], v = (DX[d] ? z.at[0] : z.at[1]) + t, o = DX[d] ? end![0] : end![1]; return v >= o && v < o + W; }));
@@ -246,12 +248,12 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
 
   // lista = model
   const want = new Map<string, number>(); const inc = (q: string) => want.set(q, (want.get(q) ?? 0) + 1);
-  s.bundles.forEach(b => inc(bundleKey(b))); s.spools.forEach(q => inc(spoolKey(q))); s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q, pack).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
+  s.bundles.forEach(b => inc(bundleKey(b))); s.spools.forEach(q => inc(spoolKey(q))); s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
   const have = new Map(s.bom.filter(r => r.ids.length).map(r => [r.key, r.qty]));
   if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('the part list does not match the model');
   const snaps = [...s.channels, ...s.holders, ...s.spools].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);
   if ((s.bom.find(r => r.key === 'snap')?.qty ?? 0) !== snaps) err.push('wrong number of snaps'); if ((s.bom.find(r => r.key === 'screw')?.qty ?? 0) !== screws) err.push('wrong number of screws');
   // wkręt nie może przebić blatu bez słowa ostrzeżenia
-  for (const [key, q, code] of [['screw', pack.screw, 'screw-long'], ['Z:screw', pack.drop.chain.screw, 'chain-screw']] as const) { const l = s.bom.find(r => r.key === key)?.thumb.screw; if (l && l - q.seat + q.margin > pr.desk.thickness && !s.issues.some(i => i.code === code)) err.push(`${key}: ${l} mm may go through the desktop without a warning`); }
+  { const q = pack.screw, l = s.bom.find(r => r.key === 'screw')?.thumb.screw; if (l && l - q.seat + q.margin > pr.desk.thickness && !s.issues.some(i => i.code === 'screw-long')) err.push(`screw: ${l} mm may go through the desktop without a warning`); }
   return [...new Set(err)];
 }

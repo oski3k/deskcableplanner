@@ -14,7 +14,7 @@ export interface RCable {
   starts: Lead[]; ends: Lead[]; via: number[]; avoid: Uint8Array | null; canCut: boolean; /** szpule, przez które trasa ma przejść, w tej kolejności */ spools?: Want[]; /** ma parę „zawsze razem”, więc wspólny kanał bywa tańszy */ bonus: boolean;
 }
 export interface Weights { len: number; fresh: number; bend: number; joint: number; /** ostatnia deska ratunku: dziura w ściance zamiast T */ cut: number; cross: number; near: number; /** kabel wychodzi z kanału bokiem względem portu, zamiast przez kolanko */ side: number; /** wylot patrzy w przeciwną stronę niż port, więc kabel musiałby zawrócić */ back: number; /** kabel luzem nad cudzym kanałem, za każdy węzeł */ over: number; /** nowy wylot kanału tam, gdzie jeszcze żaden kabel nie wychodzi */ gate: number; /** wspólny kanał z kablem z innej strony biurka, za milimetr */ mix?: number }
-export interface Route { nodes: number[]; a: Lead; b: Lead; needR: number; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
+export interface Route { nodes: number[]; a: Lead; b: Lead; needR: number; /** krótki przeskok bez kanału: jedyny węzeł tylko mówi, którędy kabel idzie */ hop?: true; spools?: Laid[]; /** ile kosztowała w chwili szukania */ cost?: number }
 /** Szpula, której potrzebuje kabel: długość boku i najgrubszy cudzy kabel, jaki może przejść pod zwojem. */
 export interface Want { n: number; room: number }
 /** Szpula na trasie: run to węzły prostego boku w kierunku o, drum pola bębna po stronie s. Zawija jeden kabel, inne mogą tylko przejść prosto. */
@@ -24,6 +24,16 @@ const isMid = (i: number, n: number) => i % 3 === 1 || (i === n - 2 && n % 3 !==
 
 /** Zapamiętane przecięcia par tras: trasa raz znaleziona się nie zmienia, a pytamy o nią przy każdej próbie. */
 const CROSSED = new WeakMap<Route, WeakMap<Route, boolean>>();
+/** Do tylu milimetrów pod blatem kabel idzie wprost. Kanał o jednym polu niczego by tu nie schował, a kabel i tak przechodziłby obok jego ścianek. */
+const HOP = 225, /** a tyle, gdy kabel i tak dostałby tylko samotny kanał o jednym polu */ LONE = 350;
+const bare = (e: Cand) => { const l = e.path, a = l[l.length - 2], b = l[l.length - 1]; return a ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; };
+/** Czy między tymi końcami kabel obejdzie się bez kanału. */
+export const hops = (a: Cand, b: Cand, max = HOP) => bare(a) + bare(b) <= max;
+/** Zdejmuje samotne kanały o jednym polu: nic nie chowają, a kabel ociera się w nich o ścianki. */
+export function unlone(routes: Map<string, Route>, cables: Map<string, RCable>, keep: (id: string) => boolean) {
+  const uses = new Map<number, number>(); for (const r of routes.values()) if (!r.hop) for (const n of r.nodes) uses.set(n, (uses.get(n) ?? 0) + 1);
+  for (const [id, r] of routes) if (!r.hop && r.nodes.length === 1 && uses.get(r.nodes[0]) === 1 && !cables.get(id)!.via.length && !keep(id) && hops(r.a, r.b, LONE)) routes.set(id, { ...r, hop: true });
+}
 
 /** Samo porównanie kierunków, bez wagi celu. */
 const EVEN = { side: 1, back: 4 } as Weights;
@@ -125,7 +135,7 @@ export class Net {
     const touch = (n: number) => { this.used.push(n); };
     let ok = true;
     for (const [id, r] of routes) {
-      const c = this.cables.get(id)!, N = r.nodes; if (N.length === 1) this.single.set(N[0], r); for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
+      const c = this.cables.get(id)!, N = r.nodes; if (r.hop) { for (const n of new Set([...r.a.over, ...r.b.over, ...N])) this.flown[n]++; continue; } if (N.length === 1) this.single.set(N[0], r); for (const e of [r.a, r.b]) for (const n of e.over) this.flown[n]++;
       for (let k = 0; k < N.length; k++) {
         const n = N[k]; touch(n);
         const l = this.nodeCables.get(n); if (l) l.push(id); else { this.nodeCables.set(n, [id]); this.busy[n] = 1; }
@@ -215,7 +225,7 @@ export class Net {
   level(n: number) { const r = this.single.get(n), q = r && this.lone(n, r.a, r.b, EVEN); return q ? q.d % 2 === 0 : this.isOpen(this.step(n, 0)) && this.isOpen(this.step(n, 2)); }
   /** Ile kosztują nienaturalne wejścia ułożonej trasy: wyloty nie w stronę wtyczek i luźne odcinki nad kanałami. Wymaga zbudowanej sieci. */
   fret(r: Route, w: Weights) {
-    const N = r.nodes, m = N.length - 1; let k = m ? awkward(r.a, this.dirOf(N[1], N[0]), w) + awkward(r.b, this.dirOf(N[m - 1], N[m]), w) : this.lone(N[0], r.a, r.b, w)?.k ?? 0;
+    const N = r.nodes, m = N.length - 1; let k = r.hop ? 0 : m ? awkward(r.a, this.dirOf(N[1], N[0]), w) + awkward(r.b, this.dirOf(N[m - 1], N[m]), w) : this.lone(N[0], r.a, r.b, w)?.k ?? 0;
     for (const e of [r.a, r.b]) for (const n of e.over) k += this.under(n, w); return k;
   }
 
@@ -396,7 +406,7 @@ export class Net {
       }
     }
     if (!found) return null;
-    if (bestZero >= 0) return { nodes: [bestZero], a: c.starts[startOf.get(bestZero)!], b: c.ends[goal.get(bestZero)!], needR: c.needR, cost: best };
+    if (bestZero >= 0) return { nodes: [bestZero], a: c.starts[startOf.get(bestZero)!], b: c.ends[goal.get(bestZero)!], needR: c.needR, cost: best, ...(!c.via.length && hops(c.starts[startOf.get(bestZero)!], c.ends[goal.get(bestZero)!]) ? { hop: true as const } : {}) };
     const nodes: number[] = [], spools: Laid[] = []; let s = bestS;
     while (s >= 0) { const p = laid.get(s); if (p) { spools.unshift(p); nodes.push(...[...p.run].reverse()); } else nodes.push((((s / F) | 0) >> 2) % N); s = prev[s]; }
     if (nodes[nodes.length - 1] !== -1 - s) nodes.push(-1 - s); nodes.reverse();
