@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cable, device, emptyProject, sampleProject } from '../src/data/sample';
+import { cable, device, emptyProject, creatorProject } from '../src/data/sample';
 import { cableGroups, mixing } from '../src/engine/groups';
 import { solve } from '../src/engine/solve';
 import type { Project, Rules } from '../src/engine/types';
@@ -18,7 +18,7 @@ describe('smart layout', () => {
     expect(emptyProject().rules.mode).toBe('smart'); for (const m of ['smart', 'auto', 'together', 'separate'] as const) expect(readProject(JSON.parse(JSON.stringify(mode(benchProject(), m)))).rules.mode).toBe(m);
   });
   it('a cable belongs to the side of the device it serves, not of the strip or computer', () => {
-    const g = cableGroups(sampleProject()), of = (s: string) => [...g].filter(q => q[1] === s).map(q => q[0]);
+    const g = cableGroups(creatorProject()), of = (s: string) => [...g].filter(q => q[1] === s).map(q => q[0]);
     expect(of('left')).toEqual(['k3', 'k4', 'k7', 'k11']); expect(of('center')).toEqual(['k5', 'k6', 'k8', 'k16']); expect(of('right')).toEqual(['k1', 'k2', 'k9', 'k10', 'k12', 'k13', 'k14', 'k17', 'k18']);
   });
   it('cables from one side run together, and from different sides apart', () => {

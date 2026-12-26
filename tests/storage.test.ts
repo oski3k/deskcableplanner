@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BRAND } from '../src/config/brand';
 import { freshProject } from '../src/data/guide';
-import { sampleProject, smallProject } from '../src/data/sample';
+import { creatorProject, smallProject } from '../src/data/sample';
 import { encodeProject } from '../src/state/io';
 import type { Project } from '../src/engine/types';
 
@@ -24,7 +24,7 @@ const names = (t: { earlier: () => { name: string }[] }) => t.earlier().map(k =>
 
 describe('previous desks', () => {
   it('a link leaves the user\'s own project on the shelf, also after loading again', async () => {
-    put(mine()); location.hash = '#p=' + await encodeProject({ ...sampleProject(), name: 'Theirs' }); const a = await tab(); await a.start(); a.save();
+    put(mine()); location.hash = '#p=' + await encodeProject({ ...creatorProject(), name: 'Theirs' }); const a = await tab(); await a.start(); a.save();
     expect(stored().name).toBe('Theirs'); expect(a.s().msg).toContain('Project menu'); expect(location.hash).toBe('');
     const b = await tab(); expect(b.s().project.name).toBe('Theirs'); expect(names(b)).toEqual(['Mine']);
     expect(b.reopen(b.earlier()[0])).toEqual([]); b.save(); expect(b.s().project).toEqual(mine()); expect(stored().name).toBe('Mine'); expect(names(b)).toEqual([]); // someone else's project that nobody changed takes no room
@@ -35,7 +35,7 @@ describe('previous desks', () => {
     a.name('Second'); a.s().undo(); a.s().redo(); a.s().undo(); a.s().undo(); expect(names(a)).toEqual(['Mine']);
   });
   it('undoing back to the previous desk shelves the one being left', async () => {
-    put(mine()); const a = await tab(); a.s().load(freshProject()); a.name('New one'); a.s().undo(); a.s().redo(); a.s().load(sampleProject()); expect(names(a)).toEqual(['New one', 'Mine']);
+    put(mine()); const a = await tab(); a.s().load(freshProject()); a.name('New one'); a.s().undo(); a.s().redo(); a.s().load(creatorProject()); expect(names(a)).toEqual(['New one', 'Mine']);
   });
   it('the shelf has a limited length and one place per desk', async () => {
     const a = await tab(); for (let i = 0; i < 9; i++) a.s().load({ ...smallProject(), name: `Desk ${i}` }); expect(names(a)).toEqual([7, 6, 5, 4, 3, 2].map(i => `Desk ${i}`));
@@ -70,7 +70,7 @@ describe('saving', () => {
   it('a mere change of step does not save the project', async () => { put(mine()); const a = await tab(), was = mem.get(key('project')); a.s().set({ step: 'cables' }); a.save(); expect(mem.get(key('project'))).toBe(was); });
   it('full storage gives a single message', async () => {
     const a = await tab(); full = true; a.name('x'); a.save(); expect(a.s().warn).toBe('unsaved'); a.s().set({ warn: null }); a.name('y'); a.save(); expect(a.s().warn).toBeNull();
-    a.s().load(sampleProject()); expect(a.s().warn).toBe('noroom'); a.s().undo(); expect(a.s().project.name).toBe('y');
+    a.s().load(creatorProject()); expect(a.s().warn).toBe('noroom'); a.s().undo(); expect(a.s().project.name).toBe('y');
   });
   it('an unreadable save stays under a separate key', async () => {
     const raw = JSON.stringify(mine()).slice(0, -20); mem.set(key('project'), raw); const a = await tab(); expect(a.s().warn).toBe('unreadable'); a.name('x'); a.save(); expect(mem.get(key('unreadable'))).toBe(raw); expect(stored().name).toBe('x');

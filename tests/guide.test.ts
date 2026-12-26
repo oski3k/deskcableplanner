@@ -4,7 +4,7 @@ import { readProject } from '../src/state/io';
 import { autowire } from '../src/data/autowire';
 import { connect, dropRefs } from '../src/data/connect';
 import { gaps } from '../src/data/gaps';
-import { sampleProject } from '../src/data/sample';
+import { creatorProject } from '../src/data/sample';
 import { fitting } from '../src/data/guide';
 import type { Project } from '../src/engine/types';
 
@@ -70,7 +70,7 @@ const missing = (p: Project) => gaps(p).map(g => g.text);
 
 describe('we say plainly what is missing', () => {
   it('the example and an ordinary desk lack nothing', () => {
-    expect(gaps(sampleProject())).toEqual([]); expect(gaps(add('pc-floor', 'monitor', 'monitor'))).toEqual([]);
+    expect(gaps(creatorProject())).toEqual([]); expect(gaps(add('pc-floor', 'monitor', 'monitor'))).toEqual([]);
   });
   it('a second monitor with only a laptop has no video, a dock fixes that', () => {
     const p = add('laptop', 'monitor', 'monitor'), g = gaps(p); expect(g).toHaveLength(1); expect(p.devices.find(d => d.id === g[0].device)!.name).toBe('Monitor 2'); expect(g[0].text).toMatch(/no picture.*docking station.*USB-C/);

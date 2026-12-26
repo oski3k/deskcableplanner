@@ -27,14 +27,14 @@ const port = (id: string, name: string, kind: Port['kind'], dir: Port['dir'], si
 /** The author chose where the strip goes in the example. */
 const STRIP = { x: 1320, y: 625 };
 /**
- * The example to start from: the author's real desk, arranged by the author in the app. Known for certain: the 1770 × 750 desktop, the lengths of both DisplayPort cables and of the speaker power cable (given by the author)
+ * The creator's desk: the real desk of the person who made the app, arranged by the author in the app. Known for certain: the 1770 × 750 desktop, the lengths of both DisplayPort cables and of the speaker power cable (given by the author)
  * and the monitor outlines (Gigabyte, Xiaomi). The case and the speakers use the dimensions of similar models (SilentiumPC Signum SG1, Edifier MR4). The desktop thickness, the height
  * range, the legs and the beam are estimated by eye, and the device positions come from the author's arrangement. The manufacturers do not give the other lengths, so they stay unknown.
  */
-export function sampleProject(): Project {
+export function creatorProject(): Project {
   count = 0;
   const p = emptyProject(), D = 750, wall = D + 100;
-  p.name = 'Example desk';
+  p.name = CREATOR;
   p.desk = { ...p.desk, width: 1770, depth: D, thickness: 50, wallGap: 100, sitStand: true, heightMin: 720, heightMax: 1180, seat: { x: 930, y: -250 } };
   p.obstacles = [
     { id: 'o1', name: 'Left leg', kind: 'leg', x: 330, y: 60, w: 80, d: 400, h: 700, margin: 10 }, { id: 'o2', name: 'Right leg', kind: 'leg', x: 1360, y: 60, w: 80, d: 400, h: 700, margin: 10 },
@@ -57,6 +57,8 @@ export function sampleProject(): Project {
     device('dock', 'dock', 'Dock', 1290, 590, { w: 210, d: 160, h: 40, watts: 67, ports: [port('ac', 'Power', 'power', 'in', 'back', 85), port('usb', 'USB', 'data', 'in', 'back', 30), port('host', 'To laptop', 'data', 'out', 'right', 80)] }),
     device('laptop', 'lap', 'Laptop', 1218, 248, { rot: 316, w: 312, d: 221, h: 16, weight: 1600, watts: 0 }),
     device('mic', 'mic', 'Microphone', 1640, 60),
+    // wireless, so they have no ports and no cables
+    device('keyboard', 'kbd', 'Wireless keyboard', 600, 180, { watts: 0, ports: [] }), device('mouse', 'mouse', 'Wireless mouse', 1080, 190, { watts: 0, ports: [] }),
   ];
   // the speakers and the laptop are given before rotation and are rotated about their centres. The left monitor touches the centre one with its corner
   p.devices = p.devices.map(d => (['spk1', 'spk2', 'lap'].includes(d.id) ? { ...d, ...turned({ ...d, rot: 0 }, d.rot) } : d));
@@ -80,14 +82,35 @@ export function sampleProject(): Project {
   p.bundles = [{ device: 'mon1', cables: ['k4', 'k7'] }, { device: 'mon2', cables: ['k6', 'k8'] }, { device: 'dock', cables: ['k12', 'k14'] }];
   return p;
 }
+/** The name of the creator's desk. */
+export const CREATOR = "Creator's desk";
+/**
+ * The example to start from: the most common setup. One monitor, a desktop PC on the floor, a wired keyboard and mouse and a lamp, all from one power strip.
+ * Every dimension is a template default; no cable length is known.
+ */
+export function sampleProject(): Project {
+  count = 0;
+  const p = emptyProject(); p.name = 'Example desk';
+  p.desk = { ...p.desk, seat: { x: 700, y: -250 } };
+  p.devices = [
+    device('wall-power', 'wall', 'Wall outlet', 1100, 750), device('strip', 'strip', 'Power strip', 800, 600, { pinned: true }),
+    device('monitor', 'mon', 'Monitor', 395, 450), device('pc-floor', 'pc', 'Computer', 1120, 150),
+    device('keyboard', 'kbd', 'Keyboard', 400, 150), device('mouse', 'mouse', 'Mouse', 900, 160), device('lamp', 'lamp', 'Lamp', 1220, 330),
+  ];
+  p.cables = [
+    cable('strip-lead', 'k1', 'Strip lead', 'wall.o1', 'strip.in'), cable('c13', 'k2', 'Computer power', 'strip.out1', 'pc.ac'), cable('c13', 'k3', 'Monitor power', 'strip.out2', 'mon.ac'),
+    cable('flat', 'k4', 'Lamp', 'strip.out4', 'lamp.ac'), cable('dp', 'k5', 'Video', 'pc.dp1', 'mon.dp'), cable('usba', 'k6', 'Keyboard', 'pc.usb1', 'kbd.usb'), cable('usba', 'k7', 'Mouse', 'pc.usb2', 'mouse.usb'),
+  ];
+  return p;
+}
 /** Version number of the example. Raise it after every change and add the previous look to `isOldSample`. */
-export const SAMPLE = '15';
+export const SAMPLE = '16';
 /** The devices the example is recognised by, also when a mouse or another small thing has been added. */
 const GEAR = ['strip', 'wall', 'wifi', 'mon1', 'mon2', 'bar', 'psu1', 'psu2', 'pc', 'spk1', 'spk2', 'dock', 'lap', 'mic'];
-/** Whether this is an earlier example that the browser remembered as a project: a 1600 × 750 or 1770 × 650 desk, also with the depth already changed by the author but still with the hub that does not exist, or with speakers facing away from the person. */
+/** Whether this is an earlier example that the browser remembered as a project: any of the creator's desk saved under the example's name, or a 1600 × 750 or 1770 × 650 desk, also with the depth already changed by the author but still with the hub that does not exist, or with speakers facing away from the person. */
 export const isOldSample = (p: Project) => {
   const ids = p.devices.map(d => d.id), size = `${p.desk.width}x${p.desk.depth}`; if (p.name !== 'Example desk') return false;
-  return (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (p.desk.width === 1770 && GEAR.every(id => ids.includes(id)) && (p.desk.depth === 650 || (p.desk.depth === 750 && (ids.includes('hub') || p.devices.some(d => (d.id === 'spk1' && d.rot === 314) || (d.id === 'bar' && d.y === 610))))));
+  return (p.desk.width === 1770 && GEAR.every(id => ids.includes(id))) || (size === '1600x750' && ids.join() === 'strip,wall,mon1,mon2,lap,psu,dock,lamp' && p.cables.length === 9) || (p.desk.width === 1770 && GEAR.every(id => ids.includes(id)) && (p.desk.depth === 650 || (p.desk.depth === 750 && (ids.includes('hub') || p.devices.some(d => (d.id === 'spk1' && d.rot === 314) || (d.id === 'bar' && d.y === 610))))));
 };
 /** The smallest complete run: one strip and three cables. */
 export function smallProject(): Project {

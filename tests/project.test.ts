@@ -3,7 +3,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { myDesk } from '../src/data/myDesk';
 import { freshProject } from '../src/data/guide';
-import { emptyProject, sampleProject, smallProject } from '../src/data/sample';
+import { emptyProject, creatorProject, smallProject } from '../src/data/sample';
 import { benchProject } from './helpers/bench-desk';
 import { projectSafety } from '../src/engine/safety';
 import { solve } from '../src/engine/solve';
@@ -28,14 +28,14 @@ describe('saving, loading and links', () => {
   });
 });
 describe('damaged data', () => {
-  const copy = (f: (p: ReturnType<typeof sampleProject>) => void) => { const p = JSON.parse(JSON.stringify(sampleProject())); f(p); return p; };
+  const copy = (f: (p: ReturnType<typeof creatorProject>) => void) => { const p = JSON.parse(JSON.stringify(creatorProject())); f(p); return p; };
   it('a cable to a missing device or port is dropped together with the references to it', () => {
     const lost: string[] = [], p = readProject(copy(q => {
       const [a, b] = q.cables; q.cables.find(c => c.id === 'k7')!.from.device = 'missing'; q.cables.find(c => c.id === 'k9')!.to.port = 'missing'; q.bundles.push({ device: 'missing', cables: [a.id, b.id] });
       q.rules.pairs = [{ a: 'k7', b: 'k2', rule: 'apart' }, { a: 'k1', b: 'k2', rule: 'apart' }]; q.locks = [{ id: 'l1', kind: 'cable', cables: ['k9'], cells: [[1, 1]], w: 1 }, { id: 'l2', kind: 'run', cables: ['k9', 'k2'], cells: [[1, 1]], w: 1 }];
       q.avoid = [{ id: 'z1', name: 'a', x: 0, y: 0, w: 50, d: 50, cables: ['k7'] }, { id: 'z2', name: 'b', x: 0, y: 0, w: 50, d: 50, cables: [] }];
     }), lost);
-    expect(lost).toEqual(['Left video', 'Speaker power']); expect(p.cables).toHaveLength(sampleProject().cables.length - 2); expect(p.bundles.map(b => b.device)).toEqual(['mon2', 'dock']);
+    expect(lost).toEqual(['Left video', 'Speaker power']); expect(p.cables).toHaveLength(creatorProject().cables.length - 2); expect(p.bundles.map(b => b.device)).toEqual(['mon2', 'dock']);
     expect(p.rules.pairs).toEqual([{ a: 'k1', b: 'k2', rule: 'apart' }]); expect(p.locks.map(l => [l.id, l.cables])).toEqual([['l2', ['k2']]]); expect(p.avoid.map(z => z.id)).toEqual(['z2']);
   });
   it('waypoints: at most 50 and only from the grid', () => {
@@ -43,7 +43,7 @@ describe('damaged data', () => {
     expect(via([[0, 0], [69, 29], [70, 0], [0, 30], [-1, 2], [1.5, 2], [1e300, 1]])).toEqual([[0, 0], [69, 29]]); expect(via(Array.from({ length: 2000 }, (_, i) => [i % 40, i % 20]))).toHaveLength(50);
     expect(readProject(copy(q => { q.locks = [{ id: 'l', kind: 'run', cables: ['k1'], cells: [[1, 1], [999, 1]], w: 1 }]; })).locks).toEqual([]);
   });
-  it('an unknown system, also one named after the prototype, gives the default', () => { for (const system of ['constructor', '__proto__', 'x', 5]) expect(readProject({ ...sampleProject(), system }).system).toBe(sampleProject().system); });
+  it('an unknown system, also one named after the prototype, gives the default', () => { for (const system of ['constructor', '__proto__', 'x', 5]) expect(readProject({ ...creatorProject(), system }).system).toBe(creatorProject().system); });
   it('a link that expands to hundreds of megabytes is interrupted', async () => {
     const js = Buffer.concat([Buffer.from('{"version":2,"desk":{},"devices":[],"x":"'), Buffer.alloc(3e8, 97), Buffer.from('"}')]), bomb = deflateRawSync(js).toString('base64url'), m = process.memoryUsage().rss, t = performance.now();
     expect(bomb.length).toBeLessThan(4e5); await expect(decodeProject(bomb)).rejects.toThrow('size'); expect(performance.now() - t).toBeLessThan(2000); expect(process.memoryUsage().rss - m).toBeLessThan(1e8);
@@ -84,9 +84,9 @@ it('a project from before the language change gets English names, and custom nam
 });
 
 describe('minimal grid by default', () => {
-  it('a new project and the example have it', () => { for (const p of [emptyProject(), freshProject(), sampleProject()]) expect(p.rules.minimalGrid).toBe(true); });
+  it('a new project and the example have it', () => { for (const p of [emptyProject(), freshProject(), creatorProject()]) expect(p.rules.minimalGrid).toBe(true); });
   it('a saved project keeps its choice, and without the field has a full grid', () => {
-    const p = sampleProject(), read = (rules: object) => readProject({ ...p, rules }).rules.minimalGrid, { minimalGrid, ...old } = p.rules;
+    const p = creatorProject(), read = (rules: object) => readProject({ ...p, rules }).rules.minimalGrid, { minimalGrid, ...old } = p.rules;
     expect(read(p.rules)).toBe(true); expect(read({ ...p.rules, minimalGrid: false })).toBe(false); expect(read(old)).toBe(false);
   });
 });

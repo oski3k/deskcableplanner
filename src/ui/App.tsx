@@ -6,7 +6,7 @@ import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
 import { encodeProject, LIMIT, readProject } from '../state/io';
 import { unreadable, type Kept } from '../state/shelf';
-import { earlier, KEPT, leftOut, openSample, reopen, settle, signature, useSolution, useStale, useStore, type StepId, type Warn } from '../state/store';
+import { earlier, KEPT, leftOut, openSample, reopen, settle, signature, openCreator, useSolution, useStale, useStore, type StepId, type Warn } from '../state/store';
 import { getSystem } from '../systems';
 import { CablesStep as CablesPanel } from './Cables';
 import { Pills } from './fields';
@@ -45,7 +45,7 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
   const open = async (f?: File) => { if (!f) return; if (f.size > LIMIT) return set({ msg: 'This file is too large to be a project from this app.' }); try { const lost: string[] = [], p = readProject(JSON.parse(await f.text()), lost); shown(p, load(p), lost); } catch { set({ msg: 'This file is not a project from this app. Pick a file saved with “Save project”.' }); } };
   const [old, setOld] = useState<Kept[]>([]), back = (k: Kept) => { try { const lost = reopen(k); shown(useStore.getState().project, false, lost); } catch { set({ msg: 'This desk could not be read.' }); } };
   return <details className="menu" ref={ref} onToggle={() => { if (ref.current?.open) setOld(earlier()); }}><summary>Project</summary><div className="pop">
-    <button onClick={act(() => { const p = freshProject(); shown(p, load(p), [], 'devices'); })}>New desk</button><button onClick={act(() => { const kept = openSample(); shown(useStore.getState().project, kept, [], 'devices'); })}>Open the example</button>
+    <button onClick={act(() => { const p = freshProject(); shown(p, load(p), [], 'devices'); })}>New desk</button><button onClick={act(() => { const kept = openSample(); shown(useStore.getState().project, kept, [], 'devices'); })}>Open the example</button><button onClick={act(() => { const kept = openCreator(); shown(useStore.getState().project, kept, [], 'layout'); })}>Open the creator's desk</button>
     {old.length > 0 && <><hr /><p className="lab">Previous desks</p>{old.map(k => <button key={k.id} className="kept" onClick={act(() => back(k))}><span>{k.name || 'Unnamed desk'}</span><small>{new Date(k.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></button>)}</>}
     {unreadable() && <button onClick={act(saveBroken)}>Download damaged project</button>}<hr />
     <button onClick={act(() => saveProject(pr))}>Save project</button><button onClick={act(() => file.current?.click())}>Load project</button><button onClick={act(() => void share())}>Copy link</button><hr />
