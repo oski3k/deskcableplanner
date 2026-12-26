@@ -11,13 +11,13 @@ import { Stage } from './stage';
 interface Pose { q: THREE.Quaternion; t: THREE.Vector3; h: number; fov: number }
 export interface Frame { x: number; y: number; w: number; h: number }
 export interface Pick { cable?: string | null; device?: string | null; ids?: Set<string>; key?: string | null; strength?: number }
-/** Rysunek 2D to ten sam model z tak długim obiektywem, że perspektywa znika. */
+/** The 2D drawing is the same model with a lens so long that perspective disappears. */
 const FLAT = 0.6, LENS = 24.5;
-/** Kolejność składania: opóźnienie (0..1) i odległość w mm, z której część nadjeżdża. */
+/** Order of assembly: the delay (0..1) and the distance in mm from which a part arrives. */
 const JOIN: Record<string, [number, number]> = { plates: [0, 0], nodes: [0, 0], screws: [0, 60], slots: [0, 60], holder: [0.08, 110], device: [0.14, 170], snaps: [0.2, 70], base: [0.26, 120], lid: [0.45, 160], cover: [0.45, 160], drop: [0.45, 120], bundle: [0.7, 20], cable: [0.42, 0], plug: [0.5, 24], strap: [0.45, 20] };
 const LID_DROP = 70, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = (a: number, b: number, v: number) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const KEY = { below: V(0.55, 0.62, -1).normalize(), above: V(-0.55, 0.62, 1).normalize() };
-/** Części, które należą do jednego kabla. */
+/** Parts that belong to one cable. */
 const WIRE = new Set(['cable', 'strap', 'plug']);
 const isLid = (o: THREE.Object3D) => o.userData.kind === 'lid';
 type Mat = THREE.MeshStandardMaterial & { userData: { veil?: { value: number } } };
@@ -26,19 +26,19 @@ const mats = (o: THREE.Object3D, f: (m: Mat) => void) => o.traverse(q => { const
 export class World {
   readonly stage: Stage; private root: THREE.Group | null = null; private ctl!: OrbitControls; private pose: Pose = { q: new THREE.Quaternion(0, 1, 0, 0), t: V(), h: 1000, fov: FLAT };
   private flat = true; private desk = { w: 1600, d: 750, t: 25 }; private tall = 0; private side = -1; private lidK = 0; private lidsOn = false; private picked: Pick = {}; private lidOnly: Set<string> | null = null; private cableOnly: Set<string> | null = null; private stops = new Map<string, () => void>();
-  /** wywoływane po każdej zmianie kadru w 3D */
+  /** called after every change of the frame in 3D */
   onOrbit: () => void = () => {};
-  /** odległość, do której dojeżdża powiększanie kółkiem */ private goal = 0;
+  /** the distance the wheel zoom is heading for */ private goal = 0;
   constructor(private canvas: HTMLCanvasElement) {
-    canvas.addEventListener('wheel', this.wheel, { passive: false }); // przed OrbitControls, które skakałoby co ząbek kółka
+    canvas.addEventListener('wheel', this.wheel, { passive: false }); // before OrbitControls, which would jump at every notch of the wheel
     this.stage = new Stage(canvas); this.stage.cam.up.set(0, 0, 0); this.orbit(-1);
   }
-  /** Obracanie myszą zapamiętuje oś „w górę” przy tworzeniu, więc zmiana strony blatu wymaga nowego sterowania. */
+  /** Mouse rotation remembers the “up” axis at creation, so changing the side of the desktop requires new controls. */
   private orbit(up: 1 | -1) {
     const { cam } = this.stage; if (cam.up.z === up) return; this.ctl?.dispose(); cam.up.set(0, 0, up); const c = this.ctl = new OrbitControls(cam, this.canvas); c.enabled = false; c.minDistance = 120; c.maxDistance = 9000; c.zoomSpeed = 0.8;
     c.addEventListener('start', () => this.halt('pose')); c.addEventListener('change', () => { if (c.enabled && c === this.ctl) this.fromControls(); });
   }
-  /** Kółko powiększa płynnie: ząbek zmienia tylko cel, a kamera dojeżdża do niego klatka po klatce. */
+  /** The wheel zooms smoothly: a notch changes only the target, and the camera reaches it frame by frame. */
   private wheel = (e: WheelEvent) => {
     if (!this.ctl.enabled) return; e.preventDefault(); e.stopImmediatePropagation(); const { cam } = this.stage, c = this.ctl, far = () => cam.position.distanceTo(c.target);
     const by = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1) * (e.ctrlKey ? 10 : 1), going = this.stops.has('zoom'); this.goal = Math.min(c.maxDistance, Math.max(c.minDistance, (going ? this.goal : far()) * 0.95 ** (-by * 0.01 * c.zoomSpeed))); if (going) return;
@@ -48,15 +48,15 @@ export class World {
   private halt(k: string) { this.stops.get(k)?.(); this.stops.delete(k); }
   size(w: number, h: number, ratio: number) { this.stage.size(w * ratio, h * ratio); this.apply(this.pose); }
 
-  /* ---- kamera ---- */
+  /* ---- camera ---- */
   private apply(p: Pose, controls = false) {
     this.pose = p; const { cam } = this.stage, d = p.h / 2 / Math.tan(p.fov * Math.PI / 360), z = V(0, 0, 1).applyQuaternion(p.q), D = this.desk;
     if (!controls) { cam.quaternion.copy(p.q); cam.position.copy(p.t).addScaledVector(z, d); }
     cam.fov = p.fov; const deep = Math.hypot(D.w, D.d) + 900; cam.near = Math.max(5, d - deep); cam.far = d + deep; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const s = smooth(-0.12, 0.35, z.z), free = this.flat ? 0 : Math.min(1, Math.log(p.fov / FLAT) / Math.log(LENS / FLAT)), st = this.stage, turned = s !== this.side;
     if (turned) { this.side = s; st.key.lerpVectors(KEY.below, KEY.above, s).normalize(); st.axis.set(0, 0.02 + Math.sin(Math.PI * s) * 0.5, -1 + 2 * s).normalize(); }
-    // sprzęt na blacie znika tylko na płaskim rysunku od spodu; w 3D widać go z każdej strony
-    const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), high = cam.up.z > 0, /* z góry widać całą drogę kabla aż do gniazdka */ low = free > 0.5 && !high ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
+    // devices on the desktop disappear only in the flat drawing from below; in 3D they are visible from every side
+    const up = Math.max(s, free), top = D.t + 30 + (up > 0.02 ? up * 1500 : 0), high = cam.up.z > 0, /* from above the whole path of a cable is visible, down to the outlet */ low = free > 0.5 && !high ? -170 : -1e5, cut = CUT.uTop.value !== top; CUT.uTop.value = top; CUT.uBack.value = 1e5; CUT.uLow.value = low;
     this.root?.children.forEach(o => { const u = o.userData; if (u.kind === 'cap') o.visible = (u.side === 'below') === s < 0.5; if (u.kind === 'device' && u.zone === 'top') { o.scale.z = Math.max(0.001, up); o.visible = up > 0.03; } if (u.kind === 'plug' && u.zone === 'top') o.visible = up > 0.03 && this.cableShown(o); if (u.zone === 'wall') o.visible = (high || free < 0.5) && this.cableShown(o); if (u.zone === 'floor') o.visible = high && free > 0.5 && this.cableShown(o); });
     st.mm = p.h / Math.max(1, st.gl.domElement.height); st.flat = this.flat && !controls && p.fov === FLAT ? { x: p.t.dot(V(1).applyQuaternion(p.q)), y: p.t.dot(V(0, 1).applyQuaternion(p.q)), h: p.h, id: p.q.toArray().map(v => v.toFixed(4)).join() } : null;
     st.draw(turned || cut);
@@ -70,9 +70,9 @@ export class World {
     const o = q.u(0, 0), a = q.u(1, 0), b = q.u(0, -1), c = q.u(f.x + f.w / 2, f.y + f.h / 2), x = V(a[0] - o[0], a[1] - o[1]), y = V(b[0] - o[0], b[1] - o[1]);
     return { q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y))), t: V(c[0], c[1]), h: f.h, fov: FLAT };
   }
-  /** Rysunek od spodu lub z góry. `turn` obraca blat w przestrzeni, bez niego kadr zmienia się od razu. */
+  /** The drawing from below or from above. `turn` rotates the desktop in space, without it the frame changes at once. */
   flatView(q: Proj, f: Frame, turn: boolean, done?: () => void) { const p = this.flatPose(q, f); if (this.flat && !turn) { if (this.stops.has('pose') && !this.ctl.enabled) this.halt('pose'); this.halt('zoom'); this.ctl.enabled = false; this.apply(p); done?.(); return; } this.flat = true; this.fly(p, 900, Math.abs(this.pose.q.dot(p.q)) < 0.6 ? 1 : 0, done); }
-  /** Ustawia kamerę tak, żeby cały prostopadłościan mieścił się w kadrze. */
+  /** Positions the camera so that the whole box fits in the frame. */
   private fit(dir: THREE.Vector3, b: THREE.Box3, fov: number, margin: number): Pose {
     const z = dir.clone().normalize(), x = V().crossVectors(this.stage.cam.up, z).normalize(), y = V().crossVectors(z, x), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), t = b.getCenter(V()), k = Math.tan(fov * Math.PI / 360), asp = this.stage.cam.aspect; let d = 1000;
     for (let i = 0; i < 6; i++) {
@@ -82,49 +82,49 @@ export class World {
     }
     return { q, t, h: 2 * d * k, fov };
   }
-  /** Widok 3D. `steep` patrzy bardziej z góry, żeby monitory nie zasłaniały kabli. Bez `near` całe biurko położone blatem w dół, z `near` zbliżenie na wybrane miejsce. */
+  /** The 3D view. `steep` looks more from above, so that monitors do not cover the cables. Without `near` the whole desk lying with its top down, with `near` a close-up of the chosen place. */
   freeView(near: THREE.Box3 | null, done?: () => void, above = false, steep = false) {
-    this.flat = false; this.orbit(above ? 1 : -1); /* widok z góry nie schodzi pod blat, więc nie da się go przekręcić do góry nogami */ this.ctl.maxPolarAngle = above ? Math.PI * 0.49 : Math.PI; const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
+    this.flat = false; this.orbit(above ? 1 : -1); /* the view from above does not go below the desktop, so it cannot be turned upside down */ this.ctl.maxPolarAngle = above ? Math.PI * 0.49 : Math.PI; const D = this.desk, c = near?.getCenter(V()), s = near?.getSize(V()), r = near ? Math.max(170, Math.hypot(s!.x, s!.y) * 0.62) : 0;
     const p = above ? this.fit(steep ? V(0.08, -0.56, 0.82) : V(0.2, -0.82, 0.54), new THREE.Box3(V(0, 0, 0), V(D.w, D.d, D.t + this.tall)), LENS, 0.94) : near ? this.fit(V(0.02, -0.52, -0.855), new THREE.Box3(V(c!.x - r, c!.y - r * 0.62, -40), V(c!.x + r, c!.y + r * 0.3, 0)), 21, 1.06) : this.fit(V(0.12, -0.665, -0.737), new THREE.Box3(V(0, 0, -52), V(D.w, D.d, D.t)), LENS, 0.92);
     this.fly(p, 1000, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); done?.(); });
   }
   dolly(k: number) { const p = this.pose; this.fly({ ...p, h: Math.min(6000, Math.max(120, p.h * k)) }, 260, 0, () => { this.ctl.target.copy(p.t); this.ctl.enabled = true; this.ctl.update(); }); }
-  /** Obszar urządzenia, kabla lub części, do zbliżenia. */
+  /** The area of a device, cable or part, for a close-up. */
   boxOf(p: Pick): THREE.Box3 | null { const b = new THREE.Box3(); this.root?.children.forEach(o => { const u = o.userData; if ((p.cable && u.cable === p.cable) || (p.device && u.device === p.device) || (u.id && p.ids?.has(u.id))) b.expandByObject(o); }); if (b.isEmpty()) return null; const D = this.desk; b.min.set(Math.max(0, b.min.x), Math.max(0, b.min.y), -60); b.max.set(Math.min(D.w, b.max.x), Math.min(D.d, b.max.y), 0); return b.min.x < b.max.x && b.min.y < b.max.y ? b : null; }
 
-  /* ---- scena ---- */
-  /** Podmienia model. `join`: 'all' składa wszystko, zbiór składa tylko podane części, null pokazuje od razu. */
+  /* ---- scene ---- */
+  /** Replaces the model. `join`: 'all' assembles everything, a set assembles only the given parts, null shows it at once. */
   build(pr: Project, sol: Solution | null, pack: SystemPack, o: SceneOptions, join: 'all' | Set<string> | null) {
     this.halt('join'); if (this.root) { this.stage.scene.remove(this.root); disposeTree(this.root); }
     const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0);
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
     this.veil(0); this.showLids(); this.showCables(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;
-    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = isLid(q); q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)) && this.cableShown(q) && /* opaska dopiero na gotowym zwoju */ (q.userData.kind !== 'strap' || k > 0.85); } } this.stage.draw(true); };
+    const step = (k: number) => { for (const { o: q, z, at, by, n } of moving) { const e = out(Math.min(1, Math.max(0, (k - at) / 0.55))); if (n) { const g = (q as THREE.Mesh).geometry; g.setDrawRange(0, Math.ceil(inOut(Math.min(1, Math.max(0, (k - at) / 0.58))) * n / 72) * 72); } else { const lid = isLid(q); q.position.z = z - by * (1 - e) - (lid ? LID_DROP * (1 - this.lidK) : 0); q.visible = e > 0 && (!lid || this.lidShown(q)) && this.cableShown(q) && /* the strap only on a finished coil */ (q.userData.kind !== 'strap' || k > 0.85); } } this.stage.draw(true); };
     step(0); this.run('join', tween(1500, step));
   }
-  /** Przesuwa sprzęt lub przeszkodę podczas przeciągania, bez budowania modelu od nowa. */
+  /** Moves a device or obstacle during dragging, without building the model again. */
   nudge(id: string, dx: number, dy: number, turn = 0) {
     for (const o of [...(this.root?.children ?? [])]) {
       const u = o.userData; if (u.device === id || u.obstacle === id || (u.kind === 'plug' && u.at === id)) { o.position.set(u.x + dx, u.y + dy, o.position.z); if (u.rot !== undefined) o.rotation.z = (u.rot as number) + turn * Math.PI / 180; }
       if (u.arm === id) { const n = (u.make as (x: number, y: number, r: number) => THREE.Group)(u.cx + dx, u.cy + dy, u.turn + turn); const was = o.children as THREE.Mesh[], now = n.children as THREE.Mesh[];
-        // te same człony w nowym miejscu: wymieniamy sam kształt, bo nowy materiał w każdej klatce to zacięcie
+        // the same links in a new place: only the shape is replaced, because a new material in every frame is a stutter
         if (was.length === now.length) was.forEach((m, i) => { m.geometry.dispose(); m.geometry = now[i].geometry; (now[i].material as THREE.Material).dispose(); }); else { disposeTree(o); o.clear(); o.add(...now); } }
     }
     this.stage.draw(true);
   }
   private lidShown(o: THREE.Object3D) { return this.lidK > 0.01 && !this.picked.cable && (!this.lidOnly || this.lidOnly.has(o.userData.id as string)); }
   private showLids() { this.root?.children.forEach(o => { if (!isLid(o)) return; o.visible = this.lidShown(o); o.position.z = o.userData.z - LID_DROP * (1 - this.lidK); mats(o, m => { const t = this.lidK < 1; m.opacity = Math.min(1, this.lidK * 1.6); if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } }); }); }
-  /** Pokazuje lub zdejmuje pokrywy. `only` ogranicza je do części już zamontowanych. */
+  /** Shows or takes off the lids. `only` limits them to the parts already mounted. */
   lids(on: boolean, only: Set<string> | null = null) { this.lidOnly = only; if (on === this.lidsOn) { this.showLids(); this.stage.draw(true); return; } this.lidsOn = on; const a = this.lidK, b = on ? 1 : 0; this.run('lids', tween(480, k => { this.lidK = a + (b - a) * inOut(k); this.showLids(); this.stage.draw(true); })); }
 
-  /** Kabel, jego opaska albo oplot. Oplot zostaje, gdy idzie w nim choć jeden pokazywany kabel. */
+  /** A cable, its strap or sleeve. The sleeve stays when at least one shown cable runs in it. */
   private cableShown(o: THREE.Object3D) { const u = o.userData, l = this.cableOnly; return !l || (u.kind === 'bundle' ? (u.cables as string[]).some(id => l.has(id)) : !WIRE.has(u.kind as string) || l.has(u.cable as string)); }
   private showCables() { this.root?.children.forEach(o => { if (WIRE.has(o.userData.kind as string) || o.userData.kind === 'bundle') o.visible = this.cableShown(o); }); this.apply(this.pose, this.ctl.enabled); }
-  /** Zostawia w modelu tylko podane kable, null pokazuje wszystkie. */
+  /** Leaves only the given cables in the model, null shows all. */
   only(ids: Set<string> | null) { if (ids === this.cableOnly) return; this.cableOnly = ids; this.showCables(); this.stage.draw(true); }
 
-  /** Zaznaczenie: wszystko poza wybraną częścią blaknie do koloru strony. */
+  /** Selection: everything except the chosen part fades to the page colour. */
   select(p: Pick) { this.picked = p; this.showLids(); this.veil(280); }
   private veil(ms: number) {
     const p = this.picked, any = !!(p.cable || p.device || p.key || p.ids?.size), k = any ? p.strength ?? 0.62 : 0, fade: { v: { value: number }; a: number; b: number }[] = [];
@@ -136,7 +136,7 @@ export class World {
     const set = (e: number) => { for (const f of fade) f.v.value = f.a + (f.b - f.a) * e; }; if (!ms) { set(1); return; }
     this.run('veil', tween(ms, t => { set(out(t)); this.stage.draw(true); }));
   }
-  /** Co jest pod kursorem w 3D. */
+  /** What is under the cursor in 3D. */
   pick(x: number, y: number): Record<string, unknown> | null {
     if (!this.root) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.stage.cam); const hit = ray.intersectObject(this.root, true).find(h => { if (h.object.userData.glass) return false; for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); if (!hit) return null;
     let o: THREE.Object3D | null = hit.object; while (o && !o.userData.kind) o = o.parent; const u = o?.userData; return u ? { ...u, id: u.ids && hit.instanceId !== undefined ? u.ids[hit.instanceId] : u.id } : null;

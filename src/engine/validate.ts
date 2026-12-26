@@ -15,12 +15,12 @@ import { DX, DY, fits, segHits } from './util';
 const k = (c: Cell) => `${c[0]},${c[1]}`;
 
 /**
- * Sprawdza gotowy układ od zera, tylko z listy elementów i tras. Nie korzysta ze struktur routera,
- * więc wychwytuje jego błędy. Pusta lista oznacza układ możliwy do zbudowania.
+ * Checks a finished layout from scratch, only from the list of parts and the routes. It does not use the router structures,
+ * so it catches the router's mistakes. An empty list means the layout can be built.
  */
 export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   const err: string[] = [];
-  // gniazda wybrane przez układ: tylko takie same na tej samej listwie, bez dubli i nigdy wbrew osobie
+  // sockets chosen by the layout: only identical ones on the same strip, without duplicates and never against the person's choice
   for (const [id, port] of Object.entries(s.ports ?? {})) {
     const c = pr.cables.find(q => q.id === id), d = c && pr.devices.find(q => q.id === c.from.device), a = d?.ports.find(q => q.id === c!.from.port), b = d?.ports.find(q => q.id === port);
     if (!d || !a || !b || c!.from.kept || !alike(d, a, b)) err.push(`${id}: cannot move to outlet ${port}`);
@@ -30,7 +30,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   const cells = new Set(s.cells.map(k)), plateOf = new Map<string, string>(), P = pack.pitch, W = s.width;
   for (const c of s.cells) if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`cell ${k(c)} is on an obstacle or off the grid`);
 
-  // płytki
+  // plates
   for (const p of s.plates) {
     if (!fits(pack.plate.size(p.spec), pr.printer)) err.push(`${p.id} does not fit on the printer`);
     for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) { const q = k([p.i + a, p.j + b]); if (plateOf.has(q)) err.push(`${p.id} overlaps ${plateOf.get(q)}`); if (!cells.has(q)) err.push(`${p.id} is off the grid`); plateOf.set(q, p.id); }
@@ -40,7 +40,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   const owners = new Map<string, number>(); s.plates.forEach(p => { for (const t of p.teeth) owners.set(k(t), (owners.get(k(t)) ?? 0) + 1); });
   for (const [q, n] of owners) if (n > 1) err.push(`two teeth in one spot ${q}`);
 
-  // kanały: kształt, kolizje, mocowanie
+  // channels: shape, collisions, mounting
   const at = new Map<string, ChannelInst>(), joints = new Map<string, Set<string>>(), join = (a: Cell, b: Cell) => { joints.set(k(a), (joints.get(k(a)) ?? new Set()).add(k(b))); joints.set(k(b), (joints.get(k(b)) ?? new Set()).add(k(a))); };
   const holderCells = new Set<string>();
   for (const h of s.holders) {
@@ -50,7 +50,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   }
   const tilted = (d: Solution['devices'][number]) => outline(pr.devices.find(q => q.id === d.id)!, d.rect, d.rot);
   for (const d of s.devices) if (pr.devices.find(q => q.id === d.id)!.zone === 'under') for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const x = g.ox + i * P, y = g.oy + j * P; if (d.outer.x < x + P - 0.5 && d.outer.x + d.outer.w > x + 0.5 && d.outer.y < y + P - 0.5 && d.outer.y + d.outer.d > y + 0.5 && (d.rot % 90 === 0 || polyHit(tilted(d), rectPoly({ x, y, w: P, d: P }), 0.5))) { if (holderCells.has(k([i, j]))) err.push(`devices overlap at ${i},${j}`); holderCells.add(k([i, j])); } }
-  // zejścia: osobne, wolne miejsce, długość od blatu do dolnego końca, zgodne kable
+  // drops: separate, a free place, length from the desktop to the lower end, compatible cables
   const dropCells = new Map<string, string>(), compatible = makeCompat(pr);
   for (const q of s.drops) {
     for (const c of q.cells) { if (g.s[c[1] * g.nx + c[0]] !== OK) err.push(`${q.id} is off the grid`); if (holderCells.has(k(c)) || dropCells.has(k(c))) err.push(`${q.id} is on an occupied cell ${k(c)}`); dropCells.set(k(c), q.id); }
@@ -59,7 +59,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (area > (Math.PI * q.d ** 2 / 4) + 1e-6) err.push(`${q.id} is overfilled`);
     for (const a of q.cables) { for (const b of q.cables) if (a < b && !compatible(a, b)) err.push(`${a} and ${b} together in ${q.id}`); const r = s.routes.find(o => o.id === a), x = q.rect.x + q.rect.w / 2, y = q.rect.y + q.rect.d / 2; if (r && !r.direct && ![...r.startFree, ...r.endFree].some(p => Math.hypot(p[0] - x, p[1] - y) < 1 && Math.abs(p[2] - q.foot) < 1)) err.push(`${a} misses ${q.id}`); }
   }
-  // plecionki: wspólna droga każdego kabla, jedno przejście, w którym pęk się mieści, i jasna lista tych, które zostały poza nią
+  // bundles: the shared path of every cable, one crossing that the bunch fits through and a clear list of those left out
   const through = new Map<string, number>();
   for (const b of s.bundles) {
     const l = b.cables.map(i => cab.get(i)!), sum = l.reduce((a, c) => a + Math.PI * c.diameter ** 2 / 4, 0), run = b.path.reduce((a, p, i) => (i ? a + Math.hypot(...p.map((v, m) => v - b.path[i - 1][m])) : 0), 0), e = b.path[b.path.length - 1];
@@ -85,7 +85,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     if (own.size !== c.cells.length) err.push(`${c.id}: repeated cells`);
     for (const q2 of c.cells) { const o = at.get(k(q2)); if (o) err.push(`${c.id} overlaps ${o.id} at ${k(q2)}`); if (!cells.has(k(q2))) err.push(`${c.id} is off the grid at ${k(q2)}`); if (holderCells.has(k(q2))) err.push(`${c.id} runs into a device`); if (dropCells.has(k(q2))) err.push(`${c.id} runs into ${dropCells.get(k(q2))}`); at.set(k(q2), c); }
     for (const q2 of c.snaps) if (!own.has(k(q2))) err.push(`${c.id}: snap outside the channel`);
-    // przejścia wewnątrz elementu, odtworzone tylko z jego opisu
+    // passages inside a part, reconstructed only from its description
     const axis = (d: number, n: number) => { const seq: Cell[] = []; for (let t = 0; t <= n; t++) seq.push([c.at[0] + DX[d] * t, c.at[1] + DY[d] * t]); return seq; };
     const link = (seq: Cell[]) => { for (let t = 1; t < seq.length; t++) join(seq[t - 1], seq[t]); };
     const S = c.spec, a = pack.channel.arm;
@@ -98,7 +98,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       c.dirs.forEach((d, i) => { for (let u = 0; u < W; u++) { const o: Cell = DX[d] ? [c.at[0] + (DX[d] > 0 ? W - 1 : 0), c.at[1] + u] : [c.at[0] + u, c.at[1] + (DY[d] > 0 ? W - 1 : 0)]; link(Array.from({ length: lens[i] + 1 }, (_, t): Cell => [o[0] + DX[d] * t, o[1] + DY[d] * t])); } });
     }
   }
-  // szpule: prosty bok w linii kanału działa jak kanał, bęben tylko zajmuje pola
+  // spools: the straight side in line with a channel works like a channel, the drum only takes up cells
   const lines: ChannelInst[] = [], drum = new Map<string, string>(), mouth = new Map<string, { id: string; cable: string; d: number }>();
   for (const q of s.spools) {
     const S = pack.spool, n = q.spec.n, row = q.cells.slice(0, n), own = new Set(q.cells.map(k)); if (!S) { err.push(`${q.id}: the system has no spools`); continue; }
@@ -110,13 +110,13 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     for (const c of q.cells) { const o = at.get(k(c))?.id ?? drum.get(k(c)); if (o) err.push(`${q.id} overlaps ${o} at ${k(c)}`); if (!cells.has(k(c))) err.push(`${q.id} is off the grid at ${k(c)}`); if (holderCells.has(k(c))) err.push(`${q.id} runs into a device`); drum.set(k(c), q.id); }
     const r = s.routes.find(o => o.id === q.cable); if (!r?.coil?.spools.some(w => w.id === q.id)) err.push(`${q.id}: has no cable`);
     if (q.inline) { const f = q.dir & 1, low = DX[q.dir] + DY[q.dir] > 0 ? row : [...row].reverse(), c: ChannelInst = { id: q.id, spec: { kind: 'I', w: 1, h: S.channel, len: n }, cells: low, at: low[0], dirs: [f], snaps: q.snaps, cables: [q.cable], comp: -1, mass: 0 }; lines.push(c); low.forEach((v, i) => { at.set(k(v), c); if (i) join(low[i - 1], v); }); if (W !== 1) err.push(`${q.id}: the spool does not fit a wide channel`); if (!row.every(v => r?.nodes.some(o => k(o) === k(v)))) err.push(`${q.id}: the cable does not pass through the spool`);
-      // inne kable mogą tylko przejść prosto, jedną warstwą na dnie; żaden nie kończy się na szpuli
+      // other cables may only pass straight, in one layer on the floor; none ends on a spool
       const mates = s.routes.filter(o => o.id !== q.cable && o.nodes.some(n => row.some(v => k(v) === k(n)))); if (mates.map(o => o.id).sort().join() !== [...q.pass].sort().join()) err.push(`${q.id}: wrong list of cables passing through`);
       if (mates.some(o => !row.every(v => o.nodes.some(n => k(n) === k(v))))) err.push(`${q.id}: another cable ends at the spool`); if (mates.reduce((a, o) => a + cab.get(o.id)!.diameter, 0) > pack.channel.innerWidth(1)) err.push(`${q.id}: too tight for the cables passing through`);
       for (const o of mates) if (!compatible(o.id, q.cable)) err.push(`${o.id} and ${q.cable} together in ${q.id}`); }
     else { mouth.set(k(row[0]), { id: q.id, cable: q.cable, d: (q.dir + 2) & 3 }); mouth.set(k(row[n - 1]), { id: q.id, cable: q.cable, d: q.dir }); }
   }
-  // styki: sąsiednie elementy łączą się tylko otwartymi końcami
+  // joints: neighbouring parts connect only through open ends
   const open = new Map<string, Set<number>>();
   for (const c of [...s.channels, ...lines]) {
     const S = c.spec, mark = (q: Cell, d: number) => open.set(k(q), (open.get(k(q)) ?? new Set()).add(d));
@@ -128,7 +128,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   }
   for (const [q, ds] of open) { const [i, j] = q.split(',').map(Number); for (const d of ds) { const n: Cell = [i + DX[d], j + DY[d]]; if (open.get(k(n))?.has((d + 2) & 3)) { const A = at.get(q), B = at.get(k(n)); if (!A || !B) { err.push(`open end without a channel at ${q}`); continue; } if (A !== B && A.comp >= 0 && B.comp >= 0 && (A.spec.h !== B.spec.h || A.spec.w !== B.spec.w)) err.push(`${A.id} and ${B.id} have different cross-sections`); join([i, j], n); } } }
 
-  // kable
+  // cables
   const load = new Map<string, string[]>(), compat = makeCompat(pr), routed = new Set(s.routes.map(r => r.id)), failed = new Set(s.failed.map(f => f.cable));
   for (const c of pr.cables) if (routed.has(c.id) === failed.has(c.id)) err.push(`cable ${c.id}: no clear result`);
   const below = s.devices.filter(d => pr.devices.find(q => q.id === d.id)!.zone === 'under'), cuts = (a: P3, b: P3, d: Solution['devices'][number]) => (d.rot % 90 ? segPoly(a[0], a[1], b[0], b[1], tilted(d)) : segHits(a[0], a[1], b[0], b[1], d.rect));
@@ -184,7 +184,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       }
     }
   }
-  // długości: każdy brak musi być nazwany, a długość policzona z tego samego przebiegu, który widać
+  // lengths: every shortage must be named, and the length computed from the same course that is shown
   const said = (id: string, code: string) => s.issues.some(q => q.code === code && q.refs?.includes(id)), run = (p: readonly (readonly number[])[]) => p.reduce((q, a, i) => (i ? q + Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) : 0), 0);
   for (const r of s.routes) {
     const c = cab.get(r.id)!, l = run(r.startFree) + run(r.endFree) + Math.max(0, r.nodes.length - 1) * W * P;
@@ -204,10 +204,10 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
       if (r.coil.loops > r.coil.spools.length && (room * 1.3 < r.coil.spare - r.coil.left || r.coil.left > COIL_FROM)) err.push(`${c.id}: too much cable on the spools`);
     } else if (r.coil && r.coil.r < c.minBend) err.push(`${c.id}: the coil is tighter than the cable may bend`);
   }
-  // zwoje: na blacie, z dala od kanałów, sprzętu, przeszkód i siebie nawzajem
+  // coils: on the desktop, away from channels, devices, obstacles and each other
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.d - 0.5 && b.y < a.y + a.d - 0.5, box = (l: readonly Cell[]): Rect => { const x = l.map(c => c[0]), y = l.map(c => c[1]), a = Math.min(...x), b = Math.min(...y); return { x: g.ox + a * P, y: g.oy + b * P, w: (Math.max(...x) - a + 1) * P, d: (Math.max(...y) - b + 1) * P }; };
   const coils = [...s.routes.flatMap(r => (r.coil?.box ? [{ id: r.id, b: r.coil.box }] : [])), ...s.spools.map(q => ({ id: q.id, b: box(q.cells) }))];
-  // zwój przypięty do części musi stykać się z nią bokiem, a zwój bez `tie` nie może mieć obok żadnej i ma to mieć w uwagach
+  // a coil tied to a part must touch it with its side, and a coil without `tie` must have none next to it and must say so in the notes
   for (const r of s.routes) if (r.coil?.box && !r.coil.spools.length) {
     const { tie, box: b } = r.coil, sides = [{ ...b, x: b.x - P, w: b.w + 2 * P }, { ...b, y: b.y - P, d: b.d + 2 * P }], next = (l: Rect[]) => l.some(q => sides.some(o => hit(o, q)));
     const by = [...s.channels.filter(c => next(c.cells.map(q => ({ x: g.ox + q[0] * P, y: g.oy + q[1] * P, w: P, d: P })))), ...s.holders.filter(h => next([h.rect]))].map(q => q.id);
@@ -222,7 +222,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     for (const o of [...pr.obstacles, ...pr.desk.cutouts, ...clamps(pr)]) if (hit(b, o)) err.push(`${id}: coil on obstacle ${o.id}`);
     for (const o of coils.slice(i + 1)) if (hit(b, o.b)) err.push(`${id} and ${o.id}: the coils overlap`);
   });
-  // miejsca wskazane przez użytkownika
+  // places chosen by the user
   for (const d of pr.devices) {
     const q = s.devices.find(o => o.id === d.id); if (!q || d.zone !== 'under') continue;
     if (d.pinned && (Math.abs(q.rect.x - d.x) > P / 2 + 0.6 || Math.abs(q.rect.y - d.y) > P / 2 + 0.6 || q.rot !== rotOf(d))) err.push(`${d.id}: a pinned device moved`);
@@ -231,7 +231,7 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
   }
   const lim = fillLimit(pr), inner = pack.channel.innerWidth(W), area = (id: string) => Math.PI * cab.get(id)!.diameter ** 2 / 4;
   for (const [e, ids] of load) {
-    // prosty bok szpuli ma własne zasady, sprawdzone wyżej
+    // the straight side of a spool has its own rules, checked above
     const ch = e.split('|').map(q => at.get(q)).find(q => q && q.comp >= 0); if (!ch) continue; const a = ids.reduce((q, i) => q + area(i), 0);
     if (a > pack.channel.innerArea(W, ch.spec.h) * lim + 1e-6) err.push(`${ch.id} is overfilled`);
     for (const i of ids) { if (cab.get(i)!.diameter > ch.spec.h) err.push(`${i} does not fit in ${ch.id}`); for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} and ${j} cannot run together (${pairRule(pr, i, j) ?? 'rule'})`); }
@@ -243,17 +243,17 @@ export function validate(pr: Project, s: Solution, pack: SystemPack): string[] {
     const oc = occupied(A, ch.spec.h, d.diameter, inner), R = ch.spec.kind === 'C' ? bendInC(pack.channel.curveRadius(W, ch.spec.r!), inner, oc, d.diameter) : bendInL(inner, oc, d.diameter);
     if (R < d.minBend - 1e-6) err.push(`${r.id}: bend too tight in ${ch.id} (${R.toFixed(1)} < ${d.minBend})`);
   }
-  // kable stykające się w jednym elemencie bez wspólnego odcinka: dozwolone tylko prostopadłe skrzyżowanie
+  // cables that meet in one part without a common stretch: only a perpendicular crossing is allowed
   for (const c of s.channels) if (c.spec.kind === 'T') { const ids = [...new Set(s.routes.filter(r => r.nodes.some(n => k(n) === k(c.at))).map(r => r.id))]; for (const i of ids) for (const j of ids) if (i < j && !compat(i, j)) err.push(`${i} and ${j} meet in ${c.id}`); }
 
-  // lista = model
+  // list = model
   const want = new Map<string, number>(); const inc = (q: string) => want.set(q, (want.get(q) ?? 0) + 1);
   s.bundles.forEach(b => inc(bundleKey(b))); s.spools.forEach(q => inc(spoolKey(q))); s.plates.forEach(p => inc(plateKey(p))); s.channels.forEach(c => inc(channelKey(c.spec))); s.holders.forEach(h => inc(holderKey(h))); s.drops.forEach(q => dropParts(q).forEach(([key, n]) => { for (let i = 0; i < n; i++) inc(key); }));
   const have = new Map(s.bom.filter(r => r.ids.length).map(r => [r.key, r.qty]));
   if (have.size !== want.size || [...want].some(([q, n]) => have.get(q) !== n)) err.push('the part list does not match the model');
   const snaps = [...s.channels, ...s.holders, ...s.spools].reduce((q, c) => q + c.snaps.length, 0), screws = s.plates.reduce((q, p) => q + p.screws.length, 0);
   if ((s.bom.find(r => r.key === 'snap')?.qty ?? 0) !== snaps) err.push('wrong number of snaps'); if ((s.bom.find(r => r.key === 'screw')?.qty ?? 0) !== screws) err.push('wrong number of screws');
-  // wkręt nie może przebić blatu bez słowa ostrzeżenia
+  // a screw must not go through the desktop without a word of warning
   { const q = pack.screw, l = s.bom.find(r => r.key === 'screw')?.thumb.screw; if (l && l - q.seat + q.margin > pr.desk.thickness && !s.issues.some(i => i.code === 'screw-long')) err.push(`screw: ${l} mm may go through the desktop without a warning`); }
   return [...new Set(err)];
 }

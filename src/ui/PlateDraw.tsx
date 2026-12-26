@@ -3,8 +3,8 @@ import type { PlateInst } from '../engine/types';
 
 const C = 0.29, D = 0.3;
 /**
- * Pojedyncza płytka tak, jak leży w generatorze i jak widać ją pod biurkiem od spodu: przód biurka jest na dole.
- * Czarne romby na krawędziach zostają, przekreślone trzeba usunąć w „Edit Tiles”.
+ * A single plate as it lies in the generator and as it is seen from under the desk: the front of the desk is at the bottom.
+ * Black diamonds on the edges stay, crossed-out ones have to be removed in “Edit Tiles”.
  */
 export function PlateDraw({ p, small }: { p: PlateInst; small?: boolean }) {
   const { nx, ny } = p.spec, { keep, cut } = diamonds(p), Y = (y: number) => ny - y, range = (n: number) => Array.from({ length: n }, (_, i) => i), dia = (x: number, y: number, r = D) => `M${x + r} ${Y(y)}L${x} ${Y(y) - r}L${x - r} ${Y(y)}L${x} ${Y(y) + r}z`, x2 = D * 1.25;

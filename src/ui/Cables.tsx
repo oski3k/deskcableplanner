@@ -16,7 +16,7 @@ import { LengthPick, Notes } from './Place';
 import { Dash, Head, Item, upd } from './Steps';
 import { BundleBox, CableChannel, ChannelChoice } from './Wire';
 const kindOf = (id: string): CableKind => CABLES.find(x => x.id === id)!.kind;
-/** Drugi koniec kabla: najpierw sprzęt z biurka, potem to, co można od razu dodać, a na końcu to, do czego ten kabel raczej nie pasuje. */
+/** The other end of a cable: first devices from the desk, then what can be added at once, and finally what this cable probably does not fit. */
 function useEnds() {
   const pr = useStore(s => s.project);
   return (d: Device, cable: string, now?: string): [string, string, string?][] => {
@@ -26,12 +26,12 @@ function useEnds() {
     return [...opt(cur && !good.includes(cur) ? [cur, ...good] : good, here), ...opt(add, more), ...opt(rest.filter(o => o !== cur), other), ...opt(never, other, 'New: ')];
   };
 }
-/** Dodaje sprzęt wybrany z grupy „Dodaj nowe”. */
+/** Adds a device chosen from the “Add new” group. */
 const ready = (p: Project, to: string) => { if (!to.startsWith('+')) return { p, to }; const r = addDevice(p, to.slice(1)); return { p: r.project, to: r.id }; };
-/** Jeden kabel widziany od strony urządzenia: wiersz z celem i długością. Po kliknięciu pola: jaki, dokąd i jak długi, a reszta pod „Szczegóły”. */
+/** One cable seen from its device: a row with its target and length. After a click the fields: what kind, where to and how long, and the rest under “Details”. */
 function CableRow({ c, d }: { c: Cable; d: Device }) {
   const pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), { edit, set } = useStore.getState(), ends = useEnds(), [bad, setBad] = useState<string | null>(null), [said, setSaid] = useState<string[]>([]), [want, setWant] = useState(''), tp = cableTemplate(c)?.id ?? '', to = otherEnd(c, d.id), on = sel?.t === 'cable' && sel.id === c.id, ref = useRef<HTMLLIElement>(null), [more, setMore] = useState(false), via = on && tool === 'via';
-  // Wybrany kabel ma być widoczny. Przewijamy dopiero po rozwinięciu i zwinięciu kart, bo wcześniej położenie jeszcze się zmienia.
+  // The selected cable should be visible. Scroll only after the cards have opened and closed, because before that the position still changes.
   useEffect(() => {
     if (!on) return; let off = false;
     const go = async () => { const el = ref.current, box = el?.closest('.scrolls, .ph-panel'); if (!el || !box) return; await Promise.allSettled([...box.querySelectorAll('.reveal')].flatMap(x => x.getAnimations()).map(a => a.finished)); if (!off) el.scrollIntoView({ block: el.offsetHeight + 24 > box.clientHeight ? 'start' : 'nearest', behavior: calm() ? 'auto' : 'smooth' }); };
@@ -40,7 +40,7 @@ function CableRow({ c, d }: { c: Cable; d: Device }) {
   const { metres } = useUnits(), pick = () => set({ sel: on ? { t: 'device', id: d.id } : { t: 'cable', id: c.id }, tool: 'select' });
   const cb = (q: Partial<Cable>, tag: string) => edit(p => ({ ...p, cables: upd(p.cables, c.id, q) }), tag && c.id + tag), other = pr.devices.find(o => o.id === to);
   const change = (q: { to?: string; cable?: string }) => { const a = ready(pr, q.to ?? to), r = rewire(a.p, c.id, d.id, { to: a.to, cable: q.cable }); if (!r.ok) { setBad(r.text); setSaid([]); return; } edit(() => r.project); setBad(null); setWant(''); setSaid(r.notes); };
-  // z prądu na sygnał i odwrotnie: dotychczasowy cel może nie pasować, wtedy pytamy o nowy
+  // from power to signal and back: the current target may not fit, so ask for a new one
   const type = (v: string) => { setBad(null); setSaid([]); if (v === tp) setWant(''); else if (targets(pr, d, kindOf(v) === 'power').some(o => o.id === to)) change({ cable: v }); else setWant(v); };
   const sol = useSolution(), stale = useStale(), now = (e: 'from' | 'to') => (e === 'from' && !stale && sol && portIn(sol, c.id)) || c[e].port;
   const portOf = (o: Device) => (c.from.device === o.id ? 'from' : 'to'), pin = (o: Device) => <Pick label={`Port: ${o.name}`} value={now(portOf(o))} set={v => cb({ [portOf(o)]: { device: o.id, port: v, kept: true } }, 'p')} options={o.ports.map((x): [string, string] => [x.id, x.name])} />;
@@ -60,7 +60,7 @@ function CableRow({ c, d }: { c: Cable; d: Device }) {
     </More>
     <button className="quiet del" onClick={() => { edit(p => ({ ...p, cables: p.cables.filter(x => x.id !== c.id), locks: p.locks.filter(l => !l.cables.includes(c.id)) })); set({ sel: { t: 'device', id: d.id } }); }}>Delete cable</button></div>}</Reveal></li>;
 }
-/** Nowy kabel: rodzaj i cel. Po wybraniu celu od razu trafia na listę. */
+/** A new cable: kind and target. It goes to the list as soon as the target is chosen. */
 function NewCable({ d, close }: { d: Device; close: () => void }) {
   const pr = useStore(s => s.project), { edit, set } = useStore.getState(), ends = useEnds(), [cable, setCable] = useState(''), [bad, setBad] = useState<string | null>(null);
   const add = (v: string) => { if (!v) return; const a = ready(pr, v), b = a.p.devices.find(o => o.id === a.to)!, r = connect(a.p, { from: d.id, to: a.to, cable: cable || guessCable(d, b), owned: null }); if (!r.ok) { setBad(r.text); return; } edit(() => r.project); close(); set({ sel: { t: 'cable', id: r.id } }); if (r.notes.length) set({ msg: r.notes.join(' ') }); };
@@ -82,9 +82,9 @@ function DeviceCables({ d, next }: { d: Device; next: Device | null }) {
 export function CablesStep() {
   const { len } = useUnits(), pr = useStore(s => s.project), sel = useStore(s => s.sel), tool = useStore(s => s.tool), { edit, set } = useStore.getState(), gear = wiredGear(pr);
   const cable = sel?.t === 'cable' ? pr.cables.find(c => c.id === sel.id) : undefined, [last, setLast] = useState<string | null>(null), zone = sel?.t === 'avoid', [opts, setOpts] = useState(false), [zones, setZones] = useState(false);
-  // obszar wskazany na rysunku otwiera swoją listę
+  // an area picked in the drawing opens its list
   useEffect(() => { if (zone) { setOpts(true); setZones(true); } }, [zone]);
-  // kabel wskazany na rysunku otwiera kartę urządzenia, przy którym jest na liście
+  // a cable picked in the drawing opens the card of the device it is listed with
   const open = sel?.t === 'device' ? sel.id : cable ? (gear.find(d => d.id === last && cablesOf(pr, d).includes(cable)) ?? gear.find(d => cablesOf(pr, d).includes(cable)))?.id ?? null : null;
   useEffect(() => { if (open) setLast(open); }, [open]);
   useEffect(() => { if (!useStore.getState().sel && gear.length) set({ sel: { t: 'device', id: gear[0].id } }); }, []);

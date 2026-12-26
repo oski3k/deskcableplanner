@@ -14,8 +14,8 @@ export interface Step { id: string; phase: 'prepare' | 'plates' | 'devices' | 'b
 
 const list = (ids: string[]) => ids.length > 8 ? `${ids.slice(0, 8).join(', ')}…` : ids.join(', ');
 /**
- * Miejsce zawsze liczymy od krawędzi biurka, a strony nazywamy oczami osoby siedzącej.
- * Rysunek bywa odbity i obrócony, więc tekst nie mówi, gdzie to jest na obrazku: krawędzie są na nim podpisane.
+ * Positions are always measured from the desk edges, and sides are named as seen by the seated person.
+ * The drawing may be mirrored and rotated, so the text does not say where something is in the picture: the edges are labelled there.
  */
 export function where(pr: Project, x: number, y: number): string {
   const left = x <= pr.desk.width / 2, d = left ? x : pr.desk.width - x;
@@ -23,7 +23,7 @@ export function where(pr: Project, x: number, y: number): string {
 }
 const join = (a: string, b: string, c: string = ''): string => (a + b + c);
 
-/** Czy kabel poza kanałem schodzi z blatu za tylną krawędź. */
+/** Whether a cable outside a channel goes down from the desktop over the back edge. */
 const over = (pr: Project, c: Project['cables'][number]) => { const z = [c.from, c.to].map(e => pr.devices.find(d => d.id === e.device)?.zone); return z.filter(q => q === 'top').length === 1; };
 const coilLine = (pr: Project, k: Coil, power: boolean): string => {
   if (k.spools.length) { const l = k.spools, left = k.left >= 20;
@@ -32,9 +32,9 @@ const coilLine = (pr: Project, k: Coil, power: boolean): string => {
   return join(a, b, power ? ' Do not coil a power lead tightly, it can heat up.' : '');
 };
 
-/** Objaśnienie liter, tylko dla części, które są w tym układzie. */
+/** Explains the letters, only for parts used in this layout. */
 const letters = (s: Solution) => { const l: [unknown[], string][] = [[s.plates, 'P plates'], [s.channels, 'K channels'], [s.holders, 'U holders'], [s.spools, 'S spools'], [s.bundles, 'W braided sleeves'], [s.drops, 'Z cable drops to the floor or wall']]; return l.filter(q => q[0].length).map(q => q[1]).join(', '); };
-/** Czy płytki mają wspólny kawałek krawędzi. */
+/** Whether two plates share a piece of an edge. */
 export const touch = (a: PlateInst, b: PlateInst) => { const x = Math.min(a.i + a.spec.nx, b.i + b.spec.nx) - Math.max(a.i, b.i), y = Math.min(a.j + a.spec.ny, b.j + b.spec.ny) - Math.max(a.j, b.j); return (x > 0 && y === 0) || (y > 0 && x === 0); };
 export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[] {
   pr = wired(pr, s); const out: Step[] = [], g = buildGrid(pr, pack), dev = new Map(pr.devices.map(d => [d.id, d])), port = (d: string, p: string) => dev.get(d)?.ports.find(q => q.id === p)?.name ?? p;
@@ -52,7 +52,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
     const lines: string[] = [];
     if (first) lines.push(`Start with ${p.id}. Its left rear corner sits ${mm(x0)} from the left and ${mm(pr.desk.depth - y1)} from the rear desk edge. Draw a pencil reference line.`);
     lines.push(`Hold ${list(part.map(q => q.id))} in the positions shown. The teeth lock into the next plate.`);
-    // płytka, która nie styka się z żadną przykręconą, nie ma się o co oprzeć, więc trzeba ją odmierzyć
+    // a plate that touches no plate already screwed down has nothing to rest against, so it has to be measured out
     const alone = part.filter((q, i) => k + i > 0 && !s.plates.slice(0, k + i).some(o => touch(o, q)));
     if (alone.length) { const at = (q: PlateInst) => [mm(g.ox + q.i * g.p), mm(pr.desk.depth - g.oy - (q.j + q.spec.ny) * g.p)]; lines.push(`These plates stand apart, so measure their left rear corner from the left and from the rear desk edge: ${alone.map(q => `${q.id} ${at(q).join(' and ')}`).join('; ')}.`); }
     if (thin.safe) lines.push(`Drill shallow pilot holes and drive ${n} ${n === 1 ? 'screw' : 'screws'} into the marked small holes. Do not overtighten.`);
@@ -102,7 +102,7 @@ export function instructions(pr: Project, s: Solution, pack: SystemPack): Step[]
   }
   if (s.channels.length || s.spools.length) out.push({ id: 'lids', phase: 'lids', ids: [...s.channels, ...s.spools].map(c => c.id), cables: [], title: 'Fit the lids', lines: ['Check that no cable sticks out and press the lids onto the bases with the same numbers.'] });
   for (const b of s.bundles) {
-    /* przy zejściu na skos liczy się miejsce, w którym pęk mija krawędź, a nie to, gdzie kończy się pod blatem */ const e = (b.way === 'rear' ? b.path.filter(q => q[2] > 0).at(-1) : null) ?? b.path[b.path.length - 1], name = dev.get(b.device)!.name, hole = pr.desk.cutouts.find(q => q.id === b.hole)?.name;
+    /* for a slanted crossing what counts is where the bunch passes the edge, not where it ends under the desktop */ const e = (b.way === 'rear' ? b.path.filter(q => q[2] > 0).at(-1) : null) ?? b.path[b.path.length - 1], name = dev.get(b.device)!.name, hole = pr.desk.cutouts.find(q => q.id === b.hole)?.name;
     out.push({ id: `bundle-${b.id}`, phase: 'hide', ids: [b.id], cables: [], title: `Braid the cables in ${b.id}: ${name}`, lines: [
       `Inside: ${b.cables.map(cname).join(', ')}.`,
       `Cut the split ⌀${b.d} mm sleeve to ${mm(b.length)}. Slip it on from the side, starting just behind the device, so the plugs stay outside.`,

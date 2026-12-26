@@ -17,7 +17,7 @@ import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
 import { box, braidGeometry, channelGeometry, sleeveGeometry, hoseGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef, BRAID = 0x3a3c40;
-/** Linia łamana jako krzywa dla rury kabla. Punkty są już gęste i wygładzone. */
+/** A polyline as a curve for the cable tube. The points are already dense and smoothed. */
 class Poly extends THREE.Curve<THREE.Vector3> {
   private l: number[] = [0];
   constructor(private p: P3[]) { super(); for (let i = 1; i < p.length; i++) this.l.push(this.l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2])); }
@@ -28,39 +28,39 @@ class Poly extends THREE.Curve<THREE.Vector3> {
 const glassy = (m: THREE.MeshStandardMaterial) => { m.transparent = true; m.opacity = 0.38; m.depthWrite = false; return m; };
 const steel = () => plain(0xd4d6d9, 0.36, 0.55), dark = () => plain(0x050505, 0.8);
 
-/** Sprzęt i nogi biurka policzone raz. Kopia dostaje własne materiały, bo każda część blaknie osobno. */
+/** Devices and desk legs computed once. A copy gets its own materials, because every part fades separately. */
 const bodies = new Map<string, THREE.Object3D>();
 function body<T extends THREE.Object3D>(key: unknown[], make: () => T): T {
   const k = JSON.stringify(key); let o = bodies.get(k); if (!o) { if (bodies.size > 200) bodies.clear(); o = make(); o.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh) m.geometry = weld(m.geometry); }); bodies.set(k, o); }
   const c = o.clone(true); c.traverse(q => { const m = q as THREE.Mesh, a = m.material as THREE.MeshStandardMaterial; if (m.isMesh) { m.geometry = share(m.geometry); m.material = plain(a.color.getHex(), a.roughness, a.metalness); } }); return c as T;
 }
-/** Zapamiętana bryła biegnąca wzdłuż linii: liczy się od nowa tylko wtedy, gdy zmieni się linia. */
+/** A remembered solid running along a line: computed again only when the line changes. */
 const along = (id: string, line: Poly, p: P3[], make: () => THREE.BufferGeometry) => { let h = 0; for (const a of p) for (const v of a) h = (Math.imul(h, 16777619) ^ Math.round(v * 1e3)) | 0; return kept(`${id}:${p.length}:${h}:${line.total}`, make); };
 const tube = (id: string, line: Poly, p: P3[], n: number, r: number) => along(`tube:${id}:${n}:${r}`, line, p, () => new THREE.TubeGeometry(line, n, r, 12));
 
-/** Co pokazać. Bez opcji: cały układ. `ids` i `cables` ograniczają części (kroki montażu), `board` rysuje samą siatkę, `gear: false` pomija sprzęt. */
-export interface SceneOptions { ids?: Set<string>; cables?: Set<string>; board?: Cell[]; gear?: boolean; /** układ, z którego bierzemy miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Pick<Solution, 'devices'> | null; /** poglądowe przebiegi kabli, gdy układu jeszcze nie ma */ draft?: Map<string, P3[]>; /** przezroczysty blat, żeby z góry było widać kable pod nim */ glass?: boolean }
+/** What to show. Without options: the whole layout. `ids` and `cables` limit the parts (assembly steps), `board` draws just the grid, `gear: false` skips devices. */
+export interface SceneOptions { ids?: Set<string>; cables?: Set<string>; board?: Cell[]; gear?: boolean; /** the layout that device positions come from when the channels are not drawn */ at?: Pick<Solution, 'devices'> | null; /** indicative courses of the cables when there is no layout yet */ draft?: Map<string, P3[]>; /** a transparent desktop, so that the cables under it are visible from above */ glass?: boolean }
 
 export const deskOutline = (pr: Project): V2[] => { const D = pr.desk, n = notchRect(pr); return !n ? [[0, 0], [D.width, 0], [D.width, D.depth], [0, D.depth]] : D.notch.side === 'left' ? [[n.w, 0], [D.width, 0], [D.width, D.depth], [0, D.depth], [0, n.d], [n.w, n.d]] : [[0, 0], [n.x, 0], [n.x, n.d], [D.width, n.d], [D.width, D.depth], [0, D.depth]]; };
 
 /**
- * Model poglądowy budowany wyłącznie z wymiarów i z instancji układu.
- * Osie jak w danych: x w prawo, y do tyłu, z w górę, 0 to spód blatu.
- * Każdy wydruk ma w userData `id` i `key` z listy części. Test porównuje je z listą sztuka po sztuce.
+ * An indicative model built only from dimensions and from the instances of the layout.
+ * Axes as in the data: x to the right, y to the back, z up, 0 is the underside of the desktop.
+ * Every print has `id` and `key` from the parts list in userData. A test compares them with the list piece by piece.
  */
 export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o: SceneOptions = {}): THREE.Group {
   if (s) pr = wired(pr, s); const root = new THREE.Group(), g = buildGrid(pr, pack), P = g.p, th = pack.plate.thickness, D = pr.desk, on = (id: string) => !o.ids || o.ids.has(id);
   const add = <T extends THREE.Object3D>(q: T, data: Record<string, unknown>) => { q.userData = data; root.add(q); return q; };
-  // Kształty zależą tylko od pakietu i podanych wymiarów, więc te same dane w kluczu to ten sam kształt.
+  // The shapes depend only on the pack and the given dimensions, so the same data in the key is the same shape.
   const get = (k: unknown[], make: () => THREE.BufferGeometry) => kept(JSON.stringify([pack.id, ...k]), make), pair = <A extends string, B extends string>(k: unknown[], names: readonly [A, B], make: () => Record<A | B, THREE.BufferGeometry>) => { let v: Record<A | B, THREE.BufferGeometry> | null = null; return Object.fromEntries(names.map(n => [n, get([...k, n], () => (v ??= make())[n])])) as Record<A | B, THREE.BufferGeometry>; };
   const many = (geo: THREE.BufferGeometry, m: THREE.MeshStandardMaterial, l: THREE.Matrix4[], data: Record<string, unknown>, lite?: THREE.BufferGeometry) => { if (!l.length && data.kind !== 'plates') return; const aV = new THREE.InstancedBufferAttribute(new Float32Array(l.length), 1); geo.setAttribute('aV', aV); lite?.setAttribute('aV', aV); const q = new THREE.InstancedMesh(geo, perItem(m), l.length); l.forEach((x, i) => q.setMatrixAt(i, x)); q.frustumCulled = false; add(q, lite ? { ...data, lite } : data); };
 
-  // Blat rysujemy na końcu: drewno jest najdroższe, a większość i tak zasłaniają części.
+  // The desktop is drawn last: wood is the most expensive, and parts cover most of it anyway.
   add(new THREE.Mesh(deskGeometry(deskOutline(pr), D.cutouts, D.thickness), o.glass ? glassy(wood()) : wood()), { kind: 'desk', glass: !!o.glass }).renderOrder = 1;
   for (const c of D.cutouts) {
     const cx = c.x + c.w / 2, cy = c.y + c.d / 2, R = c.w / 2;
     if (c.round && c.kind === 'grommet') add(new THREE.Mesh(loft(64, [[R - 3.4, -1.4], [R + 4, -1.4], [R + 4.6, 0], [R - 0.2, 0], [R - 0.2, D.thickness], [R + 4.6, D.thickness], [R + 4, D.thickness + 1.6], [R - 3.4, D.thickness + 1.6]], 0, true).scale(1, c.d / c.w, 1).translate(cx, cy, 0), plain(0x24262a, 0.55)), { kind: 'desk' });
-    // Ciemne wnętrze otworu widziane z każdej strony osobno.
+    // The dark inside of a hole seen from each side separately.
     for (const side of ['below', 'above']) add(new THREE.Mesh(c.round ? loft(48, [[R, 0], [0.01, 0]]).scale(1, c.d / c.w, 1).translate(cx, cy, side === 'below' ? D.thickness + 1 : -1) : box(c.x, c.y, side === 'below' ? D.thickness : -1.4, c.w, c.d, side === 'below' ? D.thickness + 0.4 : -1, 3, 0), plain(0x17181b, 0.7)), { kind: 'cap', side });
   }
   for (const b of pr.obstacles) add(body(['obstacle', b.kind, b.x, b.y, b.w, b.d, b.h], () => obstacle(b.kind, b)), { kind: 'obstacle', obstacle: b.id });
@@ -84,7 +84,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   if (s) {
     const long = screwFor(pack.screw, pr.desk.thickness).length, sc = plates.flatMap(p => p.screws.map(c => ({ c, id: p.id }))), at = sc.map(({ c }) => new THREE.Matrix4().makeTranslation(g.ox + c[0] * P, g.oy + c[1] * P, -th)), q = pair(['screw', long], ['head', 'slot'], () => screwGeometry(long)), end = th + pack.channel.standoff + 1.4;
     many(q.head, steel(), at, { kind: 'screws', ids: sc.map(x => x.id) }); many(q.slot, dark(), at, { kind: 'slots', ids: sc.map(x => x.id) });
-    const sn = o.glass ? [] : /* bez płytek łączniki wisiałyby w powietrzu */ [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
+    const sn = o.glass ? [] : /* without plates the connectors would hang in the air */ [...s.channels, ...s.holders, ...s.spools].filter(c => on(c.id)).flatMap(c => c.snaps.map(n => ({ n, id: c.id })));
     many(get(['snap'], () => snapGeometry(pack, end)), fdm(WHITE), sn.map(({ n }) => new THREE.Matrix4().makeTranslation(g.ox + (n[0] + 0.5) * P, g.oy + (n[1] + 0.5) * P, 0)), { kind: 'snaps', ids: sn.map(x => x.id) }, get(['snap-'], () => snapLite(pack, end)));
     for (const c of s.channels) {
       if (!on(c.id)) continue; const own = c.cells.map(n => [n[0] - c.at[0], n[1] - c.at[1]] as V2), q = pair(['channel', c.spec, c.dirs, own], ['base', 'lid'], () => channelGeometry(c.spec, c.dirs, pack, own)), key = channelKey(c.spec);
@@ -100,7 +100,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   }
   const hung = -th - pack.holder.back, spot = (d: Project['devices'][number]) => (s ? drawnAt(d, s, P) : placedNow(d, o.at ?? null));
   if (o.gear !== false) for (const d of pr.devices) {
-    // Sprzęt na podłodze widać tylko w 3D z góry (`World`), bo w widoku od spodu zasłaniałby blat.
+    // Devices on the floor are visible only in 3D from above (`World`), because in the view from below they would cover the desktop.
     const a = spot(d), under = d.zone === 'under'; if (!a || (under && !on(d.id))) continue;
     const used = new Set(usedPorts(pr, d.id).keys()), b = body(['gear', { ...d, id: '', name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false, lift: 0, ports: d.ports.map(p => ({ ...p, name: '' })) }, [...used]], () => gear(d, used)), q = new THREE.Group(), r = a.rect; b.position.set(-d.w / 2, -d.d / 2, 0); q.add(b); q.rotation.z = a.rot * Math.PI / 180;
     q.position.set(r.x + r.w / 2, r.y + r.d / 2, baseZ(pr, d, hung)); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
@@ -108,7 +108,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot, low: d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
     else if (d.lift > 12 && d.template !== 'webcam' && !onMonitor(pr, d)) { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
   }
-  /** Wtyczki obu końców kabla. Grupa ma środek i obrót sprzętu, więc przy przeciąganiu jedzie razem z nim. */
+  /** The plugs of both ends of a cable. The group has the centre and rotation of the device, so while dragging it moves with it. */
   const plugs = (c: Cable) => { if (o.gear === false) return; for (const [e, plug] of [[c.from, c.plugA], [c.to, c.plugB]] as const) {
     const d = pr.devices.find(q => q.id === e.device), port = d?.ports.find(q => q.id === e.port), a = d && spot(d); if (!d || !port || !a || (d.zone === 'under' && !on(d.id))) continue;
     const f = plugFit(pr, d, port, { ...a, rot: 0, rect: { x: -d.w / 2, y: -d.d / 2, w: d.w, d: d.d } }, plug, hung), z = baseZ(pr, d, hung), q = new THREE.Group(), m = plugObject(c, plug, f, d, port), r = a.rect; m.position.set(f.p[0], f.p[1], f.p[2] - z); q.add(m);
@@ -117,7 +117,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p); plugs(c);
     add(new THREE.Mesh(tube(id, line, p, Math.min(1600, Math.max(24, Math.round(line.total / 3))), c.diameter / 2), cord(c.color)), { kind: 'cable', cable: id });
-    // opaska rzepowa na zwoju nadmiaru, po stronie krzesła
+    // a hook-and-loop strap on a coil of spare cable, on the side of the chair
     const k = s.routes.find(q => q.id === id)?.coil; if (!k?.at || k.spools.length) continue; const rows = Math.ceil(Math.sqrt(k.loops)), cols = Math.ceil(k.loops / rows), d = c.diameter;
     const band = new THREE.Mesh(box(k.at[0] - 7, k.at[1] - k.r - (cols * d + 5) / 2, -(th + 5 + rows * d), 14, cols * d + 5, -(th + 1)), fdm(BOARD, 0.9)); add(band, { kind: 'strap', cable: id });
   }
@@ -125,13 +125,13 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     const c = pr.cables.find(q => q.id === id), line = new Poly(p); if (!c || !line.total) continue; plugs(c);
     add(new THREE.Mesh(tube(id, line, p, Math.min(1600, Math.max(24, Math.round(line.total / 3))), c.diameter / 2), cord(c.color)), { kind: 'cable', cable: id });
   }
-  // Przez szybę kabel pod blatem widać przytłumiony, bo blat rysuje się po nim. Pełny kolor mają tylko odcinki nad blatem, więc od razu wiadomo, co leży na wierzchu.
+  // Through the glass a cable under the desktop looks muted, because the desktop is drawn after it. Only stretches above the desktop have full colour, so it is clear at once what lies on top.
   root.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.index) { const g = m.geometry; m.geometry = weld(g); g.dispose(); } });
   return root;
 }
 /** Osłona na rzep: zaczyna się tuż pod wylotem kanału i lekko wygina się razem z kablami. */
 function hose(q: DropInst, p: P3[]): THREE.Mesh { const line = new Poly(p); return new THREE.Mesh(along(`hose:${q.id}:${q.d}`, line, p, () => hoseGeometry(line, line.total, q.d)), plain(0x2a2b2e, 0.95)); }
-/** Miniatura jednej pozycji listy, z tej samej geometrii co model. */
+/** A thumbnail of one list item, from the same geometry as the model. */
 export function thumbObject(r: BomRow, pack: SystemPack): THREE.Object3D {
   const g = new THREE.Group(), t = r.thumb, put = (geo: THREE.BufferGeometry, m: THREE.Material, z = 0) => { const q = new THREE.Mesh(geo, m); q.position.z = z; g.add(q); };
   if (t.channel) { const s = t.channel, dirs = s.kind === 'I' ? [0] : s.kind === 'X' ? [0, 1, 2, 3] : s.kind === 'T' ? [1, 3, 0] : [0, 1], q = channelGeometry(s, dirs, pack); put(q.base, fdm(WHITE, 0.55)); put(q.lid, fdm(WHITE, 0.55), -pack.channel.outerHeight(s.h) * 1.35); }

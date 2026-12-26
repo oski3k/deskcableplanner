@@ -17,7 +17,7 @@ export const sources: Record<string, Source> = {
   own: { id: 'own', title: 'Desk Cable Planner', url: '', author: '', licence: '' },
 };
 
-/** Każdy wymiar ma źródło i pewność. Zmierzysz element? Zmień wartość i ustaw 'measured'. */
+/** Every dimension has a source and a certainty. Measured a part? Change the value and set 'measured'. */
 export const D = {
   pitch: d(25, 'documented', 'mb-docs'),
   tooth: d(8, 'documented', 'mb-generator', 'The generator shows 108 mm for 4 cells. mb-parametric geometry gives 7.32 mm; the larger value is used.'),

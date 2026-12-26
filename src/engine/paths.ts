@@ -16,13 +16,13 @@ import { spoolPath } from './spools';
 import type { BundleInst, Cable, CableRoute, Coil, DropInst, P3, Project, Solution } from './types';
 
 const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-/** Gładka krzywa przez punkty (Catmull–Rom, wariant centripetalny), próbkowana co `step` mm. */
+/** A smooth curve through the points (Catmull–Rom, centripetal variant), sampled every `step` mm. */
 export function smooth(p: P3[], step = 5): P3[] {
   if (p.length < 3) return p; const out: P3[] = [p[0]], ext = [p[0].map((v, k) => 2 * v - p[1][k]) as P3, ...p, p[p.length - 1].map((v, k) => 2 * v - p[p.length - 2][k]) as P3];
   for (let i = 1; i + 2 < ext.length; i++) {
     const [a, b, c, d] = [ext[i - 1], ext[i], ext[i + 1], ext[i + 2]], t1 = Math.sqrt(dist(a, b)) || 1, t2 = t1 + (Math.sqrt(dist(b, c)) || 1), t3 = t2 + (Math.sqrt(dist(c, d)) || 1), n = Math.max(1, Math.ceil(dist(b, c) / step));
     for (let k = 1; k <= n; k++) {
-      // Liczone na zwykłych liczbach, bo podczas przeciągania to tysiące punktów na klatkę.
+      // Computed on plain numbers, because dragging means thousands of points per frame.
       const t = t1 + (t2 - t1) * k / n, o: [number, number, number] = [0, 0, 0];
       for (let m = 0; m < 3; m++) { const A = (a[m] * (t1 - t) + b[m] * t) / t1, B = (b[m] * (t2 - t) + c[m] * (t - t1)) / (t2 - t1), C = (c[m] * (t3 - t) + d[m] * (t - t2)) / (t3 - t2), D = (A * (t2 - t) + B * t) / t2, E = (B * (t3 - t) + C * (t - t1)) / (t3 - t1); o[m] = (D * (t2 - t) + E * (t - t1)) / (t2 - t1); }
       out.push(o);
@@ -197,15 +197,15 @@ else if (zone === 'floor' && l.length === 3) {
   return out;
 }
 /**
- * Poglądowy przebieg kabli, zanim powstanie układ: od portu do portu, przez najbliższą przelotkę albo za tylną krawędzią, pod blatem obok siebie.
- * Służy tylko do pokazania połączeń w 3D. Długości i części liczy dopiero `solve()`.
+ * An indicative course of the cables before there is a layout: from port to port, through the nearest grommet or over the back edge, side by side under the desktop.
+ * Used only to show the connections in 3D. Lengths and parts are computed only by `solve()`.
  */
 export function draftShapes(pr: Project, placed: Placement['placed'], g: Grid): Map<string, P3[]> {
   const out = new Map<string, P3[]>(), D = pr.desk, t = D.thickness, zu = -16, all = { devices: [...placed.values()] }, holes = D.cutouts.filter(o => o.kind === 'grommet'), w: Space = { ...space(pr, d => placed.get(d.id) ?? placedNow(d, null), -6), blocks: [], quick: true };
   pr.cables.forEach((c, n) => {
     const r = c.diameter / 2, own = new Set([c.from.device, c.to.device]), draw = (l: P3[]) => { const a = plugged(pr, all, l, c.from, c.plugA, r, wide(c), lying(pr, r)), b = plugged(pr, all, [...l].reverse(), c.to, c.plugB, r, wide(c), lying(pr, r)); if (a && b) { const q = whole(w, l, null, c, a, b, own); guard(w, q, r); out.set(c.id, [a.p, ...q, b.p]); } };
     const free = c.way === 'free' ? freePath(pr, { placed }, c) : null; if (free) { draw(free); return; }
-    /** Od portu do miejsca pod blatem, z którego kabel idzie dalej. */
+    /** From a port to the place under the desktop from which the cable goes on. */
     const down = (e: Cable['from']): P3[] | null => {
       const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = d && placed.get(d.id); if (!d || !port || !at) return null;
       const w = portWorld(d, port, at.rect, at.rot), back = (x: number): P3[] => [[x, D.depth + 8, zu], [x, D.depth - 25, zu]];

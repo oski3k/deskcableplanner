@@ -8,15 +8,15 @@ export const plateKey = (p: PlateInst) => `P:${p.spec.nx}x${p.spec.ny}:${Object.
 export const holderKey = (h: HolderInst) => `U:${h.pair ? 'p' : 's'}:${JSON.stringify(h.spec)}`;
 
 export const spoolKey = (s: Pick<SpoolInst, 'spec'>) => `S:${s.spec.n}`;
-/** Z czego składa się jedno zejście: klucz pozycji i liczba sztuk. */
+/** What one drop is made of: the item key and the number of pieces. */
 export const dropParts = (q: DropInst): [string, number][] => [[`Z:sleeve:${q.d}:${q.length}`, 1]];
 
 export const bundleKey = (b: BundleInst) => `W:braid:${b.d}:${b.length}`;
-/** Opaski na rzep: jedna na każdy zwój bez szpuli i po jednej na oba końce plecionki. */
+/** Hook-and-loop straps: one for every coil without a spool and one for each end of a bundle. */
 export const straps = (s: Pick<Solution, 'routes' | 'bundles'>) => s.routes.filter(q => q.coil && !q.coil.spools.length).length + 2 * s.bundles.length;
 
-/** Lista powstaje z tych samych instancji, z których rysowany jest model 3D. */
-export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = [], /** grubość blatu: od niej zależy długość wkrętów */ thickness = Infinity): BomRow[] {
+/** The list is made from the same instances the 3D model is drawn from. */
+export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = [], /** desktop thickness: the screw length depends on it */ thickness = Infinity): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
   const one = 'Part', drill = (q: Screw) => { const { length, safe } = screwFor(q, thickness), info = q.info(length), more = screwNote(q, thickness); return { group: 'buy' as const, info: !safe ? { ...info, print: `Do not buy these for this desk. ${more}` } : more ? { ...info, print: `${info.print} ${more}` } : info, mass: 0, prints: [], thumb: { screw: length }, ...(safe ? {} : { avoid: true as const }) }; };

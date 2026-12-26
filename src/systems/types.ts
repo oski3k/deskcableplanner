@@ -1,8 +1,8 @@
 /**
- * Pakiet systemu: wszystko, co odróżnia Multiboard od innej siatki.
- * Silnik (`src/engine`) zna tylko ten interfejs, więc nowy system to nowy pakiet, bez zmian w algorytmie.
+ * A system pack: everything that distinguishes Multiboard from another grid.
+ * The engine (`src/engine`) knows only this interface, so a new system is a new pack, with no changes to the algorithm.
  */
-/** measured: zmierzone na prawdziwym elemencie; documented: ze źródła; assumed: nasze założenie. */
+/** measured: measured on a real part; documented: from a source; assumed: our assumption. */
 export type Certainty = 'measured' | 'documented' | 'assumed';
 
 export interface Dim { v: number; c: Certainty; src: string; note?: string }
@@ -11,24 +11,24 @@ export interface Source { id: string; title: string; url: string; author: string
 
 export interface Size3 { x: number; y: number; z: number }
 
-/** Boki w widoku od spodu, zgodnie z tym, jak element leży w generatorze. */
+/** Sides in the view from below, matching how the part lies in the generator. */
 export interface PlateSpec { nx: number; ny: number; borders: { top: boolean; right: boolean; bottom: boolean; left: boolean }; custom: boolean }
 
 export type ChannelKind = 'I' | 'L' | 'T' | 'X' | 'C';
 
 export interface ChannelSpec {
   kind: ChannelKind;
-  /** szerokość w polach i wysokość wewnętrzna w mm */
+  /** width in cells and inner height in mm */
   w: number; h: number;
-  /** I: długość; L: ramiona X i Y poza polem narożnym; C: promień w polach */
+  /** I: length; L: arms X and Y beyond the corner cell; C: radius in cells */
   len?: number; lx?: number; ly?: number; r?: number;
-  /** wycięcia boczne na kabel, liczone w polach od początku */
+  /** side cut-outs for a cable, counted in cells from the start */
   cuts?: number[];
 }
 
 export interface HolderSpec { iw: number; id: number; ih: number; openLeft: boolean; openRight: boolean; openEnd: boolean }
 
-/** Szpula na nadmiar kabla: n to długość prostego boku w polach. */
+/** A spool for spare cable: n is the length of the straight side in cells. */
 export interface SpoolSpec { n: number }
 
 export interface PartInfo {
@@ -51,44 +51,44 @@ export interface SystemPack {
   sources: Record<string, Source>;
   plate: {
     thickness: number; maxCells: number; massPerCell: number;
-    /** prawdziwy obrys wydruku, z zaczepami */
+    /** the real outline of the print, with teeth */
     size(s: PlateSpec): Size3;
     info(s: PlateSpec): PartInfo;
     screwsPerPlate: number; minScrews: number;
   };
   channel: {
     widths: number[]; heights: readonly number[]; curves: number[]; maxLen: number;
-    /** ramię kształtu T, X i najkrótsze ramię L, w polach */
+    /** arm of the T and X shapes and the shortest L arm, in cells */
     arm: number;
     standoff: number;
     outerWidth(w: number): number; innerWidth(w: number): number;
     outerHeight(h: number): number; innerArea(w: number, h: number): number;
     curveRadius(w: number, r: number): number;
     cutWidth: number; cutHeight(h: number): number; maxCuts: number;
-    /** obrysy wydruku podstawy i pokrywy */
+    /** print outlines of the base and the lid */
     prints(s: ChannelSpec): { base: Size3; lid: Size3 };
     mass(s: ChannelSpec): number;
     info(s: ChannelSpec): PartInfo;
     floor: number; ceiling: number;
   };
   snap: { mass: number; size: Size3; maxSpacing: number; info: PartInfo };
-  /** Wkręt do blatu. length: zwykły, seat: ile zostaje poza blatem, margin: ile drewna ma zostać pod czubkiem, lengths: długości, spośród których wolno wybierać. */
+  /** A screw into the desktop. length: the usual one, seat: how much stays outside the desktop, margin: how much wood should stay under the tip, lengths: the lengths that may be chosen from. */
   screw: Screw;
   holder: {
     wall: number; base: number; back: number; slack: number; holeInset: number; maxSingleDepth: number; minGrip: number;
     size(s: HolderSpec): Size3; mass(s: HolderSpec): number; info(s: HolderSpec, pair: boolean): PartInfo;
   };
-  /** Osłony kabli schodzących spod blatu do podłogi lub ściany. */
+  /** Covers for cables going down from the desktop to the floor or wall. */
   drop: {
     sleeve(d: number, length: number): PartInfo;
-    /** rozcinany oplot na kable spięte przy sprzęcie */ braid(d: number, length: number): PartInfo;
+    /** split sleeve for cables tied together at a device */ braid(d: number, length: number): PartInfo;
   };
-  /** Szpula wpinana w linię kanału szerokości 1. Brak, gdy system takiej nie ma. */
+  /** A spool put into the line of a channel of width 1. Missing when the system has none. */
   spool?: {
-    sizes: SpoolSpec[]; /** głębokość w polach, razem z kanałem */ depth: number; /** wysokość wewnętrzna kanału, do którego pasuje */ channel: number;
-    height: number; inner: number; wall: number; core: number; /** jaka część miejsca daje się realnie nawinąć */ fill: number;
-    /** pola łączników i wszystkie otwory: [wzdłuż kanału, w stronę bębna] */ snaps(s: SpoolSpec): [number, number][]; holes(s: SpoolSpec): [number, number][];
-    /** najmniejszy łuk osi nieruchomego przewodu zasilającego o tej średnicy */ leadBend(d: number): number; /** opór obu żył przewodu [Ω/m] */ ohm(d: number): number; /** ile ciepła [W] może zostać w zamkniętej szpuli */ heat(s: SpoolSpec): number;
+    sizes: SpoolSpec[]; /** depth in cells, including the channel */ depth: number; /** inner height of the channel it fits */ channel: number;
+    height: number; inner: number; wall: number; core: number; /** what part of the space can realistically be wound */ fill: number;
+    /** connector cells and all the holes: [along the channel, towards the drum] */ snaps(s: SpoolSpec): [number, number][]; holes(s: SpoolSpec): [number, number][];
+    /** the smallest axis arc of a stationary mains cord of this diameter */ leadBend(d: number): number; /** resistance of both conductors of the cord [Ω/m] */ ohm(d: number): number; /** how much heat [W] may stay in a closed spool */ heat(s: SpoolSpec): number;
     prints(s: SpoolSpec): { base: Size3; lid: Size3 }; mass(s: SpoolSpec): number; info(s: SpoolSpec): PartInfo;
   };
   plannerNotes: string[];

@@ -16,15 +16,15 @@ import { projection, type Proj } from './projection';
 import { FIRST, inOrder, kg, Needs, rest, SECTIONS, Thumb, wantSize } from './Result';
 import { cableNeed, cableType, plainNote, settingsOf, shopping, trial } from './shopping';
 const NONE = new Set<string>();
-/** Ile umownych pikseli ma szerokość strony A4: od tego zależy wielkość napisów i kółek na rysunku. */
+/** How many nominal pixels wide an A4 page is: the size of labels and circles in the drawing depends on it. */
 const PX = 640;
-/** Mapka całego biurka: gdzie leży kadr i części z tego kroku. */
+/** A map of the whole desk: where the frame and the parts of this step are. */
 const DeskMap = ({ pr, q, f, parts }: { pr: Project; q: Proj; f: Box; parts: Box[] }) => <figure className="pmap"><svg viewBox={`-20 -20 ${q.W + 40} ${q.H + 40}`}><path className="pm-desk" d={deskPath(pr, q)} />{pr.obstacles.map(o => <rect key={o.id} className="pm-obs" {...q.r(o)} />)}{parts.map((b, i) => <rect key={i} className="pm-part" x={b.x} y={b.y} width={b.w} height={b.h} />)}<rect className="pm-frame" x={Math.max(-12, f.x)} y={Math.max(-12, f.y)} width={Math.min(q.W + 12, f.x + f.w) - Math.max(-12, f.x)} height={Math.min(q.H + 12, f.y + f.h) - Math.max(-12, f.y)} /></svg><figcaption><span>right</span><span>front</span><span>left</span></figcaption></figure>;
-/** Wersja do druku lub zapisu jako PDF: te same zdjęcia modelu i ten sam rysunek co na ekranie, na białym papierze. */
+/** The version for printing or saving as PDF: the same pictures of the model and the same drawing as on the screen, on white paper. */
 export default function PrintSheet({ sol, step, fail }: { sol: Solution; step: (k: number) => void; fail: () => void }) {
   const { msg, len, long, metres, unit } = useUnits(), pr = useStore(s => s.project), pack = getSystem(pr.system), steps = useMemo(() => instructions(pr, sol, pack), [sol, pr]), q = useMemo(() => projection(pr, true), [pr]), [img, setImg] = useState<Map<string, string>>(new Map());
   const wall = pr.devices.some(d => d.zone === 'wall'), back = wall ? Math.max(100, pr.desk.wallGap + 60) : 70, f: Box = { x: -10, y: -back, w: pr.desk.width + 20, h: pr.desk.depth + 10 + back };
-  // każdy krok ma własny kadr: jego części z zapasem, na całą szerokość strony. Krok, którego od spodu nie widać, nie dostaje rysunku
+  // every step has its own frame: its parts with a margin, across the full width of the page. A step that cannot be seen from below gets no drawing
   const shots = useMemo(() => {
     const g = buildGrid(pr, pack), wires = cableShapes(pr, sol, g, pack), D = pr.desk;
     return new Map(steps.flatMap((s): [string, { f: Box; parts: Box[] }][] => {
@@ -44,10 +44,10 @@ export default function PrintSheet({ sol, step, fail }: { sol: Solution; step: (
       for (let i = 0; i < jobs.length && on; i++) { const u = await m.deskPhoto(pr, sol, pack, jobs[i].o, jobs[i].f, jobs[i].id === 'all' ? 1800 : 1500, ['lids', 'hide'].includes(steps.find(s => s.id === jobs[i].id)?.phase ?? '')); if (u) got.set(jobs[i].id, u); if (!on) free(); tick(); }
       if (!on) return; setImg(new Map(got)); await new Promise(r => setTimeout(r, 150)); await Promise.all([...document.querySelectorAll<HTMLImageElement>('.sheet img')].map(x => x.decode().catch(() => {}))); if (on) window.print();
     })().catch(e => { console.error(e); if (on) fail(); });
-    // zdjęcia kroków są potrzebne tylko temu arkuszowi
+    // only this sheet needs the pictures of the steps
     return () => { on = false; free(); };
   }, []);
-  /** Podpisy krawędzi: gdy krawędź jest w kadrze, stoją przy niej, a gdy nie, strzałka pokazuje, w którą stronę do niej jest. */
+  /** Edge labels: when an edge is in the frame, they stand at it, and when not, an arrow shows in which direction it is. */
   const sides = (b: Box) => <p className="psides"><span>{b.x > 5 ? '← right side' : 'right side'}</span><span>{b.y + b.h < q.H - 5 ? '↓ front edge' : 'front edge, you sit here'} (seen from below)</span><span>{b.x + b.w < q.W - 5 ? 'left side →' : 'left side'}</span></p>;
   const plan = (id: string, b: Box, d: { ids?: Set<string>; cable?: string | null; names?: boolean; rings?: boolean }) => <><div className={d.names ? 'pplan cover' : 'pplan'} style={{ aspectRatio: `${b.w} / ${b.h}` }}>{img.get(id) && <img src={img.get(id)} alt="" />}<svg viewBox={`${b.x} ${b.y} ${b.w} ${b.h}`}><Drawing pr={pr} pack={pack} sol={sol} q={q} k={b.w / PX} photo={!!img.get(id)} ink ids={d.ids ?? NONE} cable={d.cable ?? null} marks={!!d.ids?.size} rings={!!d.rings} area={b} names={!!d.names} inch={unit === 'in'} len={len} /></svg></div>{sides(b)}</>;
   const brand = <span className="pb"><Mark /><strong>{BRAND.name}</strong></span>, foot = 'You are looking from below, so left and right are swapped. Unofficial tool, not affiliated with MultiBuild.', wants = useMemo(() => shopping(pr, sol), [pr, sol]), first = useMemo(() => trial(pr, sol), [pr, sol]), open = gaps(pr);

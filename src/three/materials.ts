@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 
-/** Materiały liczone w shaderze z położenia w mm, bez plików z teksturami. */
+/** Materials computed in a shader from the position in mm, without texture files. */
 const NOISE = `
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.1;a*=.5;}return s;}`;
-/** Tło strony w przestrzeni sprzed mapowania tonów. W tę barwę blakną części poza zaznaczeniem. */
+/** The page background in the space before tone mapping. Parts outside the selection fade to this colour. */
 const PAPER = 'vec3(.95,.95,.935)';
-/** Wspólne cięcia kabli: nie zasłaniają blatu, gdy patrzymy od spodu, i nie ciągną się do ściany w 3D. */
+/** Shared cable clipping: they do not cover the desktop when seen from below and do not stretch to the wall in 3D. */
 export const CUT = { uTop: { value: 1e5 }, uBack: { value: 1e5 }, uLow: { value: -1e5 } };
-/** Szybka klatka w ruchu: bez drobnego szumu druku i z drewnem z obrazka. */
+/** A quick frame in motion: without the fine print noise and with wood from a picture. */
 export const QUICK = { uFast: { value: 0 }, uOak: { value: null as THREE.Texture | null }, uArea: { value: new THREE.Vector4(0, 0, 1, 1) } };
 type Veiled = THREE.MeshStandardMaterial & { userData: { veil: { value: number } } };
 function patch(m: THREE.MeshStandardMaterial, key: string, color = '', normal = '', cut = false, extra = ''): Veiled {
@@ -35,22 +35,22 @@ function patch(m: THREE.MeshStandardMaterial, key: string, color = '', normal = 
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + normal)
       .replace('#include <opaque_fragment>', `outgoingLight=mix(outgoingLight,${PAPER},vV);\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => key; // bez tego three uznałby drewno i wydruk za ten sam program
+  m.customProgramCacheKey = () => key; // without this three would take wood and print for the same program
   return m as Veiled;
 }
-/** Materiał jednej z wielu sztuk (InstancedMesh): atrybut aV wyłącza blaknięcie zaznaczonych. */
+/** Material of one of many pieces (InstancedMesh): the aV attribute turns off fading of the selected ones. */
 export const perItem = (m: THREE.MeshStandardMaterial) => { m.defines = { ...m.defines, VEIL_I: '' }; return m; };
 export const plain = (color: number | string, roughness: number, metalness = 0) => patch(new THREE.MeshStandardMaterial({ color, roughness, metalness }), 'plain');
 export const cord = (color: string | number, roughness = 0.42) => patch(new THREE.MeshStandardMaterial({ color, roughness }), 'cord', '', '', true);
-/** Obwódka gniazda: świeci kolorem kabla, więc widać ją też na ciemnej obudowie. */
+/** The rim of a port: glows in the cable colour, so it is visible on a dark case too. */
 export const lit = (color: string | number) => patch(new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, roughness: 0.4 }), 'cord', '', '', true);
-/** Druk FDM: warstwy 0,2 mm na ściankach i ścieżki na płaskich powierzchniach. Z daleka wzór zanika, żeby nie migotał. */
+/** FDM print: 0.2 mm layers on the walls and paths on flat surfaces. From afar the pattern fades so that it does not flicker. */
 export const fdm = (color: number, rough = 0.52) => patch(new THREE.MeshStandardMaterial({ color, roughness: rough }), 'fdm', `
   if(uFast<.5)diffuseColor.rgb*=.992+.016*n2(vP.xy*.35+vP.z*.7);`, `
   if(uFast<.5){float wall=1.-smoothstep(.45,.95,abs(gn.z)); float a=vP.z/.2,b=(vP.x+vP.y)*.7071/.44;
    float fa=1.-smoothstep(.22,.55,fwidth(a)),fb2=1.-smoothstep(.22,.55,fwidth(b));
    normal=normalize(normal+(viewMatrix*vec4(0.,0.,1.,0.)).xyz*cos(a*6.2832)*.34*wall*fa+(viewMatrix*vec4(.7071,.7071,0.,0.)).xyz*cos(b*6.2832)*.085*(1.-wall)*fb2);}`);
-/** Dąb klejony z lameli: słoje, promienie i pory. Kolor i szorstkość zależą tylko od miejsca na blacie. */
+/** Oak glued from staves: grain, rays and pores. Colour and roughness depend only on the place on the desktop. */
 const OAK = `
 vec4 oak(vec3 vP){
   float LW=92.; float row=floor(vP.y/LW+.31); float r1=h1(vec2(row,3.7)),r2=h1(vec2(row,9.1)),r3=h1(vec2(row,21.3));
@@ -66,7 +66,7 @@ vec4 oak(vec3 vP){
    c*=mix(.82,1.12,r2); c=mix(c,c*vec3(1.03,.98,.93),r3);
    c*=mix(.62,1.,1.-smoothstep(.0,.55,abs(yy)-LW*.5+.55));
    return vec4(c,.46+.2*pore+.08*fine);}`;
-/** Słoje zapisane raz w obrazku (pierwiastek koloru, żeby starczyło 8 bitów). Bez karty graficznej liczenie ich w każdym pikselu trwa dłużej niż reszta klatki. */
+/** Grain saved once in a picture (the square root of the colour, so that 8 bits are enough). Without a graphics card computing it at every pixel takes longer than the rest of the frame. */
 export const OAK_PICTURE = `varying vec2 u;uniform vec4 area;${NOISE}${OAK}
 void main(){vec4 c=oak(vec3(area.xy+u*area.zw,0.));gl_FragColor=vec4(sqrt(clamp(c.rgb,0.,1.)),c.a);}`;
 export const wood = () => patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 'wood', `

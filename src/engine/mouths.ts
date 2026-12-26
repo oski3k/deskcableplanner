@@ -1,12 +1,12 @@
 import type { Grid } from './grid';
 import type { CableRoute, Cell, P3, Solution } from './types';
 
-/** Koniec kabla tam, gdzie wychodzi z kanału: ile obcych pól kanałów mija luzem i o ile stopni odchodzi od osi wylotu. */
-export interface Mouth { cable: string; end: 'a' | 'b'; /** pola kanałów, nad którymi kabel przechodzi luzem */ over: number; /** odchylenie od osi wylotu w stopniach, null gdy kanał ma jedno pole albo kabel schodzi pionowo */ turn: number | null }
+/** The end of a cable where it leaves its channel: how many cells of other channels it passes loosely and by how many degrees it departs from the axis of the mouth. */
+export interface Mouth { cable: string; end: 'a' | 'b'; /** channel cells the cable passes over loosely */ over: number; /** deviation from the axis of the mouth in degrees, null when the channel has one cell or the cable goes down vertically */ turn: number | null }
 
-/** Kabel wiszący niżej niż tyle milimetrów pod blatem mija kanały z zapasem, więc im nie przeszkadza. Tak schodzą kable do gniazd komputera. */
+/** A cable hanging lower than this many millimetres under the desktop clears the channels with room to spare, so it does not get in their way. This is how cables go down to the ports of a computer. */
 export const BELOW = 90;
-/** Odcinek pod blatem. Pionowe zejścia i droga po podłodze się nie liczą. */
+/** A stretch under the desktop. Vertical drops and the path along the floor do not count. */
 const low = (a: P3, b: P3) => a[2] < 0 && b[2] < 0 && Math.max(a[2], b[2]) > -200;
 /** Numery kanałów i szpul, nad którymi kabel przechodzi luzem. Tam leży na pokrywie, a nie w środku. */
 export function crossed(g: Grid, r: Pick<CableRoute, 'id' | 'direct' | 'nodes' | 'startFree' | 'endFree' | 'exitA' | 'exitB'>, s: Pick<Solution, 'channels' | 'spools' | 'width'>): string[] {
@@ -19,15 +19,15 @@ export function crossed(g: Grid, r: Pick<CableRoute, 'id' | 'direct' | 'nodes' |
   return [...out].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 /**
- * Czy kable naturalnie wychodzą z kanałów. Dobry wylot patrzy na wtyczkę: kabel idzie z niego prosto albo lekko na skos i nie przechodzi nad żadnym kanałem.
- * Liczone z gotowych tras i zajętych pól, więc tak samo dla szkicu i gotowego układu.
+ * Whether cables leave their channels naturally. A good mouth faces the plug: the cable goes out of it straight or at a slight angle and does not pass over any channel.
+ * Computed from finished routes and occupied cells, so it is the same for a draft and a finished layout.
  */
 export function mouths(g: Grid, routes: Pick<CableRoute, 'id' | 'direct' | 'nodes' | 'startFree' | 'endFree'>[], channels: Pick<Solution['channels'][number], 'cells'>[], w: number): Mouth[] {
   const taken = new Set<number>(); for (const c of channels) for (const [i, j] of c.cells) taken.add(j * g.nx + i);
   return routes.flatMap((r): Mouth[] => {
     if (r.direct || !r.nodes.length) return [];
     const N = r.nodes, one = (end: 'a' | 'b', l: P3[], at: Cell, next: Cell | undefined): Mouth => {
-      // l biegnie od środka wylotu do wtyczki
+      // l runs from the centre of the mouth to the plug
       const over = new Set<number>(), inside = (i: number, j: number) => i >= at[0] && i < at[0] + w && j >= at[1] && j < at[1] + w;
       for (let k = 1; k < l.length; k++) {
         const a = l[k - 1], b = l[k]; if (!low(a, b)) continue; const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5);

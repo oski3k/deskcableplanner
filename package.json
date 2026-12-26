@@ -2,16 +2,26 @@
   "name": "desk-cable-planner",
   "private": true,
   "version": "0.1.0",
+  "description": "Plans under-desk cable routing for the MultiBuild (Multiboard) system: layout, printable parts list and assembly instructions.",
+  "homepage": "https://www.deskcableplanner.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oski3k/deskcableplanner.git"
+  },
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "katalog": "vite-node scripts/katalog.ts",
-    "moje-biurko": "vite-node scripts/moje-biurko.ts",
-    "zestaw-probny": "vite-node scripts/zestaw-probny.ts"
+    "catalog": "vite-node scripts/catalog.ts",
+    "my-desk": "vite-node scripts/my-desk.ts",
+    "test-set": "vite-node scripts/test-set.ts"
   },
   "dependencies": {
     "@fontsource/geist": "^5.3.1",

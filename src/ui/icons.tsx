@@ -1,4 +1,4 @@
-/** Własny zestaw ikon: siatka 24, linia 1,75, bez zewnętrznej biblioteki. */
+/** Our own icon set: a 24 grid, a 1.75 line, no external library. */
 const D = {
   undo: 'M8 5 4 9l4 4M4 9h10.5a5 5 0 0 1 0 10H11', redo: 'm16 5 4 4-4 4M20 9H9.5a5 5 0 0 0 0 10H13',
   left: 'M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5', right: 'M20 5v5h-5M19.4 10A8 8 0 1 0 20 13.5', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', fit: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4',
@@ -10,5 +10,5 @@ const D = {
 } as const;
 export type IconName = keyof typeof D;
 export const Icon = ({ n, size = 18 }: { n: IconName; size?: number }) => <svg className={`ico ico-${n}`} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d={D[n]} pathLength={n === 'ok' ? 1 : undefined} /></svg>;
-/** Znak: ośmiokątny otwór płytki jako kabel w kształcie G, zakończony wtyczką. Ten sam rysunek, z białą obwódką, jest ikoną karty w index.html. */
+/** The logo: the octagonal hole of a plate as a cable in the shape of a G, ending in a plug. The same drawing, with a white outline, is the tab icon in index.html. */
 export const Mark = () => <svg className="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M25.5 7.5 21 3H11l-8 8v10l8 8h10l4.5-4.5" /><path className="cord" d="M20 16h10" /><path className="pin" d="M12.8 13.7H9.8M12.8 18.3H9.8" /><path className="plug" d="M13.6 11.2h2.6a4.8 4.8 0 0 1 0 9.6h-2.6a.8 .8 0 0 1-.8-.8v-8a.8 .8 0 0 1 .8-.8z" /></svg>;

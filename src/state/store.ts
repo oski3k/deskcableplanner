@@ -15,51 +15,51 @@ export type View = 'top' | 'bottom' | '3d';
 export type Sel = { t: 'device' | 'cable' | 'obstacle' | 'cutout' | 'avoid'; id: string } | { t: 'parts'; ids: string[]; key?: string } | null;
 export type Tool = 'select' | 'erase' | 'restore' | 'erase-rect' | 'restore-rect' | 'via' | 'avoid' | 'link';
 export type Unit = 'mm' | 'in';
-/** Sprawy, które czekają na użytkownika, więc nie znikają same: unsaved: przeglądarka nie zapisuje projektu; noroom: poprzednie biurko nie zmieściło się na półce; unreadable: ostatni zapis jest uszkodzony; clash: inna karta zapisała inną wersję; moved: po otwarciu projektu nie ma układu, przy którym coś odhaczono; nolink: przeglądarka nie umie zrobić linku. */
+/** Matters waiting for the user, so they do not disappear by themselves: unsaved: the browser does not save the project; noroom: the previous desk did not fit on the shelf; unreadable: the last save is damaged; clash: another tab saved a different version; moved: after opening a project the layout for which something was ticked is missing; nolink: the browser cannot make a link. */
 export type Warn = 'unsaved' | 'noroom' | 'unreadable' | 'clash' | 'moved' | 'nolink';
 
 interface State {
   project: Project; past: Project[]; future: Project[]; tag: string; tagAt: number;
   step: StepId; view: View; sel: Sel; tool: Tool; stepId: string | null;
-  /** czy w kroku Spód blatu widać siatkę do edycji */ mesh: boolean;
-  /** ekran powitalny: tylko dla kogoś, kto nie ma jeszcze swojego projektu */ intro: boolean;
+  /** whether the grid is shown for editing in the Desk underside step */ mesh: boolean;
+  /** the welcome screen: only for someone who does not have their own project yet */ intro: boolean;
   unit: Unit; lids: boolean; msg: string | null; warn: Warn | null;
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
-  edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Otwiera inne biurko. true: poprzednie leży teraz na półce. */ load(p: Project, line?: string, from?: From | null): boolean;
-  set(q: Partial<State>): void; solve(): void; cancel(): void; /** wybór wariantu, zapamiętany w projekcie */ choose(i: number): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
-  /** zmienia miejsce urządzenia pod blatem; w kroku Układ od razu układa kable od nowa */ place(id: string, q: Partial<Device>, tag?: string): void;
-  /** Wpisuje posiadane długości kabli i od razu układa od nowa. Jeden krok Cofnij, także przy zamianie dwóch kabli. */ own(q: Record<string, number | null>, msg?: string): void;
+  edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Opens another desk. true: the previous one is now on the shelf. */ load(p: Project, line?: string, from?: From | null): boolean;
+  set(q: Partial<State>): void; solve(): void; cancel(): void; /** the choice of variant, remembered in the project */ choose(i: number): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
+  /** changes the place of a device under the desktop; in the Layout step it lays the cables out again at once */ place(id: string, q: Partial<Device>, tag?: string): void;
+  /** Enters the owned lengths of cables and lays out again at once. One Undo step, also when two cables are swapped. */ own(q: Record<string, number | null>, msg?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
 const raw0 = read('project'), lost0: string[] = [], saved = (() => { if (!raw0) return null; try { return readProject(JSON.parse(raw0), lost0); } catch { return null; } })();
 if (raw0 && !saved) setAside(raw0);
 
-/** Odcisk danych, które wpływają na układ. Odhaczanie, wybór wariantu, zmiana nazwy projektu, miejsce siedzenia, blokada sprzętu i pełna lub oszczędna siatka (wynik ma obie) nie unieważniają wyniku. */
+/** Fingerprint of the data that affects the layout. Ticking, the choice of variant, renaming the project, the seat position, a device lock and the full or minimal grid (the result has both) do not invalidate the result. */
 export const signature = (p: Project) => { let s = signs.get(p); if (s === undefined) signs.set(p, s = JSON.stringify({ ...p, name: '', progress: null, chosen: undefined, built: undefined, rules: { ...p.rules, minimalGrid: false }, desk: { ...p.desk, seat: null }, devices: p.devices.map(d => ({ ...d, fixed: false })) })); return s; };
-/** Projekt nigdy nie zmienia się w miejscu, więc odcisk liczymy raz na wersję, a nie przy każdym rysowaniu. */
+/** A project never changes in place, so the fingerprint is computed once per version rather than at every render. */
 const signs = new WeakMap<Project, string>();
-/** Ten sam odcisk po przejściu przez zapis: kolejność pól i wartości domyślne są takie, jak po odświeżeniu strony. */
+/** The same fingerprint after passing through a save: the order of fields and the defaults are as after a page refresh. */
 const savedAs = (p: Project) => signature(readProject(JSON.parse(JSON.stringify(p))));
-/** Projekty z linku lub pliku, których nikt jeszcze nie zmienił. Każda zmiana tworzy nową wersję, a ta znaku nie ma. */
+/** Projects from a link or file that nobody has changed yet. Every change makes a new version, and that one has no mark. */
 const origin = new WeakMap<Project, From>(), tag = (p: Project, from?: From | null) => { if (from) origin.set(p, from); else origin.delete(p); return p; };
-/** Z którego wczytania pochodzi dana wersja projektu. Cofanie nie rusza odhaczonych części, ale tylko w obrębie jednego biurka: po powrocie do poprzedniego wracają jego własne. */
-const lines = new WeakMap<Project, string>(), across = (now: Project, to: Project): Project => { const l = lines.get(to), p = lines.get(now) === l ? { ...to, progress: now.progress, built: now.built, /* wybór wariantu należy do danych, dla których go policzono */ chosen: signature(now) === signature(to) ? now.chosen : to.chosen } : to; if (l) lines.set(p, l); if (p.progress === to.progress) tag(p, origin.get(to)); return p; }, keep = (from: Project, to: Project) => { const l = lines.get(from); if (l) lines.set(to, l); };
-/** Wersja projektu, dla której powstał układ z `built`, odhaczany teraz albo przed odświeżeniem: droga powrotu do niego. */
+/** Which load a given version of the project comes from. Undo leaves the ticked parts alone, but only within one desk: on returning to the previous desk its own come back. */
+const lines = new WeakMap<Project, string>(), across = (now: Project, to: Project): Project => { const l = lines.get(to), p = lines.get(now) === l ? { ...to, progress: now.progress, built: now.built, /* the choice of variant belongs to the data it was computed for */ chosen: signature(now) === signature(to) ? now.chosen : to.chosen } : to; if (l) lines.set(p, l); if (p.progress === to.progress) tag(p, origin.get(to)); return p; }, keep = (from: Project, to: Project) => { const l = lines.get(from); if (l) lines.set(to, l); };
+/** The version of the project for which the layout from `built` was made, ticked now or before a refresh: the way back to it. */
 let site: Project | null = null;
-/** Odcisk projektu zaraz po otwarciu, do pierwszego policzenia. */
+/** Fingerprint of the project right after opening, until the first computation. */
 let opened: string | null = null;
 const at = (r: SolveResult, layout?: string) => (layout ? r.solutions.findIndex(s => layoutPrint(s) === layout) : -1);
-/** Wariant wybrany przez osobę, potem ten, który budowała, a na końcu najlepszy. */
+/** The variant chosen by the person, then the one being built, and finally the best one. */
 const pick = (r: SolveResult, p: Project) => { const i = at(r, p.chosen); return Math.max(0, i < 0 ? at(r, p.built?.layout) : i); };
-/** turn: numer zlecenia. Odczyt z pamięci kończy się później, więc sprawdza, czy ktoś go w tym czasie nie zastąpił albo nie zatrzymał. */
+/** turn: number of the request. A read from the cache ends later, so it checks whether someone has replaced or stopped it in the meantime. */
 let worker: Worker | null = null, turn = 0;
 export const newId = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 
 const LATE: readonly StepId[] = ['layout', 'parts', 'assembly'];
-/** Bez własnego sprzętu nie ma układu, więc późniejsze kroki wracają do sprzętu. */
+/** Without the user's own devices there is no layout, so later steps go back to devices. */
 const home = (p: Project, step: StepId) => (LATE.includes(step) && !routable(p) ? { step: 'devices', view: 'top' } as const : {});
 const STEPS: readonly StepId[] = ['devices', 'cables', 'desk', 'layout', 'parts', 'assembly'];
-/** Wracamy tam, gdzie ktoś skończył. Bez kabli nie ma czego układać, więc zaczynamy od sprzętu. */
+/** Return to where the person left off. Without cables there is nothing to lay out, so start with devices. */
 const step0: StepId = !saved ? 'devices' : (s => (s && (LATE.includes(s) ? routable(saved) : saved.cables.length || s === 'devices') ? s : routable(saved) ? 'layout' : 'devices'))(STEPS.find(k => k === read('step')));
 const project0 = saved ?? freshProject(); opened = signature(project0); if (saved) tag(saved, stampOf(raw0).from); lines.set(project0, saved ? stampOf(raw0).line : newMark());
 export const useStore = create<State>((set, get) => ({
@@ -69,7 +69,7 @@ export const useStore = create<State>((set, get) => ({
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), moved = q.desk !== s.project.desk; if (q === s.project) return;
-    // przeciąganie i pisanie w jednym polu to jeden krok cofania
+    // dragging and typing in one field are a single undo step
     const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200, fit = moved ? fitDesk(onWall(q), merge ? s.past[s.past.length - 1] : undefined) : null, n = fit?.project ?? q;
     keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now(), ...(fit && (fit.note || merge) ? { msg: fit.note || null } : {}) });
   },
@@ -85,9 +85,9 @@ export const useStore = create<State>((set, get) => ({
     const done = (result: SolveResult) => {
       const now = get().project, found = at(result, now.built?.layout) >= 0, same = signature(now) === sig, lost = opened === sig && !!now.built && !found && !now.built.gone; opened = null;
       if (found && same) site = now;
-      // o brakującym układzie mówimy raz, a po zmianie biurka przez użytkownika wcale: to widać w Montażu
+      // a missing layout is mentioned once, and not at all after the user changes the desk: that can be seen in Assembly
       if (now.built && same && !found !== !!now.built.gone) { const { gone: _, ...b } = now.built, q = tag({ ...now, built: found ? b : { ...b, gone: true as const } }, origin.get(now)); keep(now, q); if (found) site = q; set({ project: q }); }
-      // krok otwarty na poprzednim wyniku mógł znaczyć co innego, więc Montaż wybiera go od nowa
+      // a step opened on the previous result could mean something else, so Assembly chooses it again
       set({ running: false, stepId: null, result, solvedFor: sig, variant: pick(result, now), ...(lost && !get().warn ? { warn: 'moved' } as const : {}) });
     };
     const count = () => {
@@ -105,20 +105,20 @@ export const useStore = create<State>((set, get) => ({
   cancel() { turn++; worker?.terminate(); worker = null; if (get().running) set({ running: false }); },
   choose(i) {
     const s = get(), sol = s.result?.solutions[i]; if (!sol) return; const p = s.project, chosen = layoutPrint(sol);
-    // samo obejrzenie wariantu cudzego projektu nie robi z niego własnej pracy
+    // merely viewing a variant of someone else's project does not make it the user's own work
     if (p.chosen !== chosen && s.solvedFor === signature(p)) { const q = tag({ ...p, chosen }, origin.get(p)); keep(p, q); set({ project: q }); }
     set({ variant: i, sel: null, stepId: null });
   },
   mark(key, field, n) {
     const s = get(), p = s.project, o = p.progress[key] ?? { printed: 0, mounted: 0 }, step = isStep(key), sol = n > 0 && s.solvedFor === signature(p) ? s.result?.solutions[s.variant] : null;
-    // pierwszy krok odhaczony po nowemu kończy sprawę dawnych odhaczeń
+    // the first step ticked the new way settles the matter of old ticks
     const was = step && n > 0 ? Object.fromEntries(Object.entries(p.progress).filter(([k]) => !k.startsWith('krok:')).map(([k, v]) => [k, isOldTick(k, v) ? { ...v, mounted: 0 } : v])) : p.progress, q: Project = { ...p, progress: { ...was, [key]: { ...o, [field]: Math.max(0, n) } } };
-    // budowany układ wskazują kroki, a dopóki żaden nie jest odhaczony, także wydrukowane części
+    // the layout being built is given by the steps and, until one is ticked, also by the printed parts
     if (sol && (step || !Object.entries(p.progress).some(([k, v]) => isStep(k) && v.mounted))) { q.chosen = layoutPrint(sol); q.built = { layout: q.chosen, lean: withGrid(sol, p.rules.minimalGrid).lean }; site = q; }
     keep(p, q); set({ project: q });
   },
   place(id, q, tag = '') {
-    // zablokowana cała trasa nie pasuje do urządzenia w nowym miejscu
+    // a locked whole route does not fit a device in a new place
     const own = new Set(get().project.cables.filter(c => c.from.device === id || c.to.device === id).map(c => c.id));
     get().edit(p => ({ ...p, devices: p.devices.map(d => (d.id === id ? { ...d, ...q } : d)), locks: p.locks.filter(l => l.kind !== 'cable' || !l.cables.some(c => own.has(c))) }), tag && id + tag);
     if (get().step === 'layout') { get().solve(); set({ sel: { t: 'device', id } }); }
@@ -136,15 +136,15 @@ export const useStore = create<State>((set, get) => ({
   },
   clearLocks(cable) { get().edit(p => ({ ...p, locks: cable ? p.locks.filter(l => !l.cables.includes(cable)) : [] })); },
 }));
-/** Blokada trasy ma sens tylko razem z urządzeniami w tych samych miejscach. */
+/** A route lock makes sense only with the devices in the same places. */
 const pinned = (p: Project, s: Solution) => p.devices.map(d => { const q = d.zone === 'under' && !d.pinned ? s.devices.find(x => x.id === d.id) : null; return q ? { ...d, pinned: true, x: q.rect.x, y: q.rect.y, rot: q.rot } : d; });
 
-/** last: wersja, którą widział zapis. rev: znak ostatniego zapisu, który ta karta zna. touched: ta karta coś zmieniła od wczytania. fork: gdy inna karta zapisała inną wersję, nasza czeka na półce pod tym znakiem, aż użytkownik wybierze. */
+/** last: the version the save saw. rev: stamp of the last save this tab knows. touched: this tab has changed something since loading. fork: when another tab saved a different version, ours waits on the shelf under this stamp until the user chooses. */
 let last = project0, lastStep: StepId | null = null, rev = stampOf(raw0).rev, touched = false, fork: string | null = null, left = false;
 let saving: ReturnType<typeof setTimeout> | 0 = 0;
 const later = () => { clearTimeout(saving); saving = setTimeout(flush, 250); };
 const print = (p: Project) => JSON.stringify(readProject(JSON.parse(JSON.stringify(p))));
-/** Czy jest co chronić: nietknięty przykład i puste biurko startowe można zawsze otworzyć od nowa. Nietknięty projekt z linku też nie: obca strona mogłaby takimi wypchnąć z półki pracę użytkownika. */
+/** Whether there is anything to protect: the untouched example and the empty starting desk can always be opened again. Nor is an untouched project from a link: a foreign site could push the user's work off the shelf with such ones. */
 const own = (p: Project) => { if (origin.get(p) === 'link') return false; const s = print({ ...p, chosen: undefined }); return s !== print(sampleProject()) && s !== print(freshProject()); };
 const keepOld = (line: string, p: Project) => { if (!own(p)) return false; const ok = shelve(line, p, origin.get(p)); if (ok === false) useStore.setState({ warn: 'noroom' }); return !!ok; };
 let told = false;
@@ -152,34 +152,34 @@ const stamp = (rev: string) => { const from = origin.get(last); return { rev, li
 function flush() {
   if (!saving) return; clearTimeout(saving); saving = 0;
   if (fork) { keepOld(fork, last); useStore.setState({ warn: 'clash', msg: null }); return; }
-  // karta uśpiona przez przeglądarkę mogła nie dostać wiadomości o nowszym zapisie, więc pytamy pamięć tuż przed swoim
+  // a tab put to sleep by the browser may not have received the message about a newer save, so ask the storage right before our own
   const raw = read('project'); if (raw && stampOf(raw).rev !== rev) { clash(raw); return; }
   const next = newMark(); if (write('project', seal(last, stamp(next)))) rev = next; else if (!told) { told = true; useStore.setState({ warn: 'unsaved', msg: null }); }
 }
-/** Dwie karty zmieniły projekt niezależnie. Zapis zostaje, jaki jest, nasza wersja idzie na półkę, a użytkownik wybiera. */
+/** Two tabs changed the project independently. The save stays as it is, our version goes to the shelf, and the user chooses. */
 function clash(raw: string) {
   clearTimeout(saving); saving = 0; const s = stampOf(raw); if (raw === seal(last, s)) { rev = s.rev; return; }
   fork = newMark(); keepOld(fork, last); useStore.setState({ warn: 'clash', msg: null });
 }
-/** Bierze wersję zapisaną przez inną kartę. */
+/** Takes the version saved by another tab. */
 function adopt(raw: string) {
   const s = stampOf(raw), st = useStore.getState(), line = lines.get(last)!; let p: Project; try { p = tag(readProject(JSON.parse(raw)), s.from); } catch { return false; }
-  // inna karta sama odkłada biurko, z którego wychodzi, i ma jego nowszą wersję
+  // the other tab shelves the desk it leaves by itself and has its newer version
   if (s.line !== line && !shelf().some(k => k.id === line)) keepOld(line, last);
   const same = signature(p) === signature(last), was = last; lines.set(p, s.line); rev = s.rev; touched = false; last = p; if (!same) st.cancel();
   useStore.setState({ project: p, past: [...st.past.slice(-99), was], future: [], tag: '', sel: null, stepId: null, intro: st.intro && !p.cables.length && !ownGear(p).length, ...(s.line !== line ? { result: null, solvedFor: null, variant: 0 } : {}), ...(same && st.result && st.solvedFor === signature(p) ? { variant: pick(st.result, p) } : {}), ...(!p.cables.length && st.step !== 'devices' ? { step: 'devices', view: 'top' } as const : home(p, st.step)), msg: 'Updated with the changes from your other tab.' });
   return true;
 }
-/** Inna karta coś zapisała. Jej wersja powstała z naszej, bo każda karta sprawdza pamięć przed zapisem, więc bez własnych niezapisanych zmian można ją po prostu wziąć. O zamianę całego biurka na inne pytamy, gdy ktoś w tej karcie pracował. */
+/** Another tab saved something. Its version comes from ours, because every tab checks the storage before saving, so without unsaved changes of our own it can simply be taken. Replacing the whole desk with another is asked about when someone was working in this tab. */
 const heard = (raw: string | null) => { if (!raw || fork) return; const s = stampOf(raw); if (s.rev === rev) return; if (!saving && (s.line === lines.get(last) || !touched)) adopt(raw); else clash(raw); };
-/** Odpowiedź na `clash`. Druga wersja zostaje na półce. */
+/** The answer to `clash`. The other version stays on the shelf. */
 export function settle(mine: boolean) {
   const raw = read('project'), line = lines.get(last)!, id = fork; useStore.setState({ warn: null }); if (!id) return;
   if (!mine && raw) { flush(); fork = null; if (adopt(raw)) return; }
-  if (raw) { const s = stampOf(raw); rev = s.rev; try { keepOld(s.line === line ? newMark() : s.line, tag(readProject(JSON.parse(raw)), s.from)); } catch { /* nieczytelnej wersji nie ma jak odłożyć */ } }
+  if (raw) { const s = stampOf(raw); rev = s.rev; try { keepOld(s.line === line ? newMark() : s.line, tag(readProject(JSON.parse(raw)), s.from)); } catch { /* an unreadable version cannot be shelved */ } }
   fork = null; unshelve(id); later(); flush();
 }
-/** Zapis czeka na chwilę spokoju, żeby nie wstrzymywać przeciągania. Zamknięcie lub schowanie karty zapisuje od razu. Zapisuje tylko zmianę projektu, a biurko, z którego wychodzimy, najpierw idzie na półkę. */
+/** Saving waits for a quiet moment so that it does not hold up dragging. Closing or hiding the tab saves at once. It saves only a change of the project, and the desk being left goes to the shelf first. */
 useStore.subscribe(s => {
   if (s.step !== lastStep) { lastStep = s.step; write('step', s.step); }
   if (s.project === last) return; const from = last, line = lines.get(from)!; last = s.project; touched = true; later(); if (line !== lines.get(last)) left = keepOld(line, from);
@@ -188,25 +188,25 @@ if (typeof document !== 'undefined') {
   addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else heard(read('project')); });
   addEventListener('storage', e => { if (e.key === keyOf('project')) heard(e.newValue); });
 }
-/** Poprzednie biurka, bez tego, które jest otwarte. */
+/** Previous desks, without the one that is open. */
 export const earlier = () => { const id = lines.get(useStore.getState().project); return shelf().filter(k => k.id !== id); };
-/** Otwiera biurko z półki. Zwraca nazwy kabli, których nie dało się wczytać. Rzuca, gdy zapis jest nieczytelny. */
-export function reopen(k: Kept) { const lost: string[] = [], p = readProject(k.project, lost), id = newMark(); /* nowy znak, bo w historii cofania mogą być starsze wersje tego biurka */ relabel(k.id, id); useStore.getState().load(p, id, k.from ?? null); return lost; }
+/** Opens a desk from the shelf. Returns the names of cables that could not be read. Throws when the save is unreadable. */
+export function reopen(k: Kept) { const lost: string[] = [], p = readProject(k.project, lost), id = newMark(); /* a new stamp, because the undo history may hold older versions of this desk */ relabel(k.id, id); useStore.getState().load(p, id, k.from ?? null); return lost; }
 
-/** Układ z siatką wybraną w projekcie. Gdy tej drugiej nie ma, zostaje policzona. */
+/** The layout with the grid chosen in the project. When the other one does not exist, the computed one stays. */
 export const withGrid = (s: Solution, lean: boolean): Solution => (s.lean === lean ? s : s.twin ?? s);
 export const useSolution = () => useStore(s => { const v = s.result?.solutions[s.variant]; return v ? withGrid(v, s.project.rules.minimalGrid) : null; });
 export const useStale = () => { const p = useStore(s => s.project), f = useStore(s => s.solvedFor); return f !== null && signature(p) !== f; };
 
-/** Skąd wziąć układ, przy którym ostatnio coś odhaczono: z wariantów na ekranie albo z wcześniejszej wersji biurka. null: już go nie ma. */
+/** Where to take the layout for which something was last ticked: from the variants on the screen or from an earlier version of the desk. null: it no longer exists. */
 const trail = (s: State): number | Project | null => {
   const b = s.project.built; if (!b) return null; const i = s.result && s.solvedFor === signature(s.project) ? at(s.result, b.layout) : -1; if (i >= 0) return i;
   return site && site.built?.layout === b.layout && lines.get(site) === lines.get(s.project) ? site : null;
 };
-/** Układ, na którym wywrócił się widok, nie może wrócić z pamięci po odświeżeniu. */
+/** A layout that crashed the view must not come back from the cache after a refresh. */
 export const dropResult = () => forget(savedAs(useStore.getState().project));
 export const useWayBack = () => useStore(s => trail(s) !== null);
-/** Wraca do budowanego układu. Zmiany biurka zrobione po drodze oddaje Cofnij. */
+/** Returns to the layout being built. Undo restores the desk changes made on the way. */
 export function backToBuilt() {
   const s = useStore.getState(), b = s.project.built, t = trail(s); if (!b || t === null) return;
   if (typeof t === 'number') { s.choose(t); if (s.project.rules.minimalGrid !== b.lean) s.edit(p => ({ ...p, rules: { ...p.rules, minimalGrid: b.lean } })); return; }
@@ -214,20 +214,20 @@ export function backToBuilt() {
   useStore.setState({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, stepId: null }); useStore.getState().solve();
 }
 
-/** Wczytuje przykład i zapamiętuje jego wersję, żeby przeróbek użytkownika nie brać później za stary przykład. */
+/** Loads the example and remembers its version, so that the user's modifications are not later taken for the old example. */
 export const openSample = () => { write('sample', SAMPLE); return useStore.getState().load(sampleProject()); };
 
 export const KEPT = 'Your previous desk is in the Project menu.';
-/** Co powiedzieć o kablach, które odrzucił `readProject`. */
+/** What to say about the cables that `readProject` rejected. */
 export const leftOut = (lost: string[]) => (lost.length ? `Left out ${lost.length === 1 ? 'a cable' : `${lost.length} cables`} with a missing device or port: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? '…' : ''}.` : '');
 
-/** Projekt z linku, przy starcie i po wklejeniu linku w otwartej karcie. true: otwarto inne biurko. */
+/** A project from a link, at start and after a link is pasted in an open tab. true: another desk was opened. */
 async function openLink() {
   const m = location.hash.match(/^#p=(.+)$/), s = useStore.getState(); if (!m) return false;
   history.replaceState(null, '', location.pathname + location.search);
   try {
     const lost: string[] = [], p = await decodeProject(m[1], lost), bare = (q: Project) => print({ ...q, progress: {}, chosen: undefined, built: undefined });
-    // ten sam link otwarty drugi raz: zostają odhaczone części
+    // the same link opened a second time: the ticked parts stay
     if (bare(p) === bare(useStore.getState().project)) { s.set({ intro: false, msg: 'This link holds the desk you already have open.' }); return false; }
     const kept = s.load(p, undefined, 'link'); s.set({ step: routable(p) ? 'layout' : 'devices', view: routable(p) ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
   } catch { s.set({ msg: 'The link is damaged or incomplete. Showing your last project.' }); return false; }
@@ -236,14 +236,14 @@ const solveLate = () => { const s = useStore.getState(); if (LATE.includes(s.ste
 export async function start() {
   const s = useStore.getState();
   addEventListener('hashchange', () => void openLink().then(ok => { if (ok) solveLate(); }));
-  // braki nie wrócą, więc zapisujemy projekt już bez nich i mówimy o tym raz
+  // the missing ones will not come back, so save the project without them and mention it once
   if (lost0.length) { later(); s.set({ msg: leftOut(lost0) }); }
   if (/^#p=./.test(location.hash)) await openLink();
   else if (isOldSample(s.project) && read('sample') !== SAMPLE) {
-    // raz: kto woli stary przykład, ten znajdzie go na półce
+    // once: whoever prefers the old example will find it on the shelf
     const kept = openSample();
     s.set({ msg: `The example desk has a new version.${kept ? ' Your previous one is in the Project menu.' : ''}` });
   }
-  // w krokach z formularzem nic nie liczymy, dopóki ktoś nie poprosi o układ
+  // in the steps with a form nothing is computed until someone asks for a layout
   solveLate();
 }

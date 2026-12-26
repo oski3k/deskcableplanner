@@ -2,9 +2,9 @@ import type { SystemPack } from '../systems/types';
 import type { Project, Solution, SolveResult } from './types';
 import { validate } from './validate';
 
-/** Ostatnia kontrola przed pokazaniem wyniku: warianty z błędem odpadają, a gdy nie ma innych, wynik jest wyraźnie oznaczony. */
+/** The last check before a result is shown: variants with an error are dropped, and if there are no others, the result is clearly marked. */
 export function checked(pr: Project, r: SolveResult, pack: SystemPack): SolveResult {
-  // zły wariant z drugą siatką znika, a układ zostaje z tą, która jest dobra
+  // a bad variant with the other grid disappears, and the layout keeps the one that is good
   const sound = (s: Solution): Solution => (s.twin && validate(pr, s.twin, pack).length ? { ...s, twin: null } : s);
   const l = r.solutions.map(s => ({ s, e: validate(pr, s, pack) })), good = l.filter(q => !q.e.length);
   if (good.length || !l.length) return { ...r, solutions: good.map(q => sound(q.s)) };

@@ -14,12 +14,12 @@ const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fil
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
 
-/** Największy projekt, jaki czytamy z pliku lub linku, w bajtach. Prawdziwe mają kilkadziesiąt tysięcy. */
+/** The largest project read from a file or link, in bytes. Real ones have tens of thousands. */
 export const LIMIT = 2e6;
-/** Każdy punkt pośredni to dla silnika osobna warstwa siatki, około 2 MB pamięci. */
+/** Every waypoint is a separate grid layer for the engine, about 2 MB of memory. */
 const VIA = 50;
 
-/** Czyta projekt z pliku lub linku. Braki uzupełnia wartościami domyślnymi, śmieci odrzuca. Do `lost` dopisuje nazwy kabli, które wskazywały na nieistniejący sprzęt lub port. */
+/** Reads a project from a file or link. Fills gaps with defaults and rejects garbage. Adds to `lost` the names of cables that pointed at a device or port that does not exist. */
 export function readProject(raw: unknown, lost: string[] = []): Project {
   const q = obj(raw), b = emptyProject(), d = obj(q.desk), r = obj(q.rules), p = obj(q.printer), n = obj(d.notch);
   if (!q.desk || !Array.isArray(q.devices)) throw new Error('format');
@@ -37,14 +37,14 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
   const cells = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, max).filter(inGrid).map(q => [q[0], q[1]] as const) : []);
   const plug = (v: unknown) => { const o = obj(v); return { w: num(o.w, 12, 2, 100), h: num(o.h, 10, 2, 100), l: num(o.l, 30, 5, 150) }; }, end = (v: unknown) => { const o = obj(v); return { device: str(o.device, ''), port: str(o.port, ''), ...(o.kept === true ? { kept: true as const } : {}) }; };
   const all = arr(q.cables).map((v, i): Cable => ({ id: uid(v.id, `c${i}`), name: str(v.name, `#${i + 1}`), kind: one(v.kind, kind, 'data'), from: end(v.from), to: end(v.to), diameter: num(v.diameter, 5, 1, 60), minBend: num(v.minBend, 20, 0, 500), ...(v.bendKnown === true ? { bendKnown: true } : {}), plugA: plug(v.plugA), plugB: plug(v.plugB), owned: typeof v.owned === 'number' ? num(v.owned, 0, 0) : null, way: one(v.way, ['auto', 'free'], 'auto'), color: /^#[0-9a-f]{6}$/i.test(str(v.color, '')) ? str(v.color, '') : '#1f7fc4', via: cells(v.via, VIA), ...(typeof v.solo === 'boolean' ? { solo: v.solo } : {}) }));
-  // kabel bez jednego końca wywraca kroki, które szukają jego sprzętu, a naprawić go nie ma jak
+  // a cable without one end crashes the steps that look for its device, and there is no way to repair it
   const plugs = new Set(devices.flatMap(d => d.ports.map(o => JSON.stringify([d.id, o.id])))), whole = (c: Cable) => [c.from, c.to].every(e => plugs.has(JSON.stringify([e.device, e.port]))), cables = all.filter(whole); lost.push(...all.filter(c => !whole(c)).map(c => c.name));
   const known = new Set(cables.map(c => c.id)), gear = new Set(devices.map(d => d.id));
   const names = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((c): c is string => known.has(c)))] : []), tied = new Map(arr(q.bundles).map(v => [str(v.device, ''), names(v.cables)]));
   const rect = (v: Record<string, unknown>) => ({ x: num(v.x, 0), y: num(v.y, 0), w: num(v.w, 50, 1, 6000), d: num(v.d, 50, 1, 6000) });
   const prog: Project['progress'] = {}; for (const [k, v] of Object.entries(obj(q.progress)).slice(0, 2000)) { const o = obj(v); prog[k] = { printed: num(o.printed, 0, 0, 1e4), mounted: num(o.mounted, 0, 0, 1e4) }; }
   const print = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-z]{1,16}$/.test(v), built = obj(q.built);
-  // starsze zapisy mogły zostawić gniazdko pod blatem po zmianie jego głębokości
+  // older saves may have left an outlet under the desktop after its depth was changed
   const project = onWall({
     version: 2, name: str(q.name, b.name), system,
     desk: { width, depth, thickness: num(d.thickness, 25, 5, 100), shape: one(d.shape, ['rect', 'L'], 'rect'), notch: { side: one(n.side, ['left', 'right'], 'left'), w: num(n.w, 700, 0, 3900), d: num(n.d, 300, 0, 2900) },
@@ -52,10 +52,10 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
       wallGap: num(d.wallGap, 50, 0, 1000), sitStand: d.sitStand === true, heightMin: num(d.heightMin, 740, 300, 1500), heightMax: num(d.heightMax, 740, 300, 1500), alignX: one(d.alignX, ['left', 'center', 'right'], 'center'), alignY: one(d.alignY, ['front', 'center', 'back'], 'center'), seat: d.seat && typeof d.seat === 'object' ? { x: num(obj(d.seat).x, 700, -3000, 7000), y: num(obj(d.seat).y, -250, -3000, 6000) } : null },
     removed: Array.isArray(q.removed) ? q.removed.filter((v): v is string => typeof v === 'string' && /^\d+,\d+$/.test(v)).slice(0, 20000) : [],
     obstacles: arr(q.obstacles).map((v, i) => ({ ...rect(v), id: uid(v.id, `o${i}`), name: str(v.name, `#${i + 1}`), kind: one(v.kind, ['leg', 'beam', 'drawer', 'mechanism', 'other'], 'other'), margin: num(v.margin, 10, 0, 300), h: num(v.h, 50, 1, 2000) })),
-    devices, cables, bundles: [...tied].filter(([d, l]) => gear.has(d) && l.length > 1).map(([device, l]) => ({ device, cables: l })), avoid: arr(q.avoid).map((v, i) => ({ ...rect(v), id: uid(v.id, `z${i}`), name: str(v.name, `#${i + 1}`), cables: names(v.cables), was: Array.isArray(v.cables) && v.cables.length > 0 })).filter(z => !z.was || z.cables.length /* pusta lista znaczy: wszystkie kable */).map(({ was: _, ...z }) => z),
+    devices, cables, bundles: [...tied].filter(([d, l]) => gear.has(d) && l.length > 1).map(([device, l]) => ({ device, cables: l })), avoid: arr(q.avoid).map((v, i) => ({ ...rect(v), id: uid(v.id, `z${i}`), name: str(v.name, `#${i + 1}`), cables: names(v.cables), was: Array.isArray(v.cables) && v.cables.length > 0 })).filter(z => !z.was || z.cables.length /* an empty list means: all cables */).map(({ was: _, ...z }) => z),
     rules: { mode: one(r.mode, ['smart', 'auto', 'together', 'separate'], b.rules.mode), maxFill: num(r.maxFill, 0.6, 0.1, 1), spare: num(r.spare, 0.2, 0, 0.8), separatePower: r.separatePower !== false, pairs: arr(r.pairs).map(v => ({ a: str(v.a, ''), b: str(v.b, ''), rule: one(v.rule, ['together', 'apart'], 'apart') })).filter(v => known.has(v.a) && known.has(v.b)), preference: one(r.preference, ['tidy', 'shortest', 'bends', 'filament', 'easy'], 'tidy'), slack: num(r.slack, 100, 0, 2000), maxHeight: num(r.maxHeight, 30, 12, 72), minimalGrid: r.minimalGrid === true, hide: r.hide !== false },
     printer: { id: str(p.id, 'custom'), name: str(p.name, 'Custom'), x: num(p.x, 220, 20, 2000), y: num(p.y, 220, 20, 2000), z: num(p.z, 220, 10, 2000), margin: num(p.margin, 2, 0, 50), diagonal: p.diagonal === true },
-    locks: arr(q.locks).map((v, i) => ({ id: uid(v.id, `l${i}`), kind: one(v.kind, ['cable', 'run'], 'run'), cables: names(v.cables), cells: cells(v.cells, nx * ny), w: num(v.w, 1, 1, 4), all: Array.isArray(v.cells) ? v.cells.length : 0 })).filter(l => l.cells.length && l.cells.length === l.all /* trasa z dziurą nie jest trasą */ && l.cables.length).map(({ all: _, ...l }) => l),
+    locks: arr(q.locks).map((v, i) => ({ id: uid(v.id, `l${i}`), kind: one(v.kind, ['cable', 'run'], 'run'), cables: names(v.cables), cells: cells(v.cells, nx * ny), w: num(v.w, 1, 1, 4), all: Array.isArray(v.cells) ? v.cells.length : 0 })).filter(l => l.cells.length && l.cells.length === l.all /* a route with a gap is not a route */ && l.cables.length).map(({ all: _, ...l }) => l),
     progress: prog, ...(print(q.chosen) ? { chosen: q.chosen } : {}), ...(print(built.layout) ? { built: { layout: built.layout, lean: built.lean === true, ...(built.gone === true ? { gone: true as const } : {}) } } : {}),
   });
   return q.version === 2 ? project : inEnglish(project);
@@ -63,14 +63,14 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
 
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-/** Podaje dane małymi kawałkami i przerywa po `max` bajtach: krótki, złośliwy link potrafi rozwinąć się do setek megabajtów. */
+/** Feeds the data in small pieces and stops after `max` bytes: a short malicious link can expand to hundreds of megabytes. */
 async function pipe(u: Uint8Array, t: CompressionStream | DecompressionStream, max = Infinity) {
   let at = 0; const src = new ReadableStream<Uint8Array>({ pull(c) { if (at >= u.length) c.close(); else { c.enqueue(u.slice(at, at + 1024)); at += 1024; } } }, { highWaterMark: 0 });
   const out = src.pipeThrough(t as unknown as ReadableWritablePair<Uint8Array, Uint8Array>).getReader(), parts: Uint8Array[] = []; let n = 0;
   for (;;) { const { done, value } = await out.read(); if (done) break; parts.push(value); if ((n += value.length) > max) { void out.cancel().catch(() => {}); throw new Error('size'); } }
   const all = new Uint8Array(n); n = 0; for (const p of parts) { all.set(p, n); n += p.length; } return all;
 }
-/** Cały projekt mieści się w części linku po #, która nie trafia na serwer. */
+/** The whole project fits in the part of the link after #, which is not sent to the server. */
 export const encodeProject = async (p: Project) => b64(await pipe(new TextEncoder().encode(JSON.stringify(p)), new CompressionStream('deflate-raw')));
 export async function decodeProject(s: string, lost?: string[]): Promise<Project> {
   if (s.length > LIMIT) throw new Error('size');

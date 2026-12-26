@@ -1,25 +1,29 @@
+# Dependencies and build output
 node_modules
 dist
-.DS_Store
-*.log
-.vite
 coverage
+.vite
+*.log
+.DS_Store
 
-# Oryginalne pliki MultiBuild do pomiarów: tylko lokalnie, nigdy w repozytorium.
-pliki-multibuild/*
-!pliki-multibuild/CZYTAJ.md
-# Żadnych modeli 3D poza własnymi z zestaw-probny/.
+# Original MultiBuild files for measuring: local only, never in the repository
+multibuild-files/*
+!multibuild-files/README.md
+
+# No 3D models except our own gauges in test-set/
 *.3mf
 *.step
 *.stp
 *.stl
-!zestaw-probny/*.stl
+!test-set/*.stl
 
-# Wynik npm run moje-biurko
-moje-biurko/projekt.*
+# Your own desk: private data and the output of `npm run my-desk`
+my-desk/*
+!my-desk/README.md
+!my-desk/template.json
 
-# Graf wiedzy graphify: lokalny, odtwarzany poleceniem graphify update .
+# Local knowledge graph, rebuilt with `graphify update .`
 graphify-out/
 
-# Kopie robocze innych sesji
+# Working copies of other sessions
 .claude/worktrees/

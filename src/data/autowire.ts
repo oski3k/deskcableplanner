@@ -3,23 +3,23 @@ import type { Cable, Device, Port, Project } from '../engine/types';
 import { cableTemplate, connect, freeOutlets, guessCable, isMains, withOutlets } from './connect';
 
 
-/** Od czego najpierw prowadzić obraz, dźwięk i USB. Stacja przed laptopem, bo to ona ma wyjścia na biurko. */
+/** Where video, audio and USB should come from first. The dock goes before the laptop, because its outputs are the ones meant for the desk. */
 export const SOURCES = ['pc-floor', 'pc-desk', 'pc-under', 'dock', 'laptop'];
-/** Klawiatur, myszy i słuchawek tu nie ma: często są bezprzewodowe, więc aplikacja nie zakłada kabla. */
+/** Keyboards, mice and headphones are not here: they are often wireless, so the app does not assume a cable. */
 export const USB = ['webcam', 'mic', 'printer'], SOUND = ['speaker', 'soundbar', 'subwoofer'];
 const joins = (c: Cable, a: string, b: string) => (c.from.device === a && c.to.device === b) || (c.from.device === b && c.to.device === a);
 
-/** Powiększa listwę (albo gniazdko) o jedno gniazdo. */
+/** Adds one socket to a power strip (or a wall outlet). */
 function grown(p: Project, d: Device): Project {
   const n = d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length + 1;
   return { ...p, devices: p.devices.map(o => (o.id === d.id ? withOutlets(p, d, n) : o)) };
 }
 
-/** added: nowe kable; moved: ile z nich zastąpiło kable od stacji bez komputera; notes: co aplikacja założyła albo czego zabrakło */
+/** added: new cables; moved: how many of them replaced cables from a dock without a computer; notes: what the app assumed or could not find */
 export interface Wired { project: Project; added: string[]; moved: number; notes: string[] }
 /**
- * Podpina to, co da się ustalić z listy sprzętu: zasilanie, obraz, stację z laptopem, dźwięk, urządzenia USB i sieć.
- * `only` ogranicza pracę do kabli jednego urządzenia. Długości zostają nieznane, wpisuje je użytkownik.
+ * Connects whatever can be worked out from the device list: power, video, a dock with its laptop, audio, USB devices and network.
+ * `only` limits the work to the cables of one device. Lengths stay unknown until the user enters them.
  */
 export function autowire(p0: Project, only?: string): Wired {
   let p = p0, moved = 0; const added: string[] = [], notes: string[] = [], say = (n: string) => { if (!notes.some(q => q === n)) notes.push(n); };
@@ -33,10 +33,10 @@ export function autowire(p0: Project, only?: string): Wired {
   };
   const rank = (id: string) => { const i = SOURCES.indexOf(dev(id).template); return i < 0 ? SOURCES.length : i; };
 
-  // laptop ze stacją, zanim stacja zacznie uchodzić za niepodłączoną
+  // a laptop with a dock, before the dock starts to count as unconnected
   for (const l of all(d => d.template === 'laptop')) for (const s of all(d => d.template === 'dock')) if (ours(l, s) && !p.cables.some(c => joins(c, l, s)) && free(s, 'data', 'out', /laptop/i).length && free(l, 'data', 'in', /USB-?C/i).length) join(s, l);
 
-  // obraz: każdy monitor bez kabla dostaje pierwsze wolne wyjście
+  // video: every monitor without a cable gets the first free output
   const laptops = all(d => d.template === 'laptop'), idle = (id: string) => dev(id).template === 'dock' && !laptops.length && free(id, 'data', 'out', /laptop/i).length > 0;
   const feeds = all(d => has(d, 'video', 'out')).filter(id => !idle(id)).sort((a, b) => rank(a) - rank(b));
   for (const m of all(d => has(d, 'video', 'in'))) {
@@ -49,13 +49,13 @@ export function autowire(p0: Project, only?: string): Wired {
     if (dock) { moved++; say(`No laptop is connected to “${dock.name}”, so the monitors now go straight to “${dev(s).name}”. Delete the dock if you no longer need it.`); }
   }
 
-  // stacja przed laptopem; stacja bez laptopa niczego nie obsłuży
+  // the dock before the laptop; a dock without a laptop cannot drive anything
   const host = (kind: Port['kind'], dir: 'in' | 'out', name?: RegExp) => all(d => SOURCES.includes(d.template)).filter(id => !idle(id) && free(id, kind, dir, name).length).sort((a, b) => rank(a) - rank(b));
-  // gdy sprzęt ma zwykłe USB, jego USB-C zostaje dla stacji i monitorów
+  // when a device has plain USB, its USB-C stays free for docks and monitors
   const usb = () => host('data', 'out', /USB/i).filter(id => free(id, 'data', 'out', /USB(?!-?C)/i).length || !dev(id).ports.some(o => o.kind === 'data' && o.dir !== 'in' && /USB(?!-?C)/i.test(o.name)));
   for (const h of all(d => d.template === 'hub')) { const s = usb().find(id => ours(id, h)); if (s && free(h, 'data', 'in').length) join(s, h); }
   for (const u of all(d => USB.includes(d.template))) if (free(u, 'data', 'in').length) { const s = [...usb(), ...all(d => d.template === 'hub').filter(id => free(id, 'data', 'out').length)].find(id => ours(id, u)); if (s) join(s, u); }
-  // dźwięk: głośnik z dźwiękiem z komputera podaje go drugiemu, więc para ma jeden kabel od komputera i jeden między sobą
+  // audio: a speaker that gets sound from the computer passes it to the other one, so a pair has one cable from the computer and one between the speakers
   const heard = (id: string) => p.cables.some(c => c.kind === 'audio' && c.to.device === id), pair = (id: string) => p.cables.some(c => c.kind === 'audio' && [c.from.device, c.to.device].includes(id) && [c.from.device, c.to.device].every(e => dev(e).template === 'speaker'));
   const feeding = (id: string) => p.cables.some(c => c.kind === 'audio' && c.from.device === id);
   for (const h of SOUND.flatMap(k => all(d => d.template === k)).sort((a, b) => Number(feeding(b)) - Number(feeding(a)))) {
@@ -71,7 +71,7 @@ export function autowire(p0: Project, only?: string): Wired {
   const wired = (id: string) => p.cables.some(c => [c.from, c.to].some(e => e.device === id && /LAN|WAN/i.test(dev(id).ports.find(o => o.id === e.port)?.name ?? '')));
   for (const c of [...host('data', 'in', /LAN/i), ...all(d => d.template === 'nas' || d.template === 'console').filter(id => free(id, 'data', 'in', /LAN/i).length)]) { if (wired(c)) continue; const n = nets(/^LAN/i).find(id => ours(id, c)); if (n) join(n, c); }
 
-  // prąd na końcu: listwa ze ściany, laptop z zasilacza, reszta z wolnych gniazd, najpierw na listwie
+  // power last: the strip from the wall, the laptop from its power brick, the rest from free sockets, the strip first
   const fed = (id: string) => p.cables.some(c => (c.kind === 'power' && c.to.device === id) || (dev(id).template === 'laptop' && ['charger', 'dock', 'psu'].some(k => all(d => d.template === k).some(s => joins(c, id, s)))));
   const lacks = (id: string) => !fed(id) && free(id, 'power', 'in').length > 0;
   for (const s of all(d => d.strip)) if (lacks(s)) {
@@ -86,9 +86,9 @@ export function autowire(p0: Project, only?: string): Wired {
     const s = all(d => d.template === 'charger').find(id => free(id, 'power', 'out').length);
     if (s) { if (ours(l, s)) join(s, l); } else if (ours(l)) say(`“${dev(l).name}” needs a USB charger. Add one in the Devices step, then connect the cables again.`);
   }
-  // stacja, do której nic nie jest podłączone, nie potrzebuje prądu
+  // a dock with nothing connected to it needs no power
   for (const d of all(q => !q.strip && q.template !== 'laptop' && q.template !== 'tablet' && !isMains(q))) if (lacks(d) && !idle(d)) {
-    // jedna zasada: gdy jest listwa, sprzęt idzie w nią, a pełna listwa rośnie; gniazdko w ścianie tylko bez listwy
+    // one rule: if there is a strip, devices plug into it, and a full strip grows; a wall outlet is used only when there is no strip
     const strips = all(q => q.strip), mains = strips.length ? strips : all(q => isMains(q)), s = mains.find(id => freeOutlets(p, dev(id)).length), t = s ?? mains[0];
     if (!t) { if (ours(d)) say('There is no power strip or outlet, so there is nowhere to take power from.'); continue; }
     if (!ours(d, t)) continue;

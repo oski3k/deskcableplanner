@@ -11,17 +11,17 @@ import type { SystemPack } from '../systems/types';
 import type { Proj } from './projection';
 export const PORT_COLORS = { power: '#d8381c', data: '#1467cf', video: '#6a3fd0', audio: '#b98a00' };
 export interface DrawingProps {
-  pr: Project; pack: SystemPack; sol: Solution | null; /** układ, z którego bierzemy tylko miejsca sprzętu, gdy kanałów nie rysujemy */ at?: Pick<Solution, 'devices'> | null; q: Proj;
-  /** milimetry blatu na jeden piksel: napisy i kreski mają stały rozmiar na ekranie */
+  pr: Project; pack: SystemPack; sol: Solution | null; /** the layout that only device positions are taken from when the channels are not drawn */ at?: Pick<Solution, 'devices'> | null; q: Proj;
+  /** millimetres of the desktop per pixel: labels and lines have a constant size on the screen */
   k: number;
-  /** pod rysunkiem leży zdjęcie z modelu, więc rysujemy tylko opisy i pola do klikania */
+  /** a picture of the model lies under the drawing, so only labels and clickable areas are drawn */
   photo: boolean;
-  /** wydruk: wybrany kabel rysujemy na zdjęciu; numery części omijają wybrany kabel i na ekranie, i na papierze */ ink?: boolean; /** kadr wydruku; numery części muszą się w nim zmieścić */ area?: Box; /** otwory na łączniki zaznaczone kółkami; bez podania: wszędzie poza krokiem z pokrywami */ rings?: boolean;
-  ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null; from?: string | null; /** krok Kable: urządzenie, którego kable są teraz na liście */ focus?: string | null; /** tylko te kable, reszty nie ma na rysunku */ only?: Set<string> | null;
-  /** desk: wymiary blatu; mesh: pola siatki do edycji; ports, rats: łączenie kabli; names: podpisy urządzeń; marks: obrysy i numery części; ghosts: sprzęt z drugiej strony blatu */
-  /** układ nie nadąża za projektem, więc sprzęt stoi tam, gdzie go przesunięto */ loose?: boolean;
+  /** print: the selected cable is drawn on the picture; part numbers avoid the selected cable both on the screen and on paper */ ink?: boolean; /** the print frame; part numbers must fit inside it */ area?: Box; /** connector holes marked with circles; when not given: everywhere except the step with the lids */ rings?: boolean;
+  ids?: Set<string>; cable?: string | null; device?: string | null; other?: string | null; from?: string | null; /** the Cables step: the device whose cables are on the list now */ focus?: string | null; /** only these cables, the rest are not in the drawing */ only?: Set<string> | null;
+  /** desk: dimensions of the desktop; mesh: grid cells for editing; ports, rats: connecting cables; names: device labels; marks: outlines and numbers of parts; ghosts: devices on the other side of the desktop */
+  /** the layout is behind the project, so the devices stand where they were moved */ loose?: boolean;
   desk?: boolean; mesh?: boolean; ports?: boolean; rats?: boolean; names?: boolean; marks?: boolean; ghosts?: boolean; ruler?: boolean;
-  /** wybrany sprzęt można obracać uchwytem */ spin?: boolean; /** kąt pokazywany w trakcie obracania */ angle?: string | null; /** części sprzętu, które na siebie wchodzą */ bad?: Pt[][]; /** gdzie siedzi osoba przy biurku */ seat?: { x: number; y: number } | null;
+  /** the selected device can be rotated by its handle */ spin?: boolean; /** the angle shown while rotating */ angle?: string | null; /** the parts of devices that overlap */ bad?: Pt[][]; /** where the person at the desk sits */ seat?: { x: number; y: number } | null;
   inch?: boolean; len: (mm: number) => string; children?: ReactNode;
 }
 const f1 = (v: number) => v.toFixed(1);
@@ -29,37 +29,37 @@ export const line = (p: readonly (readonly [number, number, ...number[]])[], q: 
 export const deskPath = (pr: Project, q: Proj) => { const D = pr.desk, n = notchRect(pr), W = D.width, H = D.depth; return line(!n ? [[0, 0], [W, 0], [W, H], [0, H]] : D.notch.side === 'left' ? [[n.w, 0], [W, 0], [W, H], [0, H], [0, n.d], [n.w, n.d]] : [[0, 0], [n.x, 0], [n.x, n.d], [W, n.d], [W, H], [0, H]], q) + 'z'; };
 const cellRect = (g: Grid, i: number, j: number, w = 1): Rect => ({ x: g.ox + i * g.p, y: g.oy + j * g.p, w: w * g.p, d: w * g.p });
 const blob = (cells: readonly Cell[], g: Grid, q: Proj) => cells.map(([i, j]) => { const r = q.r(cellRect(g, i, j)); return `M${f1(r.x)} ${f1(r.y)}h${f1(r.width)}v${f1(r.height)}h${f1(-r.width)}z`; }).join('');
-/** Obrys grupy pól: krawędzie, których pole nie dzieli z sąsiadem. */
+/** Outline of a group of cells: the edges a cell does not share with a neighbour. */
 const edges = (cells: readonly Cell[], g: Grid, q: Proj) => { const h = new Set(cells.map(String)), X = (i: number) => g.ox + i * g.p, Y = (j: number) => g.oy + j * g.p; let s = ''; for (const [i, j] of cells) { if (!h.has(`${i - 1},${j}`)) s += line([[X(i), Y(j)], [X(i), Y(j + 1)]], q); if (!h.has(`${i + 1},${j}`)) s += line([[X(i + 1), Y(j)], [X(i + 1), Y(j + 1)]], q); if (!h.has(`${i},${j - 1}`)) s += line([[X(i), Y(j)], [X(i + 1), Y(j)]], q); if (!h.has(`${i},${j + 1}`)) s += line([[X(i), Y(j + 1)], [X(i + 1), Y(j + 1)]], q); } return s; };
 const Cells = memo(function Cells({ g, q, sol, mesh }: { g: Grid; q: Proj; sol: Solution | null; mesh: boolean }) {
   const d = useMemo(() => { const ok: Cell[] = [], off: Cell[] = [], has = sol ? new Set(sol.cells.map(String)) : null; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const v = g.s[j * g.nx + i]; if (v === OK && (!has || has.has(`${i},${j}`))) ok.push([i, j]); else if (v === REMOVED || (v === OBSTACLE && !mesh)) off.push([i, j]); } return { ok: blob(ok, g, q), off: blob(off, g, q) }; }, [g, q, sol, mesh]);
   return <>{!mesh && <path className="cell" d={d.ok} />}<path className="cell-off" d={d.off} /></>;
 });
-/** Etykieta: biała na zdjęciu, czarna dla wybranego kabla. Szerokość liczona z liczby znaków. */
+/** A label: white on the picture, black for the selected cable. The width is computed from the number of characters. */
 const chipW = (s: string, size: number, mono: boolean) => s.length * size * (mono ? 0.6 : 0.56) + size * 0.95;
 export function Chip({ x, y, s, k, size = 12.5, dark, mono = true, style }: { x: number; y: number; s: string; k: number; size?: number; dark?: boolean; mono?: boolean; style?: CSSProperties }) {
   const f = size * k, w = chipW(s, f, mono); return <g className={`chip${dark ? ' dark' : ''}`} style={style}><rect x={x - w / 2} y={y - f * 0.85} width={w} height={f * 1.7} rx={f * 0.22} /><text className={mono ? 'num' : ''} x={x} y={y} fontSize={f}>{s}</text></g>;
 }
-/** Numer części. Gdy stoi obok niej, prowadzi do niej linia z kropką na końcu. */
+/** A part number. When it stands next to the part, a line with a dot at the end leads to it. */
 const TAG = 12, SMALL = 10;
 function Lead({ o, k }: { o: Placed; k: number }) {
   if (!o.line) return null; const l = `M${o.line.map(f1).join(' ')}`; return <g><path className="lead case" d={l} /><path className="lead" d={l} /><circle className="lead-end" cx={o.line[2]} cy={o.line[3]} r={2.6 * k} /></g>;
 }
-/** Podpisy krawędzi biurka tam, gdzie nie ma miarki: na telefonie rysunek jest obrócony, a kadr bywa przycięty, więc strzałki mówią, w którą stronę jest dana krawędź. */
+/** Labels of the desk edges where there is no ruler: on a phone the drawing is rotated and the frame may be cropped, so arrows tell in which direction an edge is. */
 export const Sides = ({ turn, bottom }: { turn: boolean; bottom: boolean }) => { const [a, b] = bottom ? ['right side', 'left side'] : ['left side', 'right side']; return <div className={`sides${turn ? ' turn' : ''}`}><span>{a}</span><span>{b}</span><span>{turn ? 'front edge' : 'front, you sit here'}</span>{turn && <span>rear edge</span>}</div>; };
-/** Linia wymiarowa między dwoma punktami blatu. */
-function Dim({ a, b, s, q, k, at = 0.5, under }: { a: [number, number]; b: [number, number]; s: string; q: Proj; k: number; at?: number; /** gdy napis się nie mieści na linii, staje pod nią, nie nad */ under?: boolean }) {
+/** A dimension line between two points of the desktop. */
+function Dim({ a, b, s, q, k, at = 0.5, under }: { a: [number, number]; b: [number, number]; s: string; q: Proj; k: number; at?: number; /** when the text does not fit on the line, it goes below it, not above */ under?: boolean }) {
   const [x0, y0] = q.p(...a), [x1, y1] = q.p(...b), L = Math.hypot(x1 - x0, y1 - y0); if (L < 4 * k) return null; const nx = -(y1 - y0) / L * 5 * k, ny = (x1 - x0) / L * 5 * k, size = 12.5, w = chipW(s, size * k, true), flat = Math.abs(x1 - x0) > Math.abs(y1 - y0), tight = flat ? L < w + 8 * k : L < 34 * k, cx = x0 + (x1 - x0) * at, cy = y0 + (y1 - y0) * at;
   return <g className="dim"><path d={`M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}M${f1(x0 - nx)} ${f1(y0 - ny)}l${f1(2 * nx)} ${f1(2 * ny)}M${f1(x1 - nx)} ${f1(y1 - ny)}l${f1(2 * nx)} ${f1(2 * ny)}`} /><Chip x={cx + (tight && !flat ? w / 2 + 8 * k : 0)} y={cy - (tight && flat ? (under ? -17 : 17) * k : 0)} s={s} k={k} size={size} /></g>;
 }
 const Corners = ({ r, k }: { r: { x: number; y: number; width: number; height: number }; k: number }) => { const g = 5 * k, c = Math.min(16 * k, r.width / 2 + g, r.height / 2 + g), x0 = r.x - g, y0 = r.y - g, x1 = r.x + r.width + g, y1 = r.y + r.height + g, d = `M${x0} ${y0 + c}V${y0}H${x0 + c}M${x1 - c} ${y0}H${x1}V${y0 + c}M${x1} ${y1 - c}V${y1}H${x1 - c}M${x0 + c} ${y1}H${x0}V${y1 - c}`; return <g className="corners"><path d={d} /><path d={d} /></g>; };
-/** Narożniki wokół obróconego sprzętu: w rogach jego obrysu, a nie prostokąta, który go obejmuje. */
+/** Corners around a rotated device: at the corners of its outline, not of the rectangle around it. */
 function Slanted({ d, a, q, k }: { d: Device; a: PlacedDevice; q: Proj; k: number }) {
   const o = outline(d, a.rect, a.rot, 5 * k).map(v => q.p(v[0], v[1])), n = o.length;
   const to = (a: number[], b: number[]) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(16 * k, L / 2) / L; return `${f1(a[0] + (b[0] - a[0]) * t)} ${f1(a[1] + (b[1] - a[1]) * t)}`; }, l = o.map((v, i) => `M${to(v, o[(i + n - 1) % n])}L${f1(v[0])} ${f1(v[1])}L${to(v, o[(i + 1) % n])}`).join('');
   return <g className="corners"><path d={l} /><path d={l} /></g>;
 }
-/** Podpisy nad blatem z cienką kreską do urządzenia, rozsunięte tak, żeby się nie nakładały. Gniazdko w ścianie ma podpis obok siebie, a gdy przecięłaby go kreska, nad sobą. */
+/** Labels above the desktop with a thin line to the device, spread out so that they do not overlap. A wall outlet has its label next to it or, when a line would cross it, above. */
 function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean; at: [number, number]; r: { x: number; y: number; width: number; height: number } }[]; q: Proj; k: number }) {
   if (q.turn) return null; const f = 13 * k, len = (n: string) => n.length * f * 0.56, wide = (n: string) => len(n) + 14 * k, l = list.filter(o => !o.wall).map(o => ({ ...o, w: wide(o.name), x: o.at[0] })).sort((a, b) => a.x - b.x);
   for (let n = 0; n < 24; n++) for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], gap = b.x - a.x - (a.w + b.w) / 2; if (gap < 0) { a.x += gap / 2; b.x -= gap / 2; } }
@@ -68,7 +68,7 @@ function Names({ list, q, k }: { list: { id: string; name: string; wall: boolean
     const clear = (s: { x: number; y: number }) => !l.some(b => b.at[0] > s.x - 5 * k && b.at[0] < s.x + w + 5 * k) && !all.some(b => b.id !== o.id && b.r.x < s.x + w + 5 * k && b.r.x + b.r.width > s.x - 5 * k);
     return { ...o, ...(spots.find(clear) ?? spots[0]) };
   });
-  // gdy podpisy ścienne sięgają pod górne, kreski idą prosto aż ponad nie i dopiero tam skręcają
+  // when the wall labels reach under the top ones, the lines go straight up above them and only turn there
   const hit = walls.some(o => l.some(b => b.x + b.w / 2 > Math.min(o.x, o.r.x) - 8 * k && b.x - b.w / 2 < o.x + wide(o.name))), knee = hit ? Math.min(-13 * k, ...walls.map(o => Math.min(o.y - f * 0.7, o.r.y) - 3 * k)) : -13 * k, y = hit ? knee - 24 * k : -26 * k;
   return <g className="names">{l.map(o => <g key={o.id}><path d={`M${f1(o.at[0])} ${f1(o.at[1])}V${f1(knee)}L${f1(o.x)} ${f1(y + 10 * k)}`} /><circle cx={o.at[0]} cy={o.at[1]} r={3 * k} /><text x={o.x} y={y} fontSize={f}>{o.name}</text></g>)}{walls.map(o => <text key={o.id} className="end" x={o.x} y={o.y} fontSize={f}>{o.name}</text>)}</g>;
 }
@@ -76,27 +76,27 @@ function Ruler({ q, k, pr, pack, inch }: { q: Proj; k: number; pr: Project; pack
   const u = inch ? 25.4 : 1, D = pr.desk, sizes = inch ? [2, 5, 10, 20, 50] : [50, 100, 200, 500, 1000], big = (sizes.find(v => v * u / k >= 58) ?? sizes[sizes.length - 1]) * u, mid = big / 2, small = inch ? u : pack.pitch, f = 11.5 * k, y0 = q.H + 9 * k, x0 = q.W + 9 * k, W = D.width, H = D.depth, is = (v: number, m: number) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
   const list = (L: number, m: number) => Array.from({ length: Math.floor(L / m + 1e-6) + 1 }, (_, i) => i * m), fine = small / k >= 3.6 ? small : mid; let d = '';
   for (const v of list(W, fine)) d += `M${f1(q.p(v, 0)[0])} ${f1(y0)}v${f1((is(v, mid) ? 8 : 4) * k)}`; for (const v of list(H, fine)) d += `M${f1(x0)} ${f1(q.p(0, v)[1])}h${f1((is(v, mid) ? 8 : 4) * k)}`;
-  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? 'right side' : 'left side', right = q.bottom ? 'left side' : 'right side', /* szerokość blatu na ekranie: przy wąskim podpisy by na siebie weszły */ px = W / k;
+  const num = (v: number) => (inch ? `${Math.round(v / u)}″` : String(Math.round(v))), left = q.bottom ? 'right side' : 'left side', right = q.bottom ? 'left side' : 'right side', /* width of the desktop on the screen: on a narrow one the labels would overlap */ px = W / k;
   return <g className="ruler" fontSize={f}><path d={d} />{list(W, big).map(v => <text key={v} className="num" x={q.p(v, 0)[0]} y={y0 + 18 * k}>{num(v)}</text>)}{list(H, big).map(v => <text key={v} className="num end" x={x0 + 14 * k} y={q.p(0, v)[1]}>{num(v)}</text>)}
     {px >= 140 && <><text x={0} y={y0 + 38 * k} className="end" fontSize={12.5 * k}>{left}</text><text x={q.W} y={y0 + 38 * k} className="start" fontSize={12.5 * k}>{right}</text></>}{(px >= 270 || px < 140 && px >= 120) && <text x={q.W / 2} y={y0 + 38 * k} fontSize={12.5 * k}>front, you sit here</text>}</g>;
 }
-/** Obrys sprzętu po obrocie. */
+/** Outline of a device after rotation. */
 const Body = ({ d, a, q, r }: { d: Device; a: PlacedDevice; q: Proj; r: number }) => (a.rot % 90 ? <path d={line(outline(d, a.rect, a.rot), q) + 'z'} /> : <rect {...q.r(a.rect)} rx={r} />);
-/** Wybrany sprzęt: znacznik przodu i uchwyt obrotu za plecami. */
+/** The selected device: a mark at the front and a rotation handle behind its back. */
 function Turn({ d, a, q, k, label, handle }: { d: Device; a: PlacedDevice; q: Proj; k: number; label: string | null; handle: boolean }) {
-  const at = (x: number, y: number) => q.p(...toDesk(d, a.rect, a.rot, x, y)), s = Math.min(9 * k, d.w * 0.2), f = [at(d.w / 2 - s, 5 * k + s), at(d.w / 2, 5 * k), at(d.w / 2 + s, 5 * k + s)], b = at(d.w / 2, d.d), /* przy sprzęcie mniejszym niż pole dotyku uchwyt stoi dalej, żeby go nie przykrywał */ far = Math.min(d.w, d.d) / k < 60 ? 46 : 34, h = at(d.w / 2, d.d + far * k), l = at(d.w / 2, d.d + (far + 32) * k), n = f.map(p => p.map(f1).join(' ')).join('L');
+  const at = (x: number, y: number) => q.p(...toDesk(d, a.rect, a.rot, x, y)), s = Math.min(9 * k, d.w * 0.2), f = [at(d.w / 2 - s, 5 * k + s), at(d.w / 2, 5 * k), at(d.w / 2 + s, 5 * k + s)], b = at(d.w / 2, d.d), /* with a device smaller than the touch area the handle stands further away so that it does not cover it */ far = Math.min(d.w, d.d) / k < 60 ? 46 : 34, h = at(d.w / 2, d.d + far * k), l = at(d.w / 2, d.d + (far + 32) * k), n = f.map(p => p.map(f1).join(' ')).join('L');
   return <g className="turn"><path className="front case" d={`M${n}`} /><path className="front" d={`M${n}`} />{handle && <><path className="stem" d={`M${b.map(f1).join(' ')}L${h.map(f1).join(' ')}`} /><g data-h={`spin:${d.id}`} className="spin" transform={`translate(${f1(h[0])} ${f1(h[1])}) scale(${k})`}><circle className="grab" r={22} /><circle className="knob" r={13} /><path d="M5.6 -2.6A6.2 6.2 0 1 0 6.1 1.4M6.4 -6.2v3.9h-3.9" /></g></>}{label && <Chip x={l[0]} y={l[1]} s={label} k={k} dark mono={false} />}</g>;
 }
-/** Przesunięcie kadru zmienia tylko viewBox, więc sam rysunek nie powstaje wtedy od nowa. */
+/** Panning changes only the viewBox, so the drawing itself is not made again. */
 export const Drawing = memo(function Drawing(p: DrawingProps) {
   const { pr, pack, sol, q, k, len, photo } = p, D = pr.desk, g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]), ids = p.ids ?? new Set<string>(), W = D.width, H = D.depth;
-  // Układ ma własne miejsca sprzętu, więc przeciąganie nie zmienia przebiegu kabli.
+  // A layout has its own device positions, so dragging does not change the course of the cables.
   const kit = JSON.stringify(pr.devices.map(d => ({ ...d, name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false })));
   const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.desk, kit, pack, p.only]);
   const chans = useMemo(() => sol?.channels.map(c => { const n = c.cells.length, s = c.cells.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]), near = c.spec.kind === 'I' ? [s[0] / n, s[1] / n] : [c.at[0] + (c.spec.w - 1) / 2, c.at[1] + (c.spec.w - 1) / 2]; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: q.p(g.ox + (near[0] + 0.5) * g.p, g.oy + (near[1] + 0.5) * g.p) }; }) ?? [], [sol, g, q]);
   const reels = useMemo(() => sol?.spools.map(c => { const l = blob(c.cells, g, q), x = c.cells.map(v => v[0]), y = c.cells.map(v => v[1]); return { c, fill: l, line: edges(c.cells, g, q), at: q.p(g.ox + (Math.min(...x) + Math.max(...x) + 1) / 2 * g.p, g.oy + (Math.min(...y) + Math.max(...y) + 1) / 2 * g.p) }; }) ?? [], [sol, g, q]);
   const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = sol && !p.loose ? drawnAt(d, sol, g.p) : placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q, sol, p.loose, g.p]), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
-  // Kabel widać od spodu, dopóki nie przejdzie przez blat; z góry odwrotnie.
+  // A cable is visible from below until it passes through the desktop; from above the other way round.
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
   const parts = (l: P3[]) => { const s: { on: boolean; p: P3[] }[] = []; for (const a of l) { const on = show(a), z = s[s.length - 1]; if (z?.on === on) z.p.push(a); else s.push({ on, p: z ? [z.p[z.p.length - 1], a] : [a] }); } return s; };
   const paths = useMemo(() => new Map(wires.map(w => [w.id, parts(w.l).filter(x => x.on).map(x => line(x.p, q)).join('')])), [wires, q, D]);
@@ -105,7 +105,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
   const legs = pr.obstacles.filter(o => o.kind === 'leg').sort((a, b) => a.x - b.x), L = legs[0], R = legs[legs.length - 1], hole = [...D.cutouts].filter(c => c.round).sort((a, b) => a.x - b.x), yMid = H * 0.25, clearX = W * (q.bottom ? 0.36 : 0.64);
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;
   const tag = wire && (() => { const v = wire.l.filter(show), l = v.length ? v : wire.l, m = q.p(l[l.length >> 1][0], l[l.length >> 1][1]), s = need ? `${wire.c.name}, ${len(need)}` : wire.c.name, w = chipW(s, 13 * k, false) / 2 + 4 * k; return { s, x: Math.min(q.W - w, Math.max(w, m[0])), y: m[1] < q.H * 0.8 ? m[1] + 28 * k : m[1] - 28 * k }; })();
-  // Położenie numerów liczymy dla powiększenia zaokrąglonego w górę, więc przy kółku myszy nie skaczą i nie liczą się co klatkę.
+  // Number positions are computed for the zoom rounded up, so with the mouse wheel they do not jump and are not computed every frame.
   const step = useStore(o => o.stepId), rings = p.rings ?? step !== 'lids', kq = p.area ? k : 2 ** (Math.ceil(Math.log2(k) * 3) / 3), few = (sol && ids.size) || 0, big = q.turn && few > 8 ? SMALL : TAG;
   const holes = useMemo((): { screws: [number, number][]; snaps: [number, number][] } => { if (!sol || !p.marks || !few) return { screws: [], snaps: [] }; const on = <T extends { id: string }>(l: T[]) => l.filter(o => ids.has(o.id)); return { screws: on(sol.plates).flatMap(x => x.screws.map(([a, b]) => q.p(g.ox + a * g.p, g.oy + b * g.p))), snaps: rings ? [...on(sol.channels), ...on(sol.spools), ...on(sol.holders)].flatMap(x => x.snaps.map(([a, b]) => q.p(g.ox + (a + 0.5) * g.p, g.oy + (b + 0.5) * g.p))) : [] }; }, [sol, p.marks, p.ids, q, g, rings]);
   const tags = useMemo((): Placed[] => {
@@ -113,13 +113,13 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     bodies(sol, g, q, ids).forEach(o => add(o.id, o.body));
     for (const b of sol.bundles) if (ids.has(b.id)) { const e = b.path[b.path.length - 1], c = q.p(e[0], Math.min(e[1], H - 14 * kq)); add(b.id, [{ x: c[0] - 8, y: c[1] - 8, w: 16, h: 16 }]); }
     const r = 7 * kq, dot = ([x, y]: [number, number]): Box => ({ x: x - r, y: y - r, w: 2 * r, h: 2 * r }), all = l.flatMap(t => t.body), x0 = Math.min(...all.map(b => b.x)), x1 = Math.max(...all.map(b => b.x + b.w));
-    // telefon przycina rysunek do części z kroku, więc numery trzymają się tego paska
-    /* w kroku z kablem numerów jest dużo, więc dostają całą szerokość widocznego kadru (tak jak liczy go Plan), a nie tylko pasek przy częściach */ const half = p.cable ? 72 * kq : 0, mid = Math.min(q.W - half, Math.max(half, (x0 + x1) / 2)), left = Math.max(-6 * kq, Math.min(x0 - 24 * kq, p.cable ? mid - half : Infinity)), right = Math.min(q.W + 6 * kq, Math.max(x1 + 24 * kq, p.cable ? mid + half : -Infinity));
+    // a phone crops the drawing to the parts of the step, so the numbers keep to that strip
+    /* a step with a cable has many numbers, so they get the whole width of the visible frame (as Plan computes it), not just the strip at the parts */ const half = p.cable ? 72 * kq : 0, mid = Math.min(q.W - half, Math.max(half, (x0 + x1) / 2)), left = Math.max(-6 * kq, Math.min(x0 - 24 * kq, p.cable ? mid - half : Infinity)), right = Math.min(q.W + 6 * kq, Math.max(x1 + 24 * kq, p.cable ? mid + half : -Infinity));
     const area = p.area ?? (q.turn ? { x: left, y: 0, w: right - left, h: q.H } : { x: -20 * kq, y: -30 * kq, w: q.W + 40 * kq, h: q.H + 34 * kq });
     const busy: Box[] = [...devs.filter(x => seen(x.d.zone) && !ids.has(x.d.id)).map(x => ({ x: x.r.x, y: x.r.y, w: x.r.width, h: x.r.height })), ...sol.channels.filter(c => !ids.has(c.id)).flatMap(c => c.cells.map(v => cellBox(g, q, v))), ...(p.cable ? wires.filter(w => w.id === p.cable).flatMap(w => w.l.filter((_, i) => i % 4 === 0).map(v => { const c = q.p(v[0], v[1]); return { x: c[0] - 4, y: c[1] - 4, w: 8, h: 8 }; })) : [])];
-    return placeTags(l, { holes: [...holes.screws, ...holes.snaps].map(dot), busy, area: p.area ? { x: area.x + pad, y: area.y + pad, w: area.w - 2 * pad, h: area.h - 2 * pad } : area, gap: (q.turn ? 2 : 4) * kq, far: q.turn && !p.area ? 44 * kq : undefined, /* krok z kablem wymienia numery w tekście, więc muszą być wszystkie */ all: !!p.cable });
+    return placeTags(l, { holes: [...holes.screws, ...holes.snaps].map(dot), busy, area: p.area ? { x: area.x + pad, y: area.y + pad, w: area.w - 2 * pad, h: area.h - 2 * pad } : area, gap: (q.turn ? 2 : 4) * kq, far: q.turn && !p.area ? 44 * kq : undefined, /* a step with a cable lists the numbers in its text, so all of them must be there */ all: !!p.cable });
   }, [sol, p.marks, p.ids, q, g, kq, holes, big, p.area, p.ink, p.cable, devs, wires]);
-  // Zdjęcia i pola do klikania nie zależą od powiększenia, więc przy kółku myszy zostają bez zmian. Od nowa powstają tylko napisy i wymiary.
+  // Pictures and clickable areas do not depend on the zoom, so with the mouse wheel they stay unchanged. Only labels and dimensions are made again.
   const base = useMemo(() => <>
     {!photo && <><path className="mat" d={deskPath(pr, q)} /><Cells g={g} q={q} sol={sol} mesh={false} /></>}
     <path className="ground" d={deskPath(pr, q)} data-h="desk" />
@@ -146,7 +146,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
       {tags.map(o => <Lead key={o.id} o={o} k={k} />)}
       {tags.map(o => <Chip key={o.id} x={o.x} y={o.y} s={o.id} k={k} size={big} />)}
     </g>}
-    {/* nazwa kabla stoi już w tytule kroku, a tu zasłaniałaby numery części */}
+    {/* the cable name is already in the step title, and here it would cover part numbers */}
     {tag && !p.rats && !p.ink && !step && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
     {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: x.d.name, wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
     {p.desk && !target && <g className="dims">
@@ -163,9 +163,9 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
         {b.x > 20 * k && <Dim q={q} k={k} under={W / k <= 420} a={[0, W / k > 420 ? left[1] : b.y - 8 * k]} b={[b.x - 8 * k, W / k > 420 ? left[1] : b.y - 8 * k]} s={len(b.x)} />}{b.y > 50 * k && <Dim q={q} k={k} a={[low[0], 0]} b={[low[0], b.y - gap - 13 * k]} s={len(b.y)} />}</g>;
     })()}
     {dev && seen(dev.d.zone) && !p.rats && <Turn d={dev.d} a={dev.a} q={q} k={k} label={p.angle ?? (dev.a.rot % 90 ? `${Math.round(dev.a.rot)}°` : null)} handle={!!p.spin} />}
-    {target && !(dev && dev.a.rot % 90) && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, gap = 16 * k, /* telefon: napis odległości od lewej zasłoniłby mały sprzęt, więc linia idzie przy jego przodzie, a napis pod nią */ small = W / k <= 420, my = small ? target.y - 10 * k : target.y + target.d / 2, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
+    {target && !(dev && dev.a.rot % 90) && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, gap = 16 * k, /* phone: the text of the distance from the left would cover a small device, so the line runs along its front with the text below it */ small = W / k <= 420, my = small ? target.y - 10 * k : target.y + target.d / 2, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
       {'id' in target && !isObstacle && pr.avoid.some(z => z.id === (target as { id?: string }).id) ? null : <Corners r={r} k={k} />}
-      {/* na małym rysunku (telefon) zostają tylko odległości, bo wymiary sprzętu by je zasłoniły */}
+      {/* in a small drawing (phone) only the distances stay, because the device dimensions would cover them */}
       {W / k > 420 && <><Dim q={q} k={k} a={[target.x, target.y - gap]} b={[target.x + target.w, target.y - gap]} s={len(target.w)} /><Dim q={q} k={k} a={[sideX, target.y]} b={[sideX, target.y + target.d]} s={len(target.d)} /></>}
       {target.x > 0 && <Dim q={q} k={k} under={small} a={[0, my]} b={[target.x - 5 * k, my]} s={len(target.x)} />}{front > 24 * k && <Dim q={q} k={k} a={[mx, 0]} b={[mx, target.y - gap - 13 * k]} s={len(target.y)} />}
     </g>; })()}

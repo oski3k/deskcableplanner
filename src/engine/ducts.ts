@@ -102,7 +102,7 @@ export function ductPaths(pr: Project, s: Solution, g: Grid, pack: SystemPack): 
   const groups = new Map<string, number[]>(), /** środek wycięcia względem środka węzła */ gate = ((W >> 1) + 0.5 - W / 2) * g.p;
   for (const l of lines) {
     const { n, runs, turns } = l, m = n.length - 1, add = (k: number, u: V2, v: number[], stub = false) => { const [x, y] = mid(n[k]); runs.push({ x, y, u, L: stub || !m ? 0 : v.length * S, k, v, moves: [], A: -S / 2, B: 0, stub }); };
-    if (!m) { // kanał o jednym polu: każdy koniec kabla wychodzi swoją stroną
+    if (!m) { // a one-cell channel: each end of the cable leaves on its own side
       const f = (chan.get(n[0])?.dirs[0] ?? 0) % 2, w = l.ends[1][f] < l.ends[0][f] ? -1 : 1, all = lone.get(n[0])!, at = (q: Line) => q.ends[0][1 - f] + q.ends[1][1 - f], row = [...all].sort((a, b) => at(b) - at(a) || (a.c.id < b.c.id ? -1 : 1));
       add(0, f ? [0, w] : [w, 0], [spread(row.map(q => q.c.diameter)).x[row.indexOf(l)]]);
     } else {

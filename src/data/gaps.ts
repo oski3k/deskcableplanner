@@ -2,7 +2,7 @@ import type { Cable, Device, Port, Project } from '../engine/types';
 import { SOUND, SOURCES } from './autowire';
 import { freeOutlets, isMains } from './connect';
 
-/** Czego sprzętowi brakuje, żeby działał tak, jak zwykle działa. Rzeczy bywające bezprzewodowe mają łagodne zdanie albo nic. */
+/** What a device still lacks to work the way it usually does. Things that are often wireless get a gentle sentence or nothing. */
 export function gaps(p: Project): { device: string; text: string }[] {
   const out: { device: string; text: string }[] = [], dev = new Map(p.devices.map(d => [d.id, d]));
   const cables = (d: Device) => p.cables.filter(c => c.from.device === d.id || c.to.device === d.id);
@@ -13,11 +13,11 @@ export function gaps(p: Project): { device: string; text: string }[] {
   const computers = of(...SOURCES.filter(t => t !== 'dock'), 'console'), sources = of(...SOURCES, 'console'), nets = of('router', 'switch', 'wall-lan');
   const toComputer = (d: Device) => cables(d).some(c => c.kind === 'data' && (SOURCES.includes(peer(c, d).template) || ['hub', 'console'].includes(peer(c, d).template)));
   const lan = (d: Device) => cables(d).some(c => c.kind === 'data' && /LAN|WAN|Ethernet/i.test(port(c, d)?.name ?? ''));
-  // dźwięk może iść przez drugi głośnik, więc idziemy po kablach do źródła
+  // audio may come through the other speaker, so follow the cables to the source
   const heard = (d: Device, seen: Set<string> = new Set()): boolean => { seen.add(d.id); return cables(d).some(c => (c.kind === 'audio' || c.kind === 'data') && !seen.has(peer(c, d).id) && (sources.includes(peer(c, d)) || (c.kind === 'audio' && heard(peer(c, d), seen)))); };
   for (const d of p.devices) {
     const say = (text: string) => out.push({ device: d.id, text }), n = `“${d.name}”`;
-    // obraz: kabel wideo albo USB-C od komputera lub stacji
+    // video: a video or USB-C cable from a computer or a dock
     if (d.template === 'monitor' || (d.template !== 'custom' && has(d, 'video', 'in') && !has(d, 'video', 'out'))) {
       if (!cables(d).some(c => c.kind === 'video' || (c.kind === 'data' && sources.includes(peer(c, d)) && /USB-?C|laptop/i.test(port(c, peer(c, d))?.name ?? '')))) {
         const free = sources.some(s => s.ports.some(o => o.kind === 'video' && o.dir !== 'in' && !cables(s).some(c => port(c, s)?.id === o.id)));
@@ -37,7 +37,7 @@ export function gaps(p: Project): { device: string; text: string }[] {
     if ((d.template === 'nas' || d.template === 'switch') && !lan(d)) say(`${n} has no network cable. Connect it to a router or a network wall jack.`);
     if (['pc-floor', 'pc-desk', 'pc-under', 'console', 'dock'].includes(d.template) && nets.length && d.ports.some(o => /LAN/i.test(o.name)) && !lan(d)) say(`${n} has no network cable. Fine if it uses Wi-Fi.`);
     if (d.template === 'router' && d.zone !== 'wall' && !lan(d)) say(`${n} has no network cable to anything. Fine if everything uses Wi-Fi.`);
-    // prąd
+    // power
     if (!d.ports.some(o => o.kind === 'power' && o.dir === 'in') || cables(d).some(c => c.kind === 'power' && c.to.device === d.id)) continue;
     if (d.template === 'laptop') { if (!cables(d).some(c => ['dock', 'psu', 'charger'].includes(peer(c, d).template))) say(`${n} has no charger. Add a power brick or a docking station.`); }
     else if (d.template === 'tablet') say(`${n} has no power. Add a USB charger.`);

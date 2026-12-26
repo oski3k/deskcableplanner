@@ -23,29 +23,29 @@ export const upd = <T extends { id: string }>(l: T[], id: string, q: Partial<T>)
 export const Head = ({ title, children }: { title: string; children?: ReactNode }) => <div className="head"><h1>{title}</h1>{children && <p>{children}</p>}</div>;
 export const Fact = ({ k, v }: { k: string; v: ReactNode }) => <div><dt>{k}</dt><dd>{v}</dd></div>;
 export const Dash = ({ c }: { c: string }) => <i className="dash" style={{ background: c }} aria-hidden="true" />;
-/** Pozycja listy: jedna linia, a po wybraniu rozwinięcie między dwiema czarnymi kreskami. */
+/** A list item: one line and, when selected, an expansion between two black lines. */
 export function Item({ name, info, on, pick, del, dash, bad, children }: { name: string; info?: string; on: boolean; pick: () => void; del?: () => void; dash?: string; bad?: boolean; children?: Lazy }) {
   const ref = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (!on) return; const h = setTimeout(() => { /* wybrany wiersz w środku przewija się sam */ if (!ref.current?.querySelector('[aria-current]')) ref.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 260); return () => clearTimeout(h); }, [on]);
+  useEffect(() => { if (!on) return; const h = setTimeout(() => { /* a selected row inside scrolls by itself */ if (!ref.current?.querySelector('[aria-current]')) ref.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 260); return () => clearTimeout(h); }, [on]);
   return <li ref={ref} className={`item${on ? ' on' : ''}`}><button className="line" aria-expanded={on} onClick={pick}>{dash && <Dash c={dash} />}<span className="nm">{name || '–'}</span>{info && <span className={`in${bad ? ' bad' : ''}${/\d/.test(info) ? '' : ' txt'}`}>{info}</span>}</button><Reveal open={on}>{() => <div className="item-b">{typeof children === 'function' ? children() : children}{del && <button className="quiet del" onClick={del}>Delete</button>}</div>}</Reveal></li>;
 }
-/** Zamienia posiadane długości dwóch kabli i układa od nowa. Cofnij oddaje obie naraz. */
+/** Swaps the owned lengths of two cables and lays out again. Undo restores both at once. */
 export function SwapButton({ pair: [a, b] }: { pair: [Cable, Cable] }) {
   const { metres } = useUnits();
   return <button className="second" onClick={() => useStore.getState().own({ [a.id]: b.owned, [b.id]: a.owned }, `Swapped. Use your ${metres(b.owned!)} cable for “${a.name}” and the ${metres(a.owned!)} one for “${b.name}”.`)}>Swap these two cables</button>;
 }
-/** Pierwsze zdanie jest tytułem, reszta i rada są pod spodem. Błędy są zawsze rozwinięte, a `open` mówi, ile innych pozycji od początku listy też. */
+/** The first sentence is the title, the rest and the advice are below. Errors are always expanded, and `open` tells how many other items from the start of the list are too. */
 export function Issues({ list, open = 0 }: { list: Issue[]; open?: number }) {
   const sol = useSolution(), { msg } = useUnits(), pr = useStore(s => s.project), set = useStore(s => s.set);
   const go = (i: Issue) => { const id = i.refs?.[0]; if (!id) return; const c = pr.cables.some(x => x.id === id), d = pr.devices.find(x => x.id === id), hole = pr.desk.cutouts.some(x => x.id === id), ob = pr.obstacles.some(x => x.id === id); set(c ? { step: 'layout', sel: { t: 'cable', id } } : d ? { step: 'devices', view: d.zone === 'top' ? 'top' : 'bottom', sel: { t: 'device', id } } : hole || ob ? { step: 'desk', view: 'bottom', sel: { t: hole ? 'cutout' : 'obstacle', id } } : { step: 'layout', view: 'bottom', sel: { t: 'parts', ids: i.refs! } }); };
   if (!list.length) return null; const swaps = sol ? cableSwaps(pr, sol.routes) : new Map<string, Cable>(), names = [...pr.cables, ...pr.devices, ...pr.obstacles, ...pr.desk.cutouts].map(o => o.name);
-  return <ul className="issues">{list.map((i, n) => { const { title: a, more } = splitIssue(msg(i.text), names), own = i.code === 'too-short' || i.code === 'tight' ? pr.cables.find(c => c.id === i.refs?.[0]) : undefined, mate = own && swaps.get(own.id), pair: [Cable, Cable] | null = own && mate ? [own, mate] : null; return <li key={n} className={i.level}><details open={i.level === 'error' || n < open}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{/* sama liczba kabli nic nie mówi */ i.code === 'length-unknown' && <p>{pr.cables.filter(c => i.refs?.includes(c.id)).map(c => c.name).join('; ')}.</p>}{i.fix && <p>{msg(i.fix)}</p>}{pair && <SwapButton pair={pair} />}{i.refs?.length ? <button className="link" onClick={() => go(i)}>Show on the drawing</button> : null}</div></details></li>; })}</ul>;
+  return <ul className="issues">{list.map((i, n) => { const { title: a, more } = splitIssue(msg(i.text), names), own = i.code === 'too-short' || i.code === 'tight' ? pr.cables.find(c => c.id === i.refs?.[0]) : undefined, mate = own && swaps.get(own.id), pair: [Cable, Cable] | null = own && mate ? [own, mate] : null; return <li key={n} className={i.level}><details open={i.level === 'error' || n < open}><summary><Icon n={i.level} size={18} /><span>{a.replace(/\.$/, '')}</span></summary><div>{more && <p>{more}</p>}{/* the number of cables alone says nothing */ i.code === 'length-unknown' && <p>{pr.cables.filter(c => i.refs?.includes(c.id)).map(c => c.name).join('; ')}.</p>}{i.fix && <p>{msg(i.fix)}</p>}{pair && <SwapButton pair={pair} />}{i.refs?.length ? <button className="link" onClick={() => go(i)}>Show on the drawing</button> : null}</div></details></li>; })}</ul>;
 }
 function DeskSize() {
   const D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
   return <Row><Num label="Desk width" value={D.width} min={100} max={4000} set={v => d({ width: v }, 'w')} /><Num label="Desk depth" value={D.depth} min={100} max={3000} set={v => d({ depth: v }, 'd')} /></Row>;
 }
-/** Wysokość blatu nad podłogą: jedna albo zakres przy biurku regulowanym. */
+/** Height of the desktop above the floor: one, or a range for an adjustable desk. */
 function Heights() {
   const D = useStore(s => s.project.desk), edit = useStore(s => s.edit), d = (q: Partial<Project['desk']>, tag: string) => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag);
   return <Row><Num label={D.sitStand ? 'Lowest' : 'Desk height'} value={D.heightMin} min={300} max={1500} set={v => d({ heightMin: v, heightMax: D.sitStand ? Math.max(D.heightMax, v) : v }, 'hm')} />{D.sitStand && <Num label="Highest" value={D.heightMax} min={D.heightMin} max={1500} set={v => d({ heightMax: v }, 'hx')} />}</Row>;
@@ -62,8 +62,8 @@ function DeskShape() {
 export function DeskStep() {
   const { len } = useUnits(), pr = useStore(s => s.project), { edit, set } = useStore.getState(), sel = useStore(s => s.sel), mesh = useStore(s => s.mesh), tool = useStore(s => s.tool), D = pr.desk, pack = getSystem(pr.system), g = useMemo(() => buildGrid(pr, pack), [pr.desk, pr.removed, pr.obstacles, gridKey(pr), pack]);
   const d = (q: Partial<Project['desk']>, tag = '') => edit(p => ({ ...p, desk: { ...p.desk, ...q } }), tag), cut = (id: string, q: object, tag: string) => d({ cutouts: upd(D.cutouts, id, q) }, id + tag), ob = (id: string, q: object, tag: string) => edit(p => ({ ...p, obstacles: upd(p.obstacles, id, q) }), id + tag);
-  const hole = (kind: 'grommet' | 'cutout') => { const id = newId('g', D.cutouts), w = kind === 'grommet' ? 80 : 200, mid = Math.round(D.width / 2 - w / 2), y = Math.round(D.depth - 120), taken = (x: number) => D.cutouts.some(c => Math.abs(c.x - x) < c.w + 20) || arrangeIssues({ ...pr, desk: { ...D, cutouts: [{ id, name: '', kind: 'grommet', round: true, x, y, w, d: 80 }] } }).some(i => i.code === 'covered'), /* pierwsze miejsce od środka, którego nic nie zasłania */ x = [...Array(40)].map((_, n) => mid + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 40).find(v => v >= 20 && v + w <= D.width - 20 && !taken(v)) ?? mid; d({ cutouts: [...D.cutouts, { id, kind, name: kind === 'grommet' ? `Grommet ${D.cutouts.length + 1}` : `Cutout ${D.cutouts.length + 1}`, round: kind === 'grommet', x, y, w, d: 80 }] }); set({ sel: null, tool: 'select', view: 'bottom' }); };
-  /** Kolejne nogi trafiają w kolejne rogi, reszta na środek. */
+  const hole = (kind: 'grommet' | 'cutout') => { const id = newId('g', D.cutouts), w = kind === 'grommet' ? 80 : 200, mid = Math.round(D.width / 2 - w / 2), y = Math.round(D.depth - 120), taken = (x: number) => D.cutouts.some(c => Math.abs(c.x - x) < c.w + 20) || arrangeIssues({ ...pr, desk: { ...D, cutouts: [{ id, name: '', kind: 'grommet', round: true, x, y, w, d: 80 }] } }).some(i => i.code === 'covered'), /* the first place from the middle that nothing covers */ x = [...Array(40)].map((_, n) => mid + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 40).find(v => v >= 20 && v + w <= D.width - 20 && !taken(v)) ?? mid; d({ cutouts: [...D.cutouts, { id, kind, name: kind === 'grommet' ? `Grommet ${D.cutouts.length + 1}` : `Cutout ${D.cutouts.length + 1}`, round: kind === 'grommet', x, y, w, d: 80 }] }); set({ sel: null, tool: 'select', view: 'bottom' }); };
+  /** Further legs go to further corners, the rest to the middle. */
   const block = (o: (typeof OBSTACLES)[number]) => { const id = newId('o', pr.obstacles), w = Math.min(o.w, D.width - 100), nth = pr.obstacles.filter(q => q.kind === o.kind).length, gap = 40, leg = o.kind === 'leg' && nth < 4, x = leg ? (nth % 2 ? D.width - w - gap : gap) : Math.round((D.width - w) / 2), y = leg ? (nth < 2 ? D.depth - o.d - gap : gap) : Math.round((D.depth - o.d) / 2); edit(p => ({ ...p, obstacles: [...p.obstacles, { id, kind: o.kind, name: o.name + (nth ? ` ${nth + 1}` : ''), w, d: o.d, h: o.h, margin: o.margin, x, y }] })); set({ sel: null, tool: 'select', view: 'bottom' }); };
   const [rare, setRare] = useState(false), [open, setOpen] = useState(mesh), [bed, setBed] = useState(false), common = ['leg', 'beam'], tile = (o: (typeof OBSTACLES)[number]) => <button key={o.kind} onClick={() => block(o)}>+ {o.name}</button>;
   const pick = (k: 'cutout' | 'obstacle', id: string) => () => set({ sel: sel?.t === k && sel.id === id ? null : { t: k, id }, tool: 'select' }), short = (v: number) => len(v).replace(' mm', ''), tools = [['select', 'Select'], ['erase', 'Erase cells'], ['erase-rect', 'Erase area'], ['restore', 'Restore cells'], ['restore-rect', 'Restore area']] as const;
@@ -101,9 +101,9 @@ export function DeskStep() {
   </>;
 }
 export const KINDS: [CableKind, string][] = [['power', 'Power'], ['data', 'Data'], ['video', 'Video'], ['audio', 'Audio']];
-/** Sprzęt ogląda się z tej strony blatu, po której jest. */
+/** A device is viewed from the side of the desktop it is on. */
 const side = (d: { zone: Zone }): { view?: View } => (d.zone === 'top' ? { view: 'top' } : d.zone === 'under' ? { view: 'bottom' } : {});
-/** Najczęstszy sprzęt pod ręką, cała lista po rozwinięciu. Kolejne kliknięcia dodają kolejne sztuki. */
+/** The most common devices at hand, the whole list after expanding. Further clicks add further pieces. */
 const COMMON = ['monitor', 'laptop', 'pc-floor', 'pc-desk', 'dock', 'keyboard', 'mouse', 'speaker', 'lamp'];
 function AddDevice({ add }: { add: (id: string) => void }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(''), plain = (v: string) => v.toLowerCase(), ask = plain(q.trim()), hit = DEVICES.filter(x => (ask ? plain(`${x.name} ${x.find ?? ''}`).includes(ask) : !COMMON.includes(x.id))), tile = (x: (typeof DEVICES)[number]) => <button key={x.id} onClick={() => add(x.id)}>+ {x.name}</button>;
@@ -115,14 +115,14 @@ function AddDevice({ add }: { add: (id: string) => void }) {
     </div>}</Reveal></div>;
 }
 const sockets = (d: Device) => { const n = d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length; return `${n} ${n === 1 ? 'socket' : 'sockets'}`; };
-/** Jedno urządzenie na liście: od razu miejsce i rozmiar, reszta pod „Więcej”. */
+/** One device in the list: place and size at once, the rest under “More”. */
 function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   const pr = useStore(s => s.project), sel = useStore(s => s.sel), { edit, set } = useStore.getState();
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', 'On the desk'], ['under', 'Under the desk'], ['floor', 'On the floor'], ['wall', 'On the wall']], sides: [Side, string][] = [['front', 'front'], ['back', 'back'], ['left', 'left'], ['right', 'right'], ['bottom', 'bottom']];
   const copy = (d: Device) => { const r = paste(pr, { t: 'device', o: d }); edit(() => r.project); set({ sel: { t: 'device', id: r.id } }); };
-  /** Zmiana strefy: sprzęt trafia tam, gdzie da się go postawić, a uchwyt pod blatem i ściana prostują kąt. */
+  /** A change of zone: the device goes where it can be put, and a holder under the desktop or a wall straightens the angle. */
   const move = (d: Device, zone: Zone) => { edit(p => { const q: Device = { ...d, zone, pinned: zone !== 'under' || d.pinned, z: zone === 'wall' ? 300 : 0, lift: 0, arm: null }; return { ...p, devices: upd(p.devices, d.id, zone === 'wall' ? { ...q, rot: 0, y: p.desk.depth + p.desk.wallGap } : d.zone === 'wall' ? settle(p, q) : { ...q, ...keepCentre(d, { zone }) }) }; }, d.id + 'z'); set(side({ zone })); };
-  /** Ekran na bok: panel zamienia szerokość z wysokością, stopa zostaje, a porty trzymają się środka. */
+  /** A screen turned on its side: the panel swaps width and height, the foot stays, and the ports keep to the middle. */
   const pivot = (d: Device) => { const r = (v: number) => Math.round(v * 10) / 10, w = r(d.h * 0.77), h = r(d.w / 0.77); dv(d.id, { ...keepCentre(d, { w }), h, ports: d.ports.map(o => ({ ...o, offset: r(w / 2 + (o.offset - d.w / 2) * w / d.w) })) }, 'pv'); };
   const whole = (d: Device, v: number) => (d.rot % 90 ? Math.round(v) : v);
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
@@ -154,7 +154,7 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
 }
 export function DevicesStep() {
   const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
-  const add = (id: string) => { const r = addWired(useStore.getState().project, id); const d = r.project.devices.find(q => q.id === r.id)!; edit(() => r.project); /* listwa i gniazdko od razu się otwierają, bo trzeba w nich podać liczbę gniazd */ set({ sel: isMains(d) ? { t: 'device', id: d.id } : null, ...side(d), msg: r.notes.length ? r.notes.join(' ') : null }); };
+  const add = (id: string) => { const r = addWired(useStore.getState().project, id); const d = r.project.devices.find(q => q.id === r.id)!; edit(() => r.project); /* a strip and an outlet open at once, because the number of sockets has to be entered */ set({ sel: isMains(d) ? { t: 'device', id: d.id } : null, ...side(d), msg: r.notes.length ? r.notes.join(' ') : null }); };
   return <>
     <Head title="What is on your desk?">Click what you have. Then drag things on the drawing to where they stand.</Head>
     <DeskSize />

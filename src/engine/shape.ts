@@ -1,29 +1,29 @@
 import type { Device, Rect } from './types';
 
-/** Prawdziwe obrysy sprzętu: wielokąty w dowolnym obrocie i bryły na różnych wysokościach. */
+/** The real outlines of devices: polygons at any rotation and solids at different heights. */
 export type Pt = [number, number];
-/** Wypukły wielokąt (przeciwnie do ruchu wskazówek) i zakres wysokości nad powierzchnią, na której stoi sprzęt. */
+/** A convex polygon (counter-clockwise) and a height range above the surface the device stands on. */
 export interface Solid { p: Pt[]; z0: number; z1: number }
 
 export const norm = (r: number) => ((r % 360) + 360) % 360;
 export const quarter = (r: number) => norm(Math.round(r / 90) * 90);
-/** Cosinus i sinus, dokładne dla wielokrotności 90°. */
+/** Cosine and sine, exact for multiples of 90°. */
 export const cosSin = (r: number): Pt => { const n = norm(r); return n % 90 ? [Math.cos(n * Math.PI / 180), Math.sin(n * Math.PI / 180)] : ([[1, 0], [0, 1], [-1, 0], [0, -1]] as Pt[])[n / 90]; };
-/** Obrót, w którym sprzęt naprawdę stoi. Drukowany uchwyt musi trafić w siatkę, więc zna tylko ćwiartki. */
+/** The rotation in which a device really stands. A printed holder has to fit the grid, so it only knows quarter turns. */
 export const rotOf = (d: Pick<Device, 'rot' | 'zone' | 'mount'>) => (d.zone === 'under' && d.mount === 'holder' ? quarter(d.rot) : norm(d.rot));
 
 export const rectPoly = (r: Rect): Pt[] => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.d], [r.x, r.y + r.d]];
 export const ellipse = (cx: number, cy: number, a: number, b: number, n = 24): Pt[] => Array.from({ length: n }, (_, i) => [cx + a * Math.cos(i * 2 * Math.PI / n), cy + b * Math.sin(i * 2 * Math.PI / n)]);
 export const bounds = (p: readonly Pt[]): Rect => { const X = p.map(q => q[0]), Y = p.map(q => q[1]), x = Math.min(...X), y = Math.min(...Y); return { x, y, w: Math.max(...X) - x, d: Math.max(...Y) - y }; };
 
-/** Punkt z układu urządzenia (początek w lewym przednim rogu) na blat. `rect` to obrys po obrocie. */
+/** A point from device coordinates (origin in the front left corner) to the desktop. `rect` is the outline after rotation. */
 export function toDesk(d: Pick<Device, 'w' | 'd'>, rect: Rect, rot: number, x: number, y: number): Pt {
   const [c, s] = cosSin(rot), a = x - d.w / 2, b = y - d.d / 2; return [rect.x + rect.w / 2 + a * c - b * s, rect.y + rect.d / 2 + a * s + b * c];
 }
-/** Obrys całego pudełka po obrocie, z marginesem m. */
+/** Outline of the whole box after rotation, with margin m. */
 export const outline = (d: Pick<Device, 'w' | 'd'>, rect: Rect, rot: number, m = 0): Pt[] => ([[-m, -m], [d.w + m, -m], [d.w + m, d.d + m], [-m, d.d + m]] as Pt[]).map(q => toDesk(d, rect, rot, ...q));
 
-/** Najmniejsze wejście jednego wielokąta w drugi; 0, gdy się nie stykają. */
+/** The smallest penetration of one polygon into another; 0 when they do not touch. */
 export function depth(a: readonly Pt[], b: readonly Pt[]): number {
   let least = Infinity;
   for (const p of [a, b]) for (let i = 0; i < p.length; i++) {
@@ -34,9 +34,9 @@ export function depth(a: readonly Pt[], b: readonly Pt[]): number {
   return least;
 }
 export const polyHit = (a: readonly Pt[], b: readonly Pt[], tol = 0.01) => depth(a, b) > tol;
-/** Czy punkt leży w wypukłym wielokącie. */
+/** Whether a point lies in a convex polygon. */
 export const inside = (p: readonly Pt[], x: number, y: number) => p.every((a, i) => { const b = p[(i + 1) % p.length]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0; });
-/** Czy odcinek przecina wnętrze wypukłego wielokąta. */
+/** Whether a segment crosses the inside of a convex polygon. */
 export function segPoly(x1: number, y1: number, x2: number, y2: number, p: readonly Pt[], e = 0.01): boolean {
   let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
   for (let i = 0; i < p.length; i++) {
@@ -48,12 +48,12 @@ export function segPoly(x1: number, y1: number, x2: number, y2: number, p: reado
   return t1 > t0;
 }
 
-/** Części monitora w jego układzie. Te same liczby bierze model 3D, żeby kolizje zgadzały się z obrazkiem. */
+/** The parts of a monitor in its own coordinates. The 3D model uses the same numbers, so that collisions match the picture. */
 export function monitorParts(d: Pick<Device, 'w' | 'd' | 'h' | 'curve'>) {
   const { w, d: D, h } = d, zs = h * 0.23, y0 = D * 0.41, R = d.curve > w / 2 ? d.curve : 0, sag = (x: number) => (R ? R - Math.sqrt(R * R - (x - w / 2) ** 2) : 0);
-  return { zs, front: y0 - 14, back: y0 + 2, housing: y0 + Math.min(34, D * 0.2), /** o ile brzeg ekranu wychodzi do przodu */ sag, foot: { w: Math.min(230, w * 0.5), d: Math.min(170, D * 0.86) } };
+  return { zs, front: y0 - 14, back: y0 + 2, housing: y0 + Math.min(34, D * 0.2), /** how far the rim of the screen comes forward */ sag, foot: { w: Math.min(230, w * 0.5), d: Math.min(170, D * 0.86) } };
 }
-/** Bryły sprzętu w jego układzie. Wysokości liczone od powierzchni, na której stoi, razem z podwyższeniem. */
+/** The solids of a device in its own coordinates. Heights are measured from the surface it stands on, including the riser. */
 export function solids(d: Device): Solid[] {
   const { w, d: D, h } = d, up = d.zone === 'top' ? d.lift : 0, box = (x: number, y: number, a: number, b: number, z0: number, z1: number): Solid => ({ p: rectPoly({ x, y, w: a, d: b }), z0: up + z0, z1: up + z1 });
   if (d.zone === 'top') {
@@ -66,7 +66,7 @@ export function solids(d: Device): Solid[] {
   }
   return d.round ? [{ p: ellipse(w / 2, D / 2, w / 2, D / 2), z0: up, z1: up + h }] : [box(0, 0, w, D, 0, h)];
 }
-/** Bryły ustawione na blacie. */
+/** The solids placed on the desktop. */
 export const placedSolids = (d: Device, rect: Rect, rot: number): Solid[] => solids(d).map(s => ({ ...s, p: s.p.map(q => toDesk(d, rect, rot, ...q)) }));
-/** Lewy i prawy przedni róg ekranu, a dla innego sprzętu jego przodu. */
+/** The left and right front corners of the screen or, for another device, of its front. */
 export const frontEnds = (d: Device): [Pt, Pt] => { if (d.template !== 'monitor' || d.zone !== 'top') return [[0, 0], [d.w, 0]]; const m = monitorParts(d), y = m.front - m.sag(0); return [[0, y], [d.w, y]]; };
