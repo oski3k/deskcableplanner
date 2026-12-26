@@ -47,7 +47,7 @@ const OPEN = 8;
 /** Zapas kabla poza szpulą. Liczy się tak samo przy każdym celu, bo szpula jest ważniejsza niż kilka centymetrów kanału mniej. */
 const BARE = 6;
 /** Dopłata za każdy kabel, którego zapas został w luźnym zwoju, choć szpula by go pomieściła. */
-const COILED = 2000;
+const COILED = 2000, /** i jeszcze tyle, gdy na zwój też nie ma miejsca i trzeba go powiesić poza biurkiem: to ostrzeżenie, a nie drobiazg */ HOMELESS = 5000;
 /** Kabel, który nadkłada w kanale więcej niż tyle milimetrów i więcej niż taką część najkrótszej drogi, dostaje pierwszeństwo przy ponownym układaniu. */
 const LOOP = 200, LONGER = 0.1, /** tyle kabli najwyżej zdejmujemy mu z drogi naraz */ EVICT = 7;
 /** To samo dotyczy kabla, który idzie w bok po blacie dalej niż tyle milimetrów. Tyle razy układamy całość w nowej kolejności. */
@@ -60,8 +60,6 @@ const BEST = 6, FINISH = 120, STALL = 30, /** gdy został jeden wariant, tyle in
 const MOVERS = 3, TASTE = 30, SHOTS = 90, PLACES = 14, SHIFT = 10, /** tyle razy na koniec szlifujemy zwycięzcę, za każdym razem w innej kolejności */ LAST = 1, APART = 60, /** gorszego o więcej punktów nie ma co poprawiać */ HOPE = 1500;
 /** Układ ma być zwarty: tyle kosztuje milimetr kanału, milimetr nadłożonej drogi i milimetr kanału w przedniej części blatu, przy kolanach. */
 const CHANNEL = 1, AROUND = 4, KNEES = 6;
-/** Kanały trzymają się tyłu blatu: tyle kosztuje milimetr kanału za każdą pełną głębokość blatu dalej od tylnej krawędzi, a przy samej krawędzi nic. */
-const DEEP = 2.5, SHALLOW = 0.2;
 /** Wariant pokazujemy tylko wtedy, gdy jego kanały razem z nadłożoną drogą nie są dużo dłuższe niż w najzwartszym układzie. */
 const SPRAWL = 1.5, SPARE_ROOM = 500, /** ani gdy jest ogólnie dużo gorszy od najlepszego: tyle razy więcej punktów */ WORSE = 1.3;
 /** Od tylu milimetrów kabla na wierzchu mówimy o nim w uwagach. */
@@ -93,9 +91,9 @@ const hangs = (q: { path: readonly (readonly number[])[] }) => { const a = q.pat
 
 const areaOf = (c: Cable) => Math.PI * c.diameter ** 2 / 4;
 /** nets: osobne sieci kanałów, cuts: wycięcia boczne; short: kable, które nie sięgną; tight: sięgną na styk; over: ile milimetrów brakuje razem */
-type Rough = Metrics & { failed: number; loose: number; nets: number; cuts: number; short: number; tight: number; over: number; /** milimetry zapasu i zejść, których nie udało się schować */ bare: number; /** kable z zapasem w luźnym zwoju, choć szpula by go pomieściła */ coiled: number; /** milimetry kabla na widoku między kanałami a sprzętem */ open: number; /** kable, które miały być w plecionce, a idą osobno */ untied: number; /** milimetry kanałów */ chan: number; /** milimetry kanałów z przodu blatu */ front: number; /** punkty za kanały daleko od tylnej krawędzi */ deep: number; /** pola kanałów tam, gdzie płytki nie da się przykręcić */ thin: number; /** o ile milimetrów kable nadkładają drogi ponad najkrótszą */ around: number; /** miejsca, w których kable wychodzą z kanałów */ gates: number; /** milimetry kabli idących po blacie zamiast pod nim */ top: number; /** nienaturalne wejścia do kanałów: wylot nie w stronę wtyczki, kabel luzem nad kanałem */ fret: number; /** kable idące daleko w bok poza kanałem */ stray: number; /** milimetry kanałów wspólnych dla kabli z różnych stron biurka, tylko w układzie inteligentnym */ mixed: number };
+type Rough = Metrics & { failed: number; loose: number; nets: number; cuts: number; short: number; tight: number; over: number; /** milimetry zapasu i zejść, których nie udało się schować */ bare: number; /** kable z zapasem w luźnym zwoju, choć szpula by go pomieściła, i kable, na których zwój nie ma miejsca */ coiled: number; /** same te ostatnie */ homeless: number; /** milimetry kabla na widoku między kanałami a sprzętem */ open: number; /** kable, które miały być w plecionce, a idą osobno */ untied: number; /** milimetry kanałów */ chan: number; /** milimetry kanałów z przodu blatu */ front: number; /** pola kanałów tam, gdzie płytki nie da się przykręcić */ thin: number; /** o ile milimetrów kable nadkładają drogi ponad najkrótszą */ around: number; /** miejsca, w których kable wychodzą z kanałów */ gates: number; /** milimetry kabli idących po blacie zamiast pod nim */ top: number; /** nienaturalne wejścia do kanałów: wylot nie w stronę wtyczki, kabel luzem nad kanałem */ fret: number; /** kable idące daleko w bok poza kanałem */ stray: number; /** milimetry kanałów wspólnych dla kabli z różnych stron biurka, tylko w układzie inteligentnym */ mixed: number };
 /** Mniej znaczy lepiej. Najpierw komplet kabli, potem główny cel, na końcu drobne przewagi (m.in. mało kabla luzem). */
-const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.short * 1e5 + m.tight * 1500 + m.over * 5 + m.loose * 0.04 + m.cuts * CUT + m.bare * BARE + m.coiled * COILED + m.open * OPEN * (p === 'tidy' ? 1 : 0.4) + m.untied * UNTIED + m.chan * CHANNEL + m.around * AROUND + m.top * TOPSIDE + m.front * KNEES + m.deep + m.thin * THIN + m.mixed * MIXED + m.fret + m.stray * ASTRAY + m.gates * (p === 'tidy' ? 600 : 50) + (p === 'tidy' ? m.nets * 700 + m.loose * 0.15 + m.cableLength * 0.3 + m.parts * 10 + m.bends * 40 : p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
+const scoreOf = (p: Preference, m: Rough) => m.failed * 1e7 + m.short * 1e5 + m.tight * 1500 + m.over * 5 + m.loose * 0.04 + m.cuts * CUT + m.bare * BARE + m.coiled * COILED + m.homeless * HOMELESS + m.open * OPEN * (p === 'tidy' ? 1 : 0.4) + m.untied * UNTIED + m.chan * CHANNEL + m.around * AROUND + m.top * TOPSIDE + m.front * KNEES + m.thin * THIN + m.mixed * MIXED + m.fret + m.stray * ASTRAY + m.gates * (p === 'tidy' ? 600 : 50) + (p === 'tidy' ? m.nets * 700 + m.loose * 0.15 + m.cableLength * 0.3 + m.parts * 10 + m.bends * 40 : p === 'shortest' ? m.cableLength + m.filament * 0.3 + m.bends * 15 : p === 'bends' ? m.bends * 400 + m.cableLength * 0.3 + m.parts * 15
   : p === 'filament' ? m.filament * 12 + m.cableLength * 0.1 : m.parts * 90 + m.bends * 40 + m.cableLength * 0.1);
 export const netsOf = (l: ChannelInst[]) => new Set(l.map(c => c.comp)).size;
 const goalOf = (p: Preference, m: Metrics, nets: number) => (p === 'tidy' ? nets : p === 'shortest' ? m.cableLength : p === 'bends' ? m.bends : p === 'filament' ? m.filament : m.parts);
@@ -183,7 +181,7 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   const compat = makeCompat(pr), bonus = (a: string, b: string) => pairRule(pr, a, b) === 'together';
   // za nogą biurka, od strony boku, kanał nie przeszkadza kolanom
   const sit = pr.desk.seat?.x ?? pr.desk.width / 2, legs = pr.obstacles.filter(o => o.kind === 'leg').map(o => ({ o, m: o.x + o.w / 2 - sit }));
-  const knees = (n: number) => { const [x, y] = lat.mid(n); return y < pr.desk.depth * BACK && !legs.some(({ o, m }) => y > o.y && y < o.y + o.d && (x - sit) * m > 0 && Math.abs(x - sit) > Math.abs(m)); }, knee = Uint8Array.from({ length: N }, (_, n) => (knees(n) ? 1 : 0)), strain = Float64Array.from(knee, (k, n) => k * W * g.p * KNEES + thin[n] * THIN), depth = Float64Array.from(knee, (_, n) => W * g.p * DEEP * Math.max(0, 1 - lat.mid(n)[1] / pr.desk.depth - SHALLOW)), toll = strain.map((k, n) => k + depth[n]);
+  const knees = (n: number) => { const [x, y] = lat.mid(n); return y < pr.desk.depth * BACK && !legs.some(({ o, m }) => y > o.y && y < o.y + o.d && (x - sit) * m > 0 && Math.abs(x - sit) > Math.abs(m)); }, knee = Uint8Array.from({ length: N }, (_, n) => (knees(n) ? 1 : 0)), toll = Float64Array.from(knee, (k, n) => k * W * g.p * KNEES + thin[n] * THIN);
   const sides = pr.rules.mode === 'smart' ? cableGroups(pr) : null, foreign = (a: string, b: string) => { const p = sides?.get(a), q = sides?.get(b); return !!p && !!q && p !== q && !bonus(a, b); };
   // miejsce zejścia do podłogi nie zasłania wylotu: kabel wchodzi z niego do kanału na wprost
   const shaft = new Set([...(pl.drops ?? []), ...(pl.bundles ?? [])].flatMap(q => q.cells.map(([i, j]) => j * g.nx + i)));
@@ -288,12 +286,12 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   const fat = new Map([...cables.values()].map(c => [c.id, [...cables.values()].filter(q => q.id !== c.id && q.d + c.d > Hmax + 1e-6).map(q => q.id)]));
   const knots = (id: string) => { const r = routes.get(id); let k = 0; if (r) for (const q of fat.get(id)!) { const o = routes.get(q); if (o && net.crossed(r, o)) k++; } return k * WEIGHTS.tidy.over / 2; };
   const frets = () => { let k = 0; for (const [id, r] of routes) k += net.fret(r, WEIGHTS.tidy) + knots(id); return k; };
-  const front = () => { let k = 0; for (const n of net.nodeCables.keys()) k += knee[n]; return k * W * g.p; }, sunk = () => { let k = 0; for (const n of net.nodeCables.keys()) k += depth[n]; return k; }, /** pola kanałów, pod którymi płytka zostanie luźna */ frail = () => { let k = 0; for (const n of net.nodeCables.keys()) k += thin[n]; return k; };
+  const front = () => { let k = 0; for (const n of net.nodeCables.keys()) k += knee[n]; return k * W * g.p; }, /** pola kanałów, pod którymi płytka zostanie luźna */ frail = () => { let k = 0; for (const n of net.nodeCables.keys()) k += thin[n]; return k; };
   /** To samo, co plainOf, dla układu w trakcie. Szlif nie przekracza room, chyba że gotowy szkic już był dalej. */
   const plain = () => { let k = front() * W; for (const id of order) k += atop(id) + (atop(id) > STRAY ? ASTOP : 0); return k; }; net.build(routes); const wide = from ? Math.max(room, plain()) : Infinity;
   /** Milimetry kanałów, które dzielą kable z różnych stron biurka. */
   const blend = () => (sides ? mixing(sides, [...routes].map(([id, r]) => ({ id, nodes: r.nodes.map(cellOf) }))).mixed * W * g.p : 0);
-  const rate = () => { net.build(routes); return (order.length - routes.size) * 1e6 + order.reduce((a, q) => a + lack(q, routes.get(q)), 0) * 1e4 + untidy() + order.reduce((a, q) => a + pain(q), 0) + front() * KNEES + sunk() + frail() * THIN + blend() * MIXED + frets() + (from && plain() > wide ? 1e6 : 0); };
+  const rate = () => { net.build(routes); return (order.length - routes.size) * 1e6 + order.reduce((a, q) => a + lack(q, routes.get(q)), 0) * 1e4 + untidy() + order.reduce((a, q) => a + pain(q), 0) + front() * KNEES + frail() * THIN + blend() * MIXED + frets() + (from && plain() > wide ? 1e6 : 0); };
   let line = [...order], top1 = new Map(routes), low = rate();
   for (let t = 0; fresh && t < UNTANGLE; t++) {
     const far = order.filter(id => (!routes.has(id) || loops(id) || atop(id) > ATOP) && !runLocks.has(id) && !cables.get(id)!.via.length).sort((a, b) => pain(b) - pain(a)); if (!far.length) break;
@@ -308,8 +306,8 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   }
   routes.clear(); top1.forEach((v, k) => routes.set(k, v)); net.build(routes);
   // na końcu szlif: kabel z najgorszym wejściem, objazdem albo drogą przy kolanach zdejmujemy razem z sąsiadami, układamy go pierwszego, a potem ich. Zostaje tylko to, co poprawia całość
-  const reels = pr.rules.hide && W === 1 && !!pack.spool, spooling = reels && !moved, E = WEIGHTS.tidy, hurt = (id: string) => { const r = routes.get(id); return r ? detour(id) * AROUND + atop(id) * TOPSIDE + (atop(id) > STRAY ? ASTRAY : 0) + net.fret(r, E) + knots(id) + r.nodes.reduce((a, n) => a + strain[n], 0) + lack(id, r) * 1e4 + (spooling && unspooled(id) ? loop(id) : 0) : 1e6; };
-  const total = () => { net.build(routes); let k = front() * KNEES + sunk() + frail() * THIN + blend() * MIXED + net.nodeCables.size * W * g.p * CHANNEL; for (const n of net.nodeCables.keys()) if (net.exits[n]) k += E.gate; for (const id of order) { const r = routes.get(id); k += hurt(id); if (r) k += (hangs(r.a) + hangs(r.b)) * OPEN; } return k; };
+  const reels = pr.rules.hide && W === 1 && !!pack.spool, spooling = reels && !moved, E = WEIGHTS.tidy, hurt = (id: string) => { const r = routes.get(id); return r ? detour(id) * AROUND + atop(id) * TOPSIDE + (atop(id) > STRAY ? ASTRAY : 0) + net.fret(r, E) + knots(id) + r.nodes.reduce((a, n) => a + toll[n], 0) + lack(id, r) * 1e4 + (spooling && unspooled(id) ? loop(id) : 0) : 1e6; };
+  const total = () => { net.build(routes); let k = front() * KNEES + frail() * THIN + blend() * MIXED + net.nodeCables.size * W * g.p * CHANNEL; for (const n of net.nodeCables.keys()) if (net.exits[n]) k += E.gate; for (const id of order) { const r = routes.get(id); k += hurt(id); if (r) k += (hangs(r.a) + hangs(r.b)) * OPEN; } return k; };
   const ends = (id: string) => { const r = routes.get(id), c = cables.get(id)!; /* także tam, gdzie kabel wszedłby najchętniej: stoi tam ktoś, kto go stamtąd wypchnął */ return [c.starts[0].n, c.ends[0].n, ...(r ? [r.a.n, r.b.n] : [])].map(n => [n % lat.mx, (n / lat.mx) | 0]); };
   const gap = (a: string, b: string) => { let k = Infinity; for (const p of ends(a)) for (const q of ends(b)) k = Math.min(k, Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1])); return k; };
   const movable = order.filter(id => !runLocks.has(id) && !cables.get(id)!.via.length), tries = new Map<string, number>(); let sum = total(), idle = 0;
@@ -363,18 +361,19 @@ function attempt(pr: Project, g: Grid, pack: SystemPack, W: number, pref: Prefer
   for (const id of order) if (!routes.has(id) && cables.has(id)) fail(pr.cables.find(c => c.id === id)!, runLocks.has(id) ? lockIssue(pr.cables.find(c => c.id === id)!) : explain(pr, net, routes, cables.get(id)!, w));
   const ch = makeChannels(net, g, pack, pr.printer, heights, new Set(), new Set());
   const around = order.reduce((a, id) => a + detour(id), 0), laid = [...net.nodeCables.keys()];
-  const d: Draft = { placement: pl, mx: lat.mx, my: lat.my, avail, solid: net.solid, routes, direct, failed, heights, W, rough: { cableLength: 0, bends: 0, parts: 0, filament: 0, failed: 0, loose: 0, short: 0, tight: 0, over: 0, bare: 0, coiled: 0, open: 0, untied: 0, nets: 0, cuts: 0, chan: 0, front: 0, deep: 0, thin: 0, around: 0, gates: 0, top: 0, fret: 0, stray: 0, mixed: 0 }, channels: ch.list, tooBig: ch.tooBig, sum };
+  const d: Draft = { placement: pl, mx: lat.mx, my: lat.my, avail, solid: net.solid, routes, direct, failed, heights, W, rough: { cableLength: 0, bends: 0, parts: 0, filament: 0, failed: 0, loose: 0, short: 0, tight: 0, over: 0, bare: 0, coiled: 0, homeless: 0, open: 0, untied: 0, nets: 0, cuts: 0, chan: 0, front: 0, thin: 0, around: 0, gates: 0, top: 0, fret: 0, stray: 0, mixed: 0 }, channels: ch.list, tooBig: ch.tooBig, sum };
   const rs = toRoutes(pr, d, pack);
   let loose = 0, top = 0; for (const r of routes.values()) { loose += r.a.cost + r.b.cost; top += (r.a.top ?? 0) + (r.b.top ?? 0); }
-  let bare = 0, aside = 0;
+  let bare = 0, aside = 0, homeless = 0;
   if (pr.rules.hide) {
     aside = stow(pr, g, pack, d, rs, ch.list, undefined, true).reduce((a, s) => a + s.loose * ASIDE, 0); const under = new Set([...(pl.drops ?? []), ...(pl.bundles ?? []).filter(b => b.way === 'floor')].flatMap(q => q.cables));
+    homeless = rs.filter(r => r.coil && !r.coil.at && !r.coil.spools.length).length;
     for (const r of rs) { if (r.coil) bare += r.coil.spools.length ? r.coil.left / 2 : r.coil.spare; if (!under.has(r.id)) [...r.startFree, ...r.endFree].forEach((q, i, l) => { if (i && q[0] === l[i - 1][0] && q[1] === l[i - 1][1] && Math.min(q[2], l[i - 1][2]) < -300) bare += Math.abs(q[2] - l[i - 1][2]); }); }
   }
   const open = rs.reduce((a, r) => a + openLength(pr, g, r, W), aside);
   const lacks = rs.map(r => ({ r, k: shortage(own.get(r.id)!, r.length, pr.rules.slack) })).filter(q => q.k);
   const ties = realBundles(rs, pl.bundles ?? []), untied = liveBundles(pr).reduce((a, b) => a + b.cables.filter(c => !bundleOf({ bundles: ties }, b.device, c.id)).length, 0);
-  d.rough = { top, mixed: sides ? mixing(sides, rs).mixed * W * g.p : 0, fret: frets(), stray: order.filter(id => atop(id) > STRAY).length, chan: laid.length * W * g.p, front: laid.filter(knees).length * W * g.p, deep: sunk(), thin: frail(), around, coiled: reels ? short().length : 0, gates: laid.filter(n => net.exits[n]).length, bare, open, untied, short: lacks.filter(q => q.k === 2).length, tight: lacks.filter(q => q.k === 1).length, over: lacks.reduce((a, q) => a + q.r.needed - own.get(q.r.id)!.owned!, 0), cableLength: rs.reduce((a, r) => a + r.length, 0), bends: rs.reduce((a, r) => a + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((a, c) => a + c.mass, 0), loose, nets: netsOf(ch.list), cuts: ch.list.reduce((a, c) => a + (c.spec.cuts?.length ?? 0), 0), failed: failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0) };
+  d.rough = { top, mixed: sides ? mixing(sides, rs).mixed * W * g.p : 0, fret: frets(), stray: order.filter(id => atop(id) > STRAY).length, chan: laid.length * W * g.p, front: laid.filter(knees).length * W * g.p, thin: frail(), around, coiled: (reels ? short().length : 0) + homeless, homeless, gates: laid.filter(n => net.exits[n]).length, bare, open, untied, short: lacks.filter(q => q.k === 2).length, tight: lacks.filter(q => q.k === 1).length, over: lacks.reduce((a, q) => a + q.r.needed - own.get(q.r.id)!.owned!, 0), cableLength: rs.reduce((a, r) => a + r.length, 0), bends: rs.reduce((a, r) => a + r.bends, 0), parts: ch.list.length, filament: ch.list.reduce((a, c) => a + c.mass, 0), loose, nets: netsOf(ch.list), cuts: ch.list.reduce((a, c) => a + (c.spec.cuts?.length ?? 0), 0), failed: failed.length + pl.issues.filter(i => i.level === 'error').length + (ch.tooBig ? 1 : 0) };
   return d;
 }
 /** Plecionki, przez które naprawdę idą co najmniej dwa kable. */
@@ -482,7 +481,9 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
     for (const p of bad) for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) { cells.delete((p.j + b) * g.nx + p.i + a); skipped++; }
     plates = cut();
   }
-  const own = new Map<string, string>(); plates.forEach(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) own.set(`${p.i + a},${p.j + b}`, p.id); });
+  // łączenia kanałów omijają szwy pełnej siatki także w oszczędnej: obie pokazują ten sam układ z tych samych części
+  const kept = cells; cells = new Set<number>(); for (let k = 0; k < g.s.length; k++) if (okCell(k)) cells.add(k); const whole = cut(); cells = kept;
+  const own = new Map<string, string>(); whole.forEach(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) own.set(`${p.i + a},${p.j + b}`, p.id); });
   const sx = new Set<string>(), sy = new Set<string>(); for (const [k, v] of own) { const [i, j] = k.split(',').map(Number); if (own.get(`${i - 1},${j}`) !== v) sx.add(k); if (own.get(`${i},${j - 1}`) !== v) sy.add(k); }
   const ch = makeChannels(netOf(pr, pack, d), g, pack, pr.printer, d.heights, sx, sy), routes = toRoutes(pr, d, pack), spools = stow(pr, g, pack, d, routes, ch.list, k => cells.has(k));
   const bundles = realBundles(routes, d.placement.bundles ?? []), bom = makeBom(pack, plates, ch.list, holders, drops, spools, bundles, pr.desk.thickness);
@@ -556,7 +557,7 @@ export function workshop(pr: Project, pack: SystemPack): (j: Job) => Made {
 /** Przestawia sprzęt, któremu miejsce wybiera aplikacja, i przejścia plecionek, a ich kable układa od nowa. Zostaje tylko to, co poprawia cały układ.
  * Próby idą naprzód od tego samego układu, a liczy się pierwsza przyjęta: dalsze przepadają i zaczynają się od nowa już od niej. */
 function* settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference, seed: number, limit: number, tick: (part: number) => void = () => {}): Stage<Job, Made, Draft> {
-  type Try = { placed: Placement['placed']; most?: number; old?: Old; way?: number; stick?: boolean; slack?: Rough; /** nie liczy się do limitu prób */ free?: boolean } | null; let best = d, shots = 0;
+  type Try = { placed: Placement['placed']; most?: number; old?: Old; way?: number; stick?: boolean; slack?: Rough; fresh?: boolean; /** nie liczy się do limitu prób */ free?: boolean } | null; let best = d, shots = 0;
   const own = pr.devices.filter(q => q.zone === 'under' && !q.pinned && d.placement.placed.has(q.id) && pr.cables.some(c => c.from.device === q.id || c.to.device === q.id)), stay = () => best.placement.placed;
   /** Miejsca dla jednego urządzenia wybieramy raz, przy pierwszej z jego prób. */
   const gear = (id: string) => { let l: Place['p'][] = []; return (n: number): Try => { if (!n) l = places(pr, g, pack, best, id); return n < l.length ? { placed: new Map(stay()).set(id, l[n]), most: d.placement.issues.length } : null; }; };
@@ -564,9 +565,11 @@ function* settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference
   const flip = (n: number): Try => { const { ports, stick } = best.placement; return !n && (ports || placeDevices(pr, g, pack, 0, stay(), undefined, !stick).ports) ? { placed: stay(), stick: !stick, free: true } : null; };
   // plecionka zdjęta w szkicu mogła przegrać tylko z ustawieniem sprzętu, więc próbujemy spiąć ją z powrotem
   const retie = (v: number): Try => (v < WAYS && best.shed?.loose.size ? { placed: stay(), slack: best.rough, old: { routes: best.routes, sum: best.sum, ties: best.ties, shed: { skip: best.shed.skip, loose: new Set() } }, way: Array.from({ length: pr.bundles.length }, (_, k) => v * WAYS ** k).reduce((a, b) => a + b, 0) } : null);
+  // osłona zejścia bywa jedynym powodem, dla którego zapas innego kabla nie ma gdzie leżeć: próbujemy bez niej, po jednej
+  const bareDrop = (n: number): Try => { const q = best.rough.homeless ? best.placement.drops?.[n] : undefined; return q ? { placed: stay(), fresh: true, old: { routes: best.routes, sum: best.sum, ties: best.ties, shed: { skip: new Set([...(best.shed?.skip ?? []), ...q.cables]), loose: new Set(best.shed?.loose) } } } : null; };
   const reroute = (n: number): Try => { const k = Math.floor(n / (WAYS - 1)), v = 1 + n % (WAYS - 1); if (v === 1 && k >= (best.placement.bundles?.length ?? 0)) return null; const unit = WAYS ** k, now = best.ties ?? 0, digit = Math.floor(now / unit) % WAYS; return { placed: stay(), way: now + ((digit + v) % WAYS - digit) * unit }; };
   /** Rodzaje prób po kolei, plecionki przed sprzętem, bo wybrała je osoba, a prób jest ograniczona liczba: każdy daje n-tą próbę od obecnego układu albo null, gdy się skończyły. */
-  const kinds = [flip, retie, ...own.map(q => gear(q.id)), reroute];
+  const kinds = [flip, retie, bareDrop, ...own.map(q => gear(q.id)), reroute];
   for (;;) {
     const was = best; let at = { kind: 0, n: 0 }, hit = true;
     while (hit) {
@@ -574,7 +577,7 @@ function* settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference
       const jobs = function* (): Generator<Job> {
         for (let { kind, n } = from, left = limit - shots; kind < kinds.length && left > 0;) {
           const q = kinds[kind](n); if (!q) { kind++; n = 0; continue; } after.push({ kind, n: ++n, free: q.free }); if (!q.free) left--;
-          yield { t: 'shift', p, W: d.W, seed, old: q.old ?? { routes: best.routes, sum: best.sum, shed: best.shed, ties: best.ties }, score: scoreOf(p, best.rough) - 1, placed: q.placed, stick: q.stick ?? best.placement.stick, fresh: q.stick !== undefined, slack: q.slack && { untied: q.slack.untied, failed: q.slack.failed, short: q.slack.short }, most: q.most ?? Infinity, way: q.way };
+          yield { t: 'shift', p, W: d.W, seed, old: q.old ?? { routes: best.routes, sum: best.sum, shed: best.shed, ties: best.ties }, score: scoreOf(p, best.rough) - 1, placed: q.placed, stick: q.stick ?? best.placement.stick, fresh: q.fresh || q.stick !== undefined, slack: q.slack && { untied: q.slack.untied, failed: q.slack.failed, short: q.slack.short }, most: q.most ?? Infinity, way: q.way };
         }
       };
       yield { jobs: jobs(), take: (t: Made) => { const done = after.shift()!; at = done; if (!done.free) tick(++shots / limit); if (t) { best = t; hit = true; } return hit; } };
@@ -583,16 +586,17 @@ function* settle(pr: Project, g: Grid, pack: SystemPack, d: Draft, p: Preference
   }
 }
 /** O tyle razy mniej części albo filamentu to już wyraźna różnica, a układ z oceną gorszą najwyżej tyle razy jest dla celu osoby podobny. */
-const CLEAR = 0.9, ALIKE = 1.1, /** tyle razy więcej drugiej z tych rzeczy to jeszcze drobiazg */ SLIGHT = 1.03, /** o tyle milimetrów więcej widocznego kabla też */ SHOWN = 300, /** najwyżej o tyle większą różnicę oceny równoważy lżejszy układ */ WORTH = 0.1;
-/** Który z gotowych układów pokazać jako najlepszy. Pierwszy, ułożony pod cel osoby, zostaje, chyba że inny o podobnej albo lepszej ocenie `score` ma wyraźnie mniej ostrzeżeń, części lub filamentu, a żadnej z tych rzeczy ani widocznego kabla wyraźnie więcej. Liczą się obie siatki, bo ich przełączenie nie układa kabli od nowa, ale wyraźna różnica wystarczy w jednej: w pełnej siatce płytki przesłaniają każdą oszczędność na kanałach. */
+const CLEAR = 0.9, ALIKE = 1.1;
+/** Tyle najlepszych szkiców składamy do końca, żeby wybrać spośród nich pierwszy układ, o ile ocena jest gorsza najwyżej tyle razy. */
+const PEEK = 8, CLOSE = 1.04;
+/** Który z gotowych układów pokazać jako najlepszy. Pierwszy, ułożony pod cel osoby, zostaje, chyba że inny o podobnej albo lepszej ocenie `score` ma wyraźnie mniej ostrzeżeń, części lub filamentu, a żadnej z tych rzeczy ani widocznego kabla więcej. Liczą się obie siatki, bo ich przełączenie nie układa kabli od nowa, ale wyraźna różnica wystarczy w jednej: w pełnej siatce płytki przesłaniają każdą oszczędność na kanałach. */
 export function firstOf(l: Solution[], score: number[]): number {
   const both = (s: Solution) => (s.twin ? [s, s.twin] : [s]), all = (a: Solution, b: Solution, f: (a: Solution, b: Solution) => boolean) => both(a).every((q, i) => f(q, both(b)[i] ?? b));
   let k = 0;
   for (let i = 1; i < l.length; i++) {
-    const a = l[i], b = l[k]; if (a.failed.length > b.failed.length || Number(a.ok) < Number(b.ok) || !all(a, b, (p, q) => p.warnings <= q.warnings) || a.exposed > b.exposed * ALIKE + SHOWN) continue;
-    const less = all(a, b, (p, q) => p.metrics.parts <= q.metrics.parts * SLIGHT && p.metrics.filament <= q.metrics.filament * SLIGHT), clear = !all(a, b, (p, q) => p.warnings >= q.warnings && p.metrics.parts > q.metrics.parts * CLEAR && p.metrics.filament > q.metrics.filament * CLEAR);
-    const saved = Math.max(0, 1 - Math.max(a.metrics.parts / Math.max(1, b.metrics.parts), a.metrics.filament / Math.max(1, b.metrics.filament)));
-    if (less && clear && score[i] <= score[k] * (ALIKE + Math.min(WORTH, saved / 2))) k = i;
+    const a = l[i], b = l[k]; if (a.failed.length > b.failed.length || Number(a.ok) < Number(b.ok) || !all(a, b, (p, q) => p.warnings <= q.warnings) || a.exposed > b.exposed * ALIKE + STRAY) continue;
+    const less = all(a, b, (p, q) => p.metrics.parts <= q.metrics.parts && p.metrics.filament <= q.metrics.filament), clear = !all(a, b, (p, q) => p.warnings >= q.warnings && p.metrics.parts > q.metrics.parts * CLEAR && p.metrics.filament > q.metrics.filament * CLEAR);
+    if (less && clear && score[i] <= score[k] * ALIKE) k = i;
   }
   return k;
 }
@@ -655,8 +659,14 @@ export function* solveStages(pr: Project, pack: SystemPack, onProgress: (p: numb
     const c = cellsOf(d); if (shown.some(t => same(c, t.c) > 0.75) || (out.length && (!hides(d) || scoreOf(first, d.rough) > WORSE * scoreOf(first, shown[0].d.rough) || size(d) > compact())) || (strict && beaten(d))) return false;
     shown.push({ d, c }); const id = `v${out.length + 1}`; out.push({ ...finish(pr, g, pack, d, p, id, plateCache), twin: finish(other, g, pack, d, p, id, plateCache) }); return true;
   };
+  // szkic nie zna płytek ani ostrzeżeń, więc spośród prawie równych najlepszemu bierzemy ten, który po złożeniu ma ich najmniej
+  const lead = [...neat].filter(d => d.W === plan[0].W).sort(low), close = lead.filter(d => scoreOf(first, d.rough) <= scoreOf(first, lead[0].rough) * CLOSE && d.rough.nets <= lead[0].rough.nets && d.rough.around <= lead[0].rough.around + LOOP).slice(0, PEEK);
+  if (close.length > 1) {
+    const made = close.map(d => { const s = finish(pr, g, pack, d, first, 'v1', plateCache); return { d, w: s.warnings + (s.ok ? 0 : 1000), m: s.metrics }; }), base = made[0].m;
+    show(made.reduce((a, b) => (b.w - a.w || (b.m.parts - a.m.parts) / Math.max(1, base.parts) + (b.m.filament - a.m.filament) / Math.max(1, base.filament)) < -1e-9 ? b : a).d, first, false);
+  }
   for (const strict of [true, false]) for (const { p, W } of plan) {
-    if (out.length >= (strict ? 3 : 2)) break;
+    if (out.length >= (strict ? 3 : 2)) break; if (strict && out.length === 1 && p === first && W === plan[0].W) continue;
     for (const d of [...neat].filter(d => d.W === W).sort((a, b) => scoreOf(p, a.rough) - scoreOf(p, b.rough))) if (show(d, p, strict)) break;
   }
   // gdy najlepszy układ zostawił resztę daleko w tyle, dopracowujemy jeszcze kilka innych szkiców, żeby było z czego wybrać

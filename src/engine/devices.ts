@@ -272,35 +272,24 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
   /** Ile zejść za tylną krawędzią zasłoniłby sprzęt w tym miejscu kablom, które do niego nie należą. */
   const doors = pr.desk.wallGap > 0 ? pr.cables.flatMap(c => [c.from, c.to].flatMap(e => { const o = byId.get(e.device), port = o?.ports.find(q => q.id === e.port), p = placed.get(e.device); if (o?.zone !== 'top' || !port || !p) return []; const l = topLead(pr, o, portWorld(o, port, p.rect, p.rot)), [x, y] = l[l.length - 1]; return y > pr.desk.depth * 0.5 ? [x] : []; })) : [];
   const shuts = (r: Rect) => (pr.desk.depth - r.y - r.d < DOOR ? doors.filter(x => x > r.x - g.p && x < r.x + r.w + g.p).length : 0);
-  /** Kable, które nie należą do sprzętu, a mają oba końce z tyłu: najkrócej idą wzdłuż tylnej krawędzi. */
-  const along = (d: Device) => pr.cables.flatMap(c => {
-    const zones = [c.from, c.to].map(e => byId.get(e.device)?.zone); if (c.way === 'free' || [c.from, c.to].some(e => e.device === d.id) || !zones.some(z => z === 'top' || z === 'under')) return [];
-    const a = anchor(c, c.from.device), b = anchor(c, c.to.device); return a && b && a[1] + b[1] > pr.desk.depth ? [{ lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]), power: c.kind === 'power' }] : [];
-  });
-  /** O ile milimetrów wydłuża te kable sprzęt, za którym nie zostało dość rzędów na kanały: każdy musi go okrążyć od przodu. back: dokąd sięga z wtyczkami. */
-  const bars = (l: ReturnType<typeof along>, r: Rect, back: number) => {
-    const pass = l.filter(q => q.lo < r.x && q.hi > r.x + r.w); if (!pass.length) return 0;
-    const edge = g.oy + g.ny * g.p, room = Math.max(0, Math.floor((edge - back) / g.p + 0.01)), need = pr.rules.mode === 'separate' ? Math.min(3, pass.length) : pr.rules.separatePower && new Set(pass.map(q => q.power)).size > 1 ? 2 : 1;
-    return room >= need ? 0 : pass.length * 2 * (edge - r.y + g.p) * (need - room) / need;
-  };
   for (const d of auto) {
     if (d.mount === 'holder' && !planOf(d)) issues.push(noHolder(d));
     const cs = pr.cables.filter(c => c.from.device === d.id || c.to.device === d.id);
     let best: PlacedDevice | null = null, bs = Infinity;
     for (const rot of d.anyRot ? [0, 90, 180, 270] : [rotOf(d)]) {
       const anchors = cs.map(c => ({ c, a: anchor(c, d.id), port: d.ports.find(p => p.id === (c.from.device === d.id ? c.from : c.to).port) }));
-      const step = g.nx * g.ny > 3000 ? 2 : 1, rear = along(d);
+      const step = g.nx * g.ny > 3000 ? 2 : 1;
       for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
         const [cx, cy] = cellMid(g, i, j), p = at(d, rot, cx, cy);
         if (problem(d, p)) continue;
-        let s = seed ? rand() * (seed % 2 ? 90 : 220) : 0, back = p.outer.y + p.outer.d;
+        let s = seed ? rand() * (seed % 2 ? 90 : 220) : 0;
         // rejon wskazany przez użytkownika jest ważniejszy niż krótkie kable
         if (d.area) s += areaGap(pr, p.outer, d.area) * (12 + 2 * cs.length);
         for (const { c, a, port } of anchors) {
           if (!port) continue;
           const w = portWorld(d, port, p.rect, rot);
           if (a) { const l = Math.abs(a[0] - w.x) + Math.abs(a[1] - w.y); s += l; if (c.owned !== null) s += Math.max(0, l + a[2] + c.plugA.l + c.plugB.l + 2 * pr.rules.slack - c.owned) * 8; }
-          const q = plugOf(c, d.id), r = plugRect(w, q.l + g.p * 2, q.w); if (w.dir === 1) back = Math.max(back, w.y + q.l + 5);
+          const q = plugOf(c, d.id), r = plugRect(w, q.l + g.p * 2, q.w);
           if (r) {
             if (r.x < g.ox || r.y < g.oy || r.x + r.w > g.ox + g.nx * g.p || r.y + r.d > g.oy + g.ny * g.p) s += 900;
             else markCells(g, r, k => { if (g.s[k] !== OK || used[k]) s += 150; }, 2);
@@ -308,7 +297,7 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
         }
         // korytarz na kanały wokół urządzenia
         markCells(g, grow(p.outer, g.p * 2), k => { if (used[k] || plug[k]) s += 9; else if (g.s[k] !== OK) s += 2; });
-        s += shuts(p.outer) * SHUTS + bars(rear, p.outer, back);
+        s += shuts(p.outer) * SHUTS;
         // z dala od kolan
         s += Math.max(0, pr.desk.depth * 0.45 - (p.rect.y + p.rect.d / 2)) * 0.8;
         // zatkany port to kabel bez drogi: gorsze niż jakakolwiek odległość
