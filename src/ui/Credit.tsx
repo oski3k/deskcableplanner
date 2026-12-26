@@ -6,7 +6,7 @@ const Gh = () => <svg className="brandmark" viewBox="0 0 24 24" aria-hidden="tru
 const Ig = () => <svg className="brandmark ig" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4.2" /><circle className="dot" cx="17.4" cy="6.6" r="1.1" /></svg>;
 
 const Web = () => <svg className="brandmark ig" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z" /></svg>;
-const Cord = () => <svg className="cord" viewBox="0 0 28 12" aria-hidden="true"><path d="M0 6c7 0 7 4 14 4s7-4 14-4" /></svg>;
+const Cord = () => <svg className="cord" viewBox="0 0 28 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6c7 0 7 4 14 4s7-4 14-4" vectorEffect="non-scaling-stroke" /></svg>;
 
 /** Footer with the author: three “sockets” joined by a cable that flows on hover. */
 export function Credit() {
