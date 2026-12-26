@@ -11,8 +11,8 @@ export interface Duct {
   /** miejsce punktu na trasie, liczone w węzłach: 2.5 to połowa drogi między węzłem 2 i 3 */ at: number[];
   /** kierunek, w którym kabel wychodzi z kanału na początku i na końcu */ outA: V2; outB: V2;
 }
-/** Najszerszy odstęp między kablami, dopuszczalne wejście w sąsiada, krok próbkowania, rampa przejścia nad kablem, luz nad podstawą [mm]. */
-const SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 60, LIFT = 0.3, /** najdłuższa zmiana pasa po każdej stronie i luz między nią a łukiem */ DRIFT = 70, REST = 6;
+/** Najszerszy odstęp między kablami, dopuszczalne wejście w sąsiada, krok próbkowania, rampa przejścia nad kablem i krótsza, gdy brakuje wysokości, luz nad podstawą [mm]. */
+const SPREAD = 1.5, TOUCH = 0.1, STEP = 4, RAMP = 60, STEEP = 30, LIFT = 0.3, /** najdłuższa zmiana pasa po każdej stronie i luz między nią a łukiem */ DRIFT = 70, REST = 6;
 const Q = Math.SQRT2;
 
 /** Prosty odcinek trasy. v: przesunięcie osi na kolejnych krawędziach, w stronę rosnącego x lub y; A i B: gdzie zaczyna się i kończy część prosta, liczone od pierwszego węzła. */
@@ -174,12 +174,16 @@ function settle(l: Flat[], high: number[]) {
   const meets = l.map(() => new Set<number>()); hits.forEach((h, i) => h.forEach(o => { meets[i].add(o.j); meets[o.j].add(i); }));
   const order = l.map((_, i) => i).sort((a, b) => l[b].rad - l[a].rad || a - b), level = l.map(() => -1), done = l.map(() => false);
   for (const i of order) { const no = new Set([...meets[i]].map(j => level[j])); let v = 0; while (no.has(v)) v++; level[i] = v; }
-  for (const i of order.sort((a, b) => level[a] - level[b])) {
+  order.sort((a, b) => level[a] - level[b]);
+  /** Układa wszystkie kable i mówi, którym zabrakło wysokości. */
+  const lay = (long: number[]) => { done.fill(false); const short: number[] = []; for (const i of order) {
     const q = l[i], n = q.X.length, low = q.rad + LIFT, need = new Float64Array(n), most = Math.max(0, high[i] - q.rad - 0.1 - low);
     for (const { k, j, s, f, d } of hits[i]) { if (!done[j]) continue; const o = l[j], a = o.depth[s], b = o.depth[s + 1], R = q.rad + o.rad - TOUCH; need[k] = Math.max(need[k], a + (b - a) * f + Math.sqrt(R * R - d * d) * Math.hypot(1, (b - a) / (o.run[s + 1] - o.run[s])) - low); }
-    done[i] = true; if (!need.some(v => v > 0)) continue;
-    const lift = new Float64Array(n), ramp = (k: number, m: number) => { const u = Math.abs(q.run[k] - q.run[m]) - STEP; if (u >= RAMP) return false; lift[m] = Math.max(lift[m], need[k] * (u <= 0 ? 1 : (1 + Math.cos(Math.PI * u / RAMP)) / 2)); return true; };
+    done[i] = true; q.depth.fill(low); if (!need.some(v => v > 0)) continue; if (need.some(v => v > most + 0.05)) short.push(i);
+    const lift = new Float64Array(n), ramp = (k: number, m: number) => { const u = Math.abs(q.run[k] - q.run[m]) - STEP; if (u >= long[i]) return false; lift[m] = Math.max(lift[m], need[k] * (u <= 0 ? 1 : (1 + Math.cos(Math.PI * u / long[i])) / 2)); return true; };
     for (let k = 0; k < n; k++) if (need[k] > 0) { let m = k; while (m < n && ramp(k, m)) m++; m = k - 1; while (m >= 0 && ramp(k, m)) m--; }
     for (let k = 0; k < n; k++) q.depth[k] = low + Math.min(most, lift[k]);
-  }
+  } return short; };
+  // długa rampa może wypaść już na następnym skrzyżowaniu: tam, gdzie przez to brakuje wysokości, kable schodzą szybciej
+  const long = l.map(() => RAMP); for (let n = 0; n < 3; n++) { const short = lay(long), steep = short.flatMap(i => [i, ...meets[i]]).filter(i => long[i] > STEEP); if (!steep.length) break; for (const i of steep) long[i] = STEEP; if (n === 2) lay(long); }
 }
