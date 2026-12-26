@@ -1,30 +1,16 @@
 import type { SystemPack } from '../systems/types';
 import { portWorld, topLead, type Placement } from './devices';
-import { channelZ, floorZ } from './ends';
+import { ductPaths } from './ducts';
+import { floorZ } from './ends';
 import { freePath } from './lengths';
 import type { Grid } from './grid';
 import { wired } from './outlets';
 import { bestArc, rounded } from './bend';
 import { bundleOf } from './bundles';
 import { plugged, sketchUnder, tieLine } from './plugs';
-import type { BundleInst, Cable, CableRoute, Coil, P3, Project, Solution } from './types';
+import type { BundleInst, Cable, Coil, P3, Project, Solution } from './types';
 import { spoolPath } from './spools';
 
-/** Przesunięcie każdego kabla w bok, żeby w kanale leżały obok siebie, a nie w jednej linii. */
-export function lanes(pr: Project, s: Solution, pack: SystemPack): Map<string, number> {
-  const out = new Map<string, number>(), dia = new Map(pr.cables.map(c => [c.id, c.diameter])), comp = new Map<number, Set<string>>();
-  for (const c of s.channels) { const q = comp.get(c.comp) ?? new Set(); c.cables.forEach(i => q.add(i)); comp.set(c.comp, q); }
-  for (const q of comp.values()) {
-    const ids = [...q].sort(), room = pack.channel.innerWidth(s.width) - 2, sum = ids.reduce((a, i) => a + dia.get(i)!, 0), k = Math.min(1.25, room / Math.max(sum, 1));
-    let x = -sum * k / 2; for (const i of ids) { const d = dia.get(i)! * k; out.set(i, x + d / 2); x += d; }
-  }
-  return out;
-}
-export function routePoints(r: CableRoute, g: Grid, pack: SystemPack, w: number, lane: number): { from: P3[]; mid: P3[]; to: P3[] } {
-  const z = channelZ(pack), mid = r.nodes.map(([i, j]): P3 => [g.ox + (i + w / 2) * g.p + lane, g.oy + (j + w / 2) * g.p + lane, z]);
-  if (!mid.length) return { from: r.startFree, mid: [], to: [] };
-  return { from: [...r.startFree.slice(0, -1), mid[0]], mid, to: [mid[mid.length - 1], ...r.endFree.slice(1)] };
-}
 const dist = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Gładka krzywa przez punkty (Catmull–Rom, wariant centripetalny), próbkowana co `step` mm. */
 export function smooth(p: P3[], step = 5): P3[] {
@@ -66,22 +52,23 @@ function lead(face: P3, out: readonly [number, number], tip: P3, prev: P3): P3[]
 export const bundleShape = (pr: Project, s: Pick<Solution, 'devices' | 'ports'>, b: BundleInst): P3[] => smooth(hang(tieLine(wired(pr, s), s, b)));
 /** Prawdziwy przebieg każdego kabla: na dnie kanału, z lekkim zwisem na wolnych końcach i rozsunięty w przelotkach. Ta sama linia służy modelowi i rysunkowi. */
 export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack): Map<string, P3[]> {
-  pr = wired(pr, s); const out = new Map<string, P3[]>(), ln = lanes(pr, s, pack);
+  pr = wired(pr, s); const out = new Map<string, P3[]>(), ducts = ductPaths(pr, s, g, pack);
   s.routes.forEach((r, ri) => {
     const c = pr.cables.find(q => q.id === r.id); if (!c) return;
-    const q = routePoints(r, g, pack, s.width, ln.get(r.id) ?? 0), ties = [c.from, c.to].map(e => bundleOf(s, e.device, c.id)), tied = ties.map(b => !!b), hung = -(pack.plate.thickness + pack.holder.back), turned = (l: P3[]) => [...l].reverse();
+    const duct = ducts.get(r.id), D = duct?.pts ?? [], q: { from: P3[]; to: P3[] } = duct ? { from: [...r.startFree.slice(0, -1), D[0]], to: [D[D.length - 1], ...r.endFree.slice(1)] } : { from: r.startFree, to: [] }, ties = [c.from, c.to].map(e => bundleOf(s, e.device, c.id)), tied = ties.map(b => !!b), hung = -(pack.plate.thickness + pack.holder.back), turned = (l: P3[]) => [...l].reverse();
     // kabel zaczyna się w środku gniazda, a pod blat idzie dopiero od końca wtyczki
     q.from = plugged(pr, s, q.from, c, c.from, c.plugA, hung, ties[0]); if (q.to.length) q.to = turned(plugged(pr, s, turned(q.to), c, c.to, c.plugB, hung, ties[1])); else q.from = turned(plugged(pr, s, turned(q.from), c, c.to, c.plugB, hung, ties[1]));
-    const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), reels = (r.coil?.spools ?? []).map(w => ({ w, sp: s.spools.find(o => o.id === w.id)! })), mids = q.mid.map((p): P3 => [p[0], p[1], zc]); let axis = rounded(mids, g.p / 2, 6);
-    if (reels.some(o => o.sp.inline)) {
-      // szpule na trasie: zamiast prostego odcinka kabel robi pętle i idzie dalej
-      axis = []; let at = 0, last: P3 | null = null; const seg = (l: P3[]) => { if (l.length > 1) axis.push(...rounded(l, g.p / 2, 6)); };
-      const stops = reels.map(o => { const row = new Set(o.sp.cells.slice(0, o.sp.spec.n).map(String)); return { ...o, i: r.nodes.findIndex(n => row.has(String(n))) }; }).sort((u, v) => u.i - v.i);
+    const zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + c.diameter / 2 + 0.3), reels = (r.coil?.spools ?? []).map(w => ({ w, sp: s.spools.find(o => o.id === w.id)! })); let axis = D;
+    if (duct && reels.some(o => o.sp.inline)) {
+      // szpule na trasie: zamiast prostego odcinka kabel robi pętle i idzie dalej, a na obu końcach szpuli trafia w swój pas
+      axis = []; let from = 0;
+      const stops = reels.map(o => { const row = new Set(o.sp.cells.slice(0, o.sp.spec.n).map(String)); return { ...o, i: r.nodes.findIndex(n => row.has(String(n))) }; }).filter(o => o.i >= 0).sort((u, v) => u.i - v.i);
+      const near = (t: number) => duct.at.reduce((a, v, k) => (Math.abs(v - t) < Math.abs(duct.at[a] - t) || Number.isNaN(duct.at[a]) ? k : a), 0);
       for (const { w, sp, i } of stops) {
-        const run = mids.slice(at, i), end = i + sp.spec.n, l = spoolPath(pack, g, sp, w, c, run[run.length - 1] ?? last ?? r.startFree[r.startFree.length - 2] ?? mids[i], mids[end] ?? r.endFree[1] ?? mids[end - 1], zc);
-        seg([...(last ? [last] : []), ...run, l[0]]); axis.push(...l); if (!at && !run.length && q.from.length) q.from[q.from.length - 1] = l[0]; at = end; last = l[l.length - 1];
+        const a = near(i - 0.5), b = near(i + sp.spec.n - 0.5), l = spoolPath(pack, g, sp, w, c, D[a], D[b], zc), n = l.length - 1, aim = (k: number, m: number, p: P3) => { const x = p[0] - l[k][0], y = p[1] - l[k][1]; l[m] = [l[m][0] + x, l[m][1] + y, l[m][2]]; l[k] = p; };
+        aim(0, 1, D[a]); aim(n, n - 1, D[b]); axis.push(...D.slice(from, a), ...smooth(l)); from = b + 1;
       }
-      if (at < mids.length) seg([last!, ...mids.slice(at)]); else if (q.to.length) q.to[0] = last!;
+      axis.push(...D.slice(from));
     } else if (reels.length) { const l = r.coil!.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil!.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...spoolPath(pack, g, reels[0].sp, reels[0].w, c, l[at - 1], l[at], zc)); }
     else if (r.coil?.at) { const l = r.coil.end === 'a' ? q.from : q.to, at = r.direct ? 2 : r.coil.end === 'a' ? l.length - 1 : 1; l.splice(at, 0, ...coilPoints(r.coil, l[at - 1], l[at], c.diameter, -(pack.plate.thickness + 3 + c.diameter / 2))); }
     const a = ri * 1.55 + 0.4;
@@ -90,19 +77,17 @@ export function cableShapes(pr: Project, s: Solution, g: Grid, pack: SystemPack)
     const apart = (l: P3[], first: boolean, last: boolean) => l.map((p, i) => ((first && i < 2) || (last && i > l.length - 3) ? p : spread(p)));
     /** Odcinek od wylotu do sprzętu, liczony od kanału. Przy szpuli lub zwoju na samym końcu kabel idzie jak dotąd. */
     const loose = (l: P3[], end: 'a' | 'b'): P3[] => {
-      const N = r.nodes, at = end === 'a' ? N[0] : N[N.length - 1], next = end === 'a' ? N[1] : N[N.length - 2], tip = l[1], prev = l[2]; if (r.direct || !at || !tip || !prev || r.coil?.at) return hang(l);
-      if (reels.some(o => !o.sp.inline || o.sp.cells.some(n => String(n) === String(at)))) return hang(l);
-      const mid: P3 = [g.ox + (at[0] + s.width / 2) * g.p, g.oy + (at[1] + s.width / 2) * g.p, zc], lane = ln.get(r.id) ?? 0; let out: [number, number];
-      if (next) out = [Math.sign(at[0] - next[0]), Math.sign(at[1] - next[1])];
-      else { // kanał o jednym polu: każdy koniec kabla wychodzi swoją stroną
-        const k = s.channels.find(o => o.cells.some(n => String(n) === String(at)))?.dirs[0] ?? 0, away = end === 'a' ? r.endFree[1] : r.startFree[r.startFree.length - 2], w = (tip[k % 2] - (away?.[k % 2] ?? mid[k % 2])) < 0 ? -1 : 1; out = k % 2 ? [0, w] : [w, 0]; }
-      const far = s.width * g.p / 2 + 6, face: P3 = [mid[0] + out[0] * far + Math.abs(out[1]) * lane, mid[1] + out[1] * far + Math.abs(out[0]) * lane, zc];
+      if (!duct) return hang(l); const m = end === 'a' ? D[0] : D[D.length - 1]; if (!l.length || dist(l[0], m) > 0.01) l = [m, ...l];
+      // l[0] leży w płaszczyźnie wylotu, na pasie i wysokości tego kabla, a `face` tuż za nią
+      const N = r.nodes, at = end === 'a' ? N[0] : N[N.length - 1], tip = l[1], prev = l[2], out = end === 'a' ? duct.outA : duct.outB, face: P3 = [l[0][0] + out[0] * 6, l[0][1] + out[1] * 6, l[0][2]];
+      if (!tip || !prev || r.coil?.at || reels.some(o => !o.sp.inline || o.sp.cells.some(n => String(n) === String(at)))) return hang([l[0], face, ...l.slice(1)]);
       const e = end === 'a' ? c.from : c.to; if (pr.devices.some(o => o.id === e.device && o.zone === 'under')) { const k = dist(prev, tip) || 1; return [l[0], ...bestArc(face, out, { p: tip, u: tip.map((v, m) => (v - prev[m]) / k) as P3, r: c.minBend }).pts, ...hang(l.slice(1)).slice(1)]; }
       return [l[0], ...lead(face, out, tip, prev), ...hang(l.slice(1)).slice(1)];
     };
-    const pts = [...turned(loose(turned(tied[0] ? q.from : apart(q.from, true, !q.to.length)), 'a')), ...axis, ...loose(tied[1] ? q.to : apart(q.to, false, true), 'b')];
-    const keep: P3[] = []; for (const p of pts) if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p);
-    if (keep.length > 1) out.set(r.id, smooth(keep));
+    // Wygładzamy tylko wolne końce i szpule: droga w kanale ma już właściwe łuki, pasy i wysokości.
+    const ease = (l: P3[]) => { const keep: P3[] = []; l.forEach((p, i) => { if (!keep.length || dist(keep[keep.length - 1], p) > 5) keep.push(p); else if (i === l.length - 1) { if (keep.length > 1) keep.pop(); keep.push(p); } }); return smooth(keep); };
+    const a0 = ease(turned(loose(turned(tied[0] ? q.from : apart(q.from, true, !q.to.length)), 'a'))), b0 = ease(loose(tied[1] ? q.to : apart(q.to, false, true), 'b')), pts = axis.length ? [...a0.slice(0, -1), ...axis, ...b0.slice(1)] : a0;
+    if (pts.length > 1) out.set(r.id, pts);
   });
   return out;
 }
