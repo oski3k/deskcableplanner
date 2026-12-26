@@ -3,6 +3,7 @@ import { gaps } from '../data/gaps';
 import { placedNow } from '../engine/devices';
 import { isOldTick, isStep, layoutPrint, mountKey, stepKeys } from '../engine/imprint';
 import { instructions, type Step } from '../engine/instructions';
+import { isHop } from '../engine/lengths';
 import type { BomRow, Cable, Issue, Progress, Project, Solution } from '../engine/types';
 import { backToBuilt, useSolution, useStale, useStore, useWayBack, withGrid, type View } from '../state/store';
 import { getSystem } from '../systems';
@@ -52,7 +53,7 @@ function Simplify({ sol }: { sol: Solution }) {
   return <div className="simplify"><button className="second" onClick={() => put(true)}>{`Simplify the grid, save ${kg(less)}`}</button><p className="note">The grid covers the whole desk. This removes the plates that hold nothing, and the routes stay the same.</p></div>;
 }
 /** Kabla idącego po blacie nie widać od spodu, a kabla w kanale z góry. */
-const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length ? { view: 'bottom' } : {}; };
+const seen = (r: Solution['routes'][number]): { view?: View } => { const { view, project: p } = useStore.getState(); if (view === '3d') return {}; const over = r.direct && r.why !== 'near' && r.startFree.some(q => q[2] > p.desk.thickness); return over ? { view: 'top' } : r.nodes.length || !r.direct ? { view: 'bottom' } : {}; };
 /** Długość kabla, który ktoś ma, poprawiana przy wyniku. Układ liczy się od nowa dopiero po przycisku, a nie przy każdym znaku. */
 function Have({ c }: { c: Cable }) {
   const [v, setV] = useState(c.owned);
@@ -64,7 +65,7 @@ export function CableList({ sol }: { sol: Solution }) {
     const r = sol.routes.find(q => q.id === c.id), f = sol.failed.find(q => q.cable === c.id), on = sel?.t === 'cable' && sel.id === c.id, locked = pr.locks.some(l => l.cables.includes(c.id)), w = cableNeed(pr, sol, c), k = w.lack, ty = cableType(c), long = w.length === null ? '' : metres(w.length);
     const lock = () => { if (locked) clearLocks(c.id); else addLock({ kind: 'cable', cables: [c.id], cells: r!.nodes, w: sol.width }); solve(); set({ sel: { t: 'cable', id: c.id } }); };
     return <Item key={c.id} dash={c.color} name={c.name.includes(ty.short) ? c.name : `${c.name}, ${ty.short}`} bad={!!f || k === 2} info={f ? 'no route' : k === 2 ? `${len(r!.needed - c.owned!)} too short` : k ? 'only just' : w.act === 'buy' ? `buy a ${long} cable` : w.act === 'check' ? `needs at least ${long}` : `you have ${metres(c.owned!)}`} on={on} pick={() => set({ sel: on ? null : { t: 'cable', id: c.id }, ...(!on && r ? seen(r) : {}) })}>
-      {f && <Issues list={[f.issue]} />}{r && w.act === 'check' && <p className="note">{`This one usually comes with the device. Check that yours is at least ${long} long.`}</p>}{r && <dl className="facts"><Fact k="Type" v={ty.ends === 'part of the strip' ? ty.name : `${ty.name}, ${ty.ends}`} /><Fact k="Needed with slack" v={len(r.needed)} />{w.act === 'buy' && <Fact k="Buy" v={long} />}{r.coil && <Fact k={r.coil.spools.length ? `On ${r.coil.spools.length > 1 ? 'spools' : 'spool'} ${r.coil.spools.map(q => q.id).join(', ')}` : 'To coil up'} v={len(r.coil.spare - r.coil.left)} />}{r.direct ? <Fact k="Route" v={r.why === 'near' ? 'direct, no channel' : 'outside the channels'} /> : <><Fact k="In channels" v={len(r.channelLength)} /><Fact k="Bends" v={r.bends} /></>}</dl>}
+      {f && <Issues list={[f.issue]} />}{r && w.act === 'check' && <p className="note">{`This one usually comes with the device. Check that yours is at least ${long} long.`}</p>}{r && <dl className="facts"><Fact k="Type" v={ty.ends === 'part of the strip' ? ty.name : `${ty.name}, ${ty.ends}`} /><Fact k="Needed with slack" v={len(r.needed)} />{w.act === 'buy' && <Fact k="Buy" v={long} />}{r.coil && <Fact k={r.coil.spools.length ? `On ${r.coil.spools.length > 1 ? 'spools' : 'spool'} ${r.coil.spools.map(q => q.id).join(', ')}` : 'To coil up'} v={len(r.coil.spare - r.coil.left)} />}{r.direct || isHop(r) ? <Fact k="Route" v={r.why === 'near' || isHop(r) ? 'direct, no channel' : 'outside the channels'} /> : <><Fact k="In channels" v={len(r.channelLength)} /><Fact k="Bends" v={r.bends} /></>}</dl>}
       {w.swap && <><p className="note">{`Swap it with “${w.swap.name}”: then both are long enough.`}</p><SwapButton pair={[c, w.swap]} /></>}<Have key={`${c.owned}`} c={c} />
       {r && r.nodes.length > 0 && <button className="quiet strong" onClick={lock}>{locked ? 'Unlock route' : 'Lock this route'}</button>}
     </Item>; })}</ul>;

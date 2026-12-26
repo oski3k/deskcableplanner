@@ -93,7 +93,7 @@ export function DeskStep() {
         <Seg label="Horizontal position" value={D.alignX} set={v => d({ alignX: v })} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} />
         <Seg label="Depth position" value={D.alignY} set={v => d({ alignY: v })} options={[['front', 'Front'], ['center', 'Centre'], ['back', 'Back']]} />
         <p className="note">{D.width % pack.pitch || D.depth % pack.pitch ? `Left outside the grid: left ${len(g.rest.left)}, right ${len(g.rest.right)}, front ${len(g.rest.front)}, back ${len(g.rest.back)}.` : 'The grid fills the desktop exactly.'}</p>
-        <Check label="Hide spare cable and drops" hint="Cables run in channels from plug to plug, and spare cable winds onto spools, one cable per spool. Cables to the floor and wall share a sleeve or chain. More printing, fewer cables in sight." value={pr.rules.hide} set={v => edit(p => ({ ...p, rules: { ...p.rules, hide: v } }))} />
+        <Check label="Hide spare cable and drops" hint="Cables run in channels from plug to plug, and spare cable winds onto spools, one cable per spool. Cables to the floor and wall share a sleeve. More printing, fewer cables in sight." value={pr.rules.hide} set={v => edit(p => ({ ...p, rules: { ...p.rules, hide: v } }))} />
         <Check label="Only the grid that is needed" hint="Plates only under channels and holders. Less printing, but harder to extend later." value={pr.rules.minimalGrid} set={v => edit(p => ({ ...p, rules: { ...p.rules, minimalGrid: v } }))} />
       </More>
       <More title="Printer size and settings" on={bed} toggle={setBed}><PrinterForm /></More>

@@ -67,11 +67,15 @@ Stan na 2026-12-25.
 - Przewody zasilające też idą na szpule, ale ich długość na szpuli ogranicza szacunek ciepła: moc sprzętu (dla listwy jej limit), opór żyły według
   IEC 60228 i najwyżej 15°C ogrzania ścianki. Aplikacja ostrzega o tym i radzi krótszy przewód. Dla niskiego napięcia zostaje próg 200 W.
 - Kable są przykryte od wtyczki do wtyczki: odcinek na widoku kosztuje przy wyborze układu wielokrotnie więcej niż ten sam odcinek w kanale. Sąsiednie
-  urządzenia też łączy kanał, a wprost idą tylko wtedy, gdy się nie mieści. Kable są przez to dłuższe (o około 15% na losowych biurkach), a zakrętów jest więcej.
-- Zejścia do podłogi i ściany (`src/engine/drops.ts`): kable, które wolno prowadzić razem, schodzą wspólnie. Przy biurku z regulacją, gdy wtyczki
-  przechodzą przez ogniwo, jest to łańcuch, w pozostałych przypadkach osłona na rzep. Kabel za krótki na wspólne zejście zostaje poza nim i jest w uwagach.
+  urządzenia też łączy kanał, a wprost idą tylko krótkie przeskoki. Kable są przez to dłuższe (o około 15% na losowych biurkach), a zakrętów jest więcej.
+- Krótki przeskok (`hop` w `router.ts`, `isHop` w `lengths.ts`): gdy pod blatem jest do 225 mm luzem (350 mm, gdy kabel dostałby samotny kanał o jednym polu), kabel idzie wprost, bez kanału.
+  Kanału o jednym polu nie stosujemy: niczego nie chował, a kabel ocierał się o jego ścianki. Granice są dobrane próbami na przykładzie i losowych biurkach.
+- Kabel, który luzem mija kanał albo cudzą szpulę, leży na ich pokrywie (`lifted` w `paths.ts`), a instrukcja każe najpierw założyć tę pokrywę (`crossed` w `mouths.ts`).
+  Ze szpuli kabel wychodzi na wprost i dopiero dalej skręca jednym łukiem (`gentle` w `bend.ts`); bryłę na drodze obchodzi za rogiem (`around` w `spools.ts`).
+- Zejścia do podłogi i ściany (`src/engine/drops.ts`): kable, które wolno prowadzić razem, schodzą wspólnie w osłonie na rzep.
+  Drukowanego łańcucha (Cable Drag Chain) nie stosujemy: użytkownik go odrzucił. Kabel za krótki na wspólne zejście zostaje poza nim i jest w uwagach.
   Kabel, który przez wspólne zejście byłby ponad 1,5 raza dłuższy niż przez własne (`FAR`, co najmniej 30 cm nadkładu), dostaje własną osłonę blisko siebie, na przykład gniazdko sieciowe tuż za routerem.
-- Długość wkrętów zależy od grubości blatu (`src/engine/screws.ts`): zwykłe 15 mm, a przy cienkim blacie 12 mm, tak samo na liście, w instrukcji i w modelu. Gdy i ten jest za długi, lista, instrukcja i uwagi mówią wprost, żeby nie wkręcać, i podają klejenie, bez nośności. Takie wkręty stoją w Częściach, wydruku i CSV pod „Do not use”, bez ilości, a w zakupach zastępuje je mocowanie klejone. Do łańcucha 20 albo 16 mm. Krótsze długości i 3 mm zapasu pod czubkiem to nasze założenia (`dims.ts`).
+- Długość wkrętów zależy od grubości blatu (`src/engine/screws.ts`): zwykłe 15 mm, a przy cienkim blacie 12 mm, tak samo na liście, w instrukcji i w modelu. Gdy i ten jest za długi, lista, instrukcja i uwagi mówią wprost, żeby nie wkręcać, i podają klejenie, bez nośności. Takie wkręty stoją w Częściach, wydruku i CSV pod „Do not use”, bez ilości, a w zakupach zastępuje je mocowanie klejone. Krótsze długości i 3 mm zapasu pod czubkiem to nasze założenia (`dims.ts`).
 - Kolejność wariantów ustala na końcu `firstOf` w `solve.ts` na gotowych układach z obiema siatkami: pierwszy zostaje układ najlepszy dla celu osoby, chyba że podobny ma wyraźnie mniej ostrzeżeń, części lub filamentu, a niczego więcej. `nameThem` nadaje nazwy, które mówią, w czym wariant jest najlepszy, i się nie powtarzają. Liczby do porównania w `Solution`: `metrics`, `warnings`, `exposed`.
 - Zmiana wymiarów biurka usuwa punkty przejścia i blokady spoza siatki i mówi o tym (`fitDesk` w `connect.ts`). Jeśli taki punkt przyjdzie z pliku, układ zgłasza błąd z nazwą kabla.
 - Szpule, kanały między sąsiadami i zejścia włącza „Schowaj zapas i zejścia kabli” w siatce pod blatem (domyślnie tak). Po wyłączeniu wracają zwoje na opasce.
@@ -164,9 +168,6 @@ Komputer, tablet 1024 px, telefon 390 px, wydruk do PDF, milimetry i cale. Tylko
 - Oplot: zwykły, rozcinany wzdłuż, do kupienia. Średnice i zapas miejsca (kable zajmują najwyżej połowę przekroju) to założenia, nie dane producenta.
   Kable zbierają się w pęk 45 mm za sprzętem.
 - W plecionce zasilanie może leżeć obok danych, bo to świadomy wybór użytkownika. Układ o tym uprzedza. Pary ustawione jako „osobno” zostają rozdzielone.
-- Łańcuch: „Cable Drag Chain for Adjustable Height Desk” z MakerWorld. Światło, obrys, rozstaw ogniw i liczba wkrętów pochodzą z opisu widocznego
-  w wyszukiwarce, długość ogniwa i obrys podstaw to założenia. Pliku nie zmierzono, licencji nie sprawdzono, a pasowania do oczek siatki autor nie podaje.
-  Inny gotowy wzór z mocowaniem do Multiboard: „Standing Desk Cable Chain with Mounting Brackets” (Printables, MakerWorld), jego wymiarów nie znamy.
 - Kabel na szpuli może zgiąć się do 4 średnic, a przewód zasilający do 3 średnic od wewnątrz (HD 516, ułożenie na stałe). Zalecenia producentów bardzo się różnią, więc aplikacja o tym mówi.
 - Luźny zwój jest rysowany jako okrąg z promieniem nie mniejszym niż dopuszczalne zgięcie kabla. Opaska jest poglądowa i nie ma jej na liście wydruków.
 - „Najlepszy znaleziony układ” to najlepszy z wielu prób, nie dowód, że lepszego nie ma.

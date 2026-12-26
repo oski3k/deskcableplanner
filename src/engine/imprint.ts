@@ -2,6 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { bundleKey, channelKey, holderKey, plateKey, straps } from './bom';
 import { buildGrid } from './grid';
 import type { Step } from './instructions';
+import { crossed } from './mouths';
 import { wired } from './outlets';
 import type { BomRow, Cell, Progress, Project, Solution } from './types';
 
@@ -19,7 +20,7 @@ const PRINTS = new WeakMap<Solution, string>();
 export function layoutPrint(s: Solution): string {
   let k = PRINTS.get(s); if (k) return k;
   k = mark([s.devices.map(d => [d.id, R(d.rect.x), R(d.rect.y), R(d.rot)]), s.routes.map(r => [r.id, r.direct, r.nodes]), s.channels.map(c => [channelKey(c.spec), c.at, c.dirs]), s.holders.map(h => [holderKey(h), R(h.rect.x), R(h.rect.y)]),
-    s.spools.map(q => [q.cable, q.spec.n, q.at, q.dir]), s.drops.map(q => [q.kind, q.cables, R(q.rect.x), R(q.rect.y)]), s.bundles.map(b => [b.device, b.cables, b.way, b.hole]), Object.entries(s.ports ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]);
+    s.spools.map(q => [q.cable, q.spec.n, q.at, q.dir]), /* 'sleeve' i 0 zostały po odrzuconym łańcuchu, żeby odciski starych układów się nie zmieniły */ s.drops.map(q => ['sleeve', q.cables, R(q.rect.x), R(q.rect.y)]), s.bundles.map(b => [b.device, b.cables, b.way, b.hole]), Object.entries(s.ports ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]);
   PRINTS.set(s, k); return k;
 }
 
@@ -31,7 +32,7 @@ function pieces(pr: Project, s: Solution, pack: SystemPack) {
   for (const c of s.channels) m.set(c.id, [channelKey(c.spec), c.spec.cuts ?? [], cell(c.at), c.dirs, rel(c.snaps, c.at)]);
   for (const h of s.holders) m.set(h.id, [holderKey(h), at(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.d / 2), h.closed, h.snaps.map(cell)]);
   for (const q of s.spools) m.set(q.id, [q.spec.n, cell(q.at), q.dir, q.cable, rel(q.snaps, q.at)]);
-  for (const q of s.drops) m.set(q.id, [q.kind, at(q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), q.cables, q.links, q.d, R(q.length), R(q.foot)]);
+  for (const q of s.drops) m.set(q.id, ['sleeve', at(q.rect.x + q.rect.w / 2, q.rect.y + q.rect.d / 2), q.cables, 0, q.d, R(q.length), R(q.foot)]);
   for (const b of s.bundles) m.set(b.id, [bundleKey(b), b.device, b.cables, b.way, b.hole, b.path.map(q => [...at(q[0], q[1]), R(q[2])])]);
   // sprzęt i część mogą mieć ten sam numer, więc sprzęt ma własny przedrostek
   for (const d of s.devices) m.set(`dev:${d.id}`, [at(d.rect.x + d.rect.w / 2, d.rect.y + d.rect.d / 2), R(d.rot), dev.get(d.id)?.airGap]);
@@ -47,8 +48,8 @@ export function stepKeys(pr0: Project, s: Solution, pack: SystemPack, steps: Ste
     if (st.phase === 'check') return [all, pr.desk.sitStand, pr.devices.some(d => d.strip)];
     if (st.phase === 'devices') return [m.get(`dev:${st.ids[0]}`), of(st.ids.slice(1))];
     if (st.phase !== 'cables') return of(st.ids);
-    const c = pr.cables.find(q => q.id === st.cables[0])!, r = s.routes.find(q => q.id === c.id)!, k = r.coil;
-    return [[c.from, c.to].map(e => [e.device, e.port]), r.direct, r.why, r.nodes.map(cell), of(st.ids), R(r.needed), R(pr.rules.slack), R(c.minBend), k && [k.end, k.at && k.at.map(R), k.loops, R(k.spare), R(k.left), k.spools.map(q => [q.loops, q.under > 0])]];
+    const c = pr.cables.find(q => q.id === st.cables[0])!, r = s.routes.find(q => q.id === c.id)!, k = r.coil, over = crossed(buildGrid(pr, pack), r, s);
+    return [[c.from, c.to].map(e => [e.device, e.port]), r.direct, r.why, r.nodes.map(cell), of(st.ids), R(r.needed), R(pr.rules.slack), R(c.minBend), k && [k.end, k.at && k.at.map(R), k.loops, R(k.spare), R(k.left), k.spools.map(q => [q.loops, q.under > 0])], /* dopisane tylko, gdy jest, żeby klucze pozostałych kroków się nie zmieniły */ ...(over.length ? [of(over)] : [])];
   };
   return steps.map(st => { const k = `${STEP}${mark(what(st))}:${st.id}`; all.push(k); return k; });
 }

@@ -38,7 +38,6 @@ export interface PartInfo {
 
 export interface Screw { length: number; seat: number; margin: number; lengths: readonly number[]; info(length: number): PartInfo }
 
-export interface DropPart { size: Size3; mass: number; info: PartInfo }
 
 export interface CatalogEntry {
   id: string; group: string; name: string; source: string;
@@ -81,8 +80,6 @@ export interface SystemPack {
   };
   /** Osłony kabli schodzących spod blatu do podłogi lub ściany. */
   drop: {
-    chain: { inner: { w: number; h: number }; outer: { w: number; h: number }; pitch: number; /** ogniwa ponad długość zejścia */ spare: number; screws: number;
-      link: DropPart; top: DropPart; foot: DropPart; screw: Screw };
     sleeve(d: number, length: number): PartInfo;
     /** rozcinany oplot na kable spięte przy sprzęcie */ braid(d: number, length: number): PartInfo;
   };

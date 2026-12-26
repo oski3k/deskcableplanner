@@ -394,32 +394,6 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 |---|---|---|---|---|
 | Back wall | 3.59 | documented | Underware 2.0 (QuackWorks) |  |
 
-### Cable Drag Chain for Adjustable Height Desk
-
-- Status: used by the planner
-- Author and licence: user_78182441 (MakerWorld), check the model page
-- Source: Cable Drag Chain for Adjustable Height Desk
-- Lengths and sizes: Any number of links
-- Capacity: 30 × 19 mm opening
-- Mounting: Top with 4 screws, bottom taped to the desk leg
-- Printing: as in the file
-- Note: For height-adjustable desks. The plug must pass through a link, so cables with larger plugs get a hook-and-loop sleeve.
-
-| Dimension | Value | Certainty | Source | Note |
-|---|---|---|---|---|
-| Inner width | 30 | documented | Cable Drag Chain for Adjustable Height Desk | From the model description shown in search results. The file was not measured. |
-| Inner height | 19 | documented | Cable Drag Chain for Adjustable Height Desk |  |
-| Outer width | 42 | documented | Cable Drag Chain for Adjustable Height Desk |  |
-| Outer height | 26 | documented | Cable Drag Chain for Adjustable Height Desk |  |
-| Link pitch | 35 | documented | Cable Drag Chain for Adjustable Height Desk | Distance between link pivots. |
-| Link length | 55 | assumed | GridRoute | Whole link with its hinge. The author only gives the pivot distance. |
-| Base outline | 50 | assumed | GridRoute | Outline of the chain bases. Check the file before printing. |
-| Top base screws | 4 | documented | Cable Drag Chain for Adjustable Height Desk | Holes in the top base. |
-| Screw length | 20 | assumed | GridRoute | The screw passes the base and the plate opening (6.4 mm) and enters the desk by about 9 mm. |
-| Screw length for a thin desktop | 16 | assumed | GridRoute | A common shorter 4 mm wood screw, for thin desktops. |
-| Screw part in the base and plate | 11 | assumed | GridRoute | The part of that screw that stays in the base and the plate. Follows from the 9 mm above. |
-| Spare links | 2 | assumed | GridRoute | Extra links for the bend of the chain. |
-
 ### Hooks
 
 - Status: catalog only
@@ -460,7 +434,6 @@ Certainty: **measured** on a real part, **documented** by the author or in publi
 - [multiboard-parametric-stacked](https://github.com/asciipip/multiboard-parametric-stacked): asciipip, no licence file
 - [Underware 2.0 (QuackWorks)](https://github.com/AndyLevesque/QuackWorks): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
 - [Underware 2.0 User Documentation](https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1): Hands on Katie, BlackjackDuck, CC BY-NC-SA 4.0
-- [Cable Drag Chain for Adjustable Height Desk](https://makerworld.com/en/models/430223): user_78182441 (MakerWorld), check the model page
 - [Underware Cable Spool](https://makerworld.com/en/models/1419947-underware-cable-spool): JoshPrints, MakerWorld Exclusive License
 - [Underware Cable Spool [3x6]](https://makerworld.com/en/models/1539678-underware-cable-spool-3x6): JoshPrints, MakerWorld Exclusive License
 - [Radius of curvature for flexible cables (HD 516)](https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf): Nexans, technical data

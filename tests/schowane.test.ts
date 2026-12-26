@@ -4,7 +4,6 @@ import { addWired, freshProject } from '../src/data/guide';
 import { autowire } from '../src/data/autowire';
 import { smallProject } from '../src/data/sample';
 import { benchProject } from './biurko';
-import { threads } from '../src/engine/drops';
 import { buildGrid } from '../src/engine/grid';
 import { instructions } from '../src/engine/instructions';
 import { openLength } from '../src/engine/lengths';
@@ -41,25 +40,25 @@ describe('kable schowane pod blatem', () => {
 
 describe('zejścia do podłogi i ściany', () => {
   const q = withPc(), r = best(q);
-  it('kable obrazu idą wspólnym łańcuchem, a prąd w osłonie rozpinanej', () => {
+  it('kable obrazu i prąd schodzą w osobnych osłonach rozpinanych, a drukowanego łańcucha nie ma', () => {
     const video = q.cables.filter(c => c.kind === 'video' && c.from.device !== 'dock').map(c => c.id); expect(video).toHaveLength(2);
-    const chain = r.drops.find(d => d.kind === 'chain')!; expect(chain.cables).toEqual(video); expect(chain.links * pack.drop.chain.pitch).toBeGreaterThan(-chain.foot - pack.plate.thickness);
-    expect(r.drops.find(d => d.cables.includes('k1'))!.kind).toBe('sleeve'); expect(threads(q, q.cables.find(c => c.id === 'k1')!, pack.drop.chain.inner)).toBe(false);
+    const sleeve = r.drops.find(d => d.cables.includes(video[0]))!; expect(sleeve.cables).toEqual(expect.arrayContaining(video)); expect(sleeve.cables).not.toContain('k1'); expect(sleeve.length).toBeGreaterThanOrEqual(-sleeve.foot - pack.plate.thickness); expect(r.drops.some(d => d.cables.includes('k1'))).toBe(true);
+    expect(r.bom.filter(b => b.key.startsWith('Z:')).every(b => b.group === 'buy' && b.key.startsWith('Z:sleeve'))).toBe(true);
   });
-  it('biurko bez regulacji dostaje samą osłonę', () => { const d = best(smallProject()).drops; expect(d).toHaveLength(1); expect(d[0].kind).toBe('sleeve'); });
-  it('kontrola wykrywa zepsute zejście', () => { for (const f of [(t: Solution) => { t.drops[0].length = 100; t.drops[0].links = 1; }, (t: Solution) => { t.drops[0].cells = t.channels[0].cells.slice(0, 1) as typeof t.drops[0]['cells']; }, (t: Solution) => { t.drops[0].rect.x += 100; }]) { const t = structuredClone(r); f(t); expect(validate(q, t, pack).length).toBeGreaterThan(0); } });
+  it('biurko bez regulacji dostaje samą osłonę', () => { const d = best(smallProject()).drops; expect(d).toHaveLength(1); });
+  it('kontrola wykrywa zepsute zejście', () => { for (const f of [(t: Solution) => { t.drops[0].length = 100; }, (t: Solution) => { t.drops[0].cells = t.channels[0].cells.slice(0, 1) as typeof t.drops[0]['cells']; }, (t: Solution) => { t.drops[0].rect.x += 100; }]) { const t = structuredClone(r); f(t); expect(validate(q, t, pack).length).toBeGreaterThan(0); } });
   it('montaż opisuje każdy uchwyt i zejście', () => { const st = instructions(q, r, pack), ids = new Set(st.flatMap(x => x.ids)); for (const x of [...r.holders, ...r.drops]) expect(ids.has(x.id), x.id).toBe(true); });
 });
 
 it('wyłączone chowanie wraca do zwojów na opasce', () => { const q = benchProject(); q.rules.hide = false; const t = best(q); expect(t.drops).toEqual([]); expect(t.spools).toEqual([]); expect(t.routes.some(r => r.coil?.at)).toBe(true); });
-it('gniazdko tuż za routerem ma własną osłonę, zamiast iść do odległego łańcucha i wracać', () => {
+it('gniazdko tuż za routerem ma własną osłonę, zamiast iść do odległego zejścia i wracać', () => {
   let q = freshProject(); q.desk = { ...q.desk, width: 1200, depth: 1219, shape: 'L', notch: { side: 'left', w: 610, d: 610 }, sitStand: true, heightMin: 720, heightMax: 1180 }; q = onWall(q); for (const t of ['pc-floor', 'monitor', 'speaker', 'printer', 'router', 'wall-lan', 'hub']) q = addWired(q, t).project;
   const t = best(q, 1), c = q.cables.find(o => q.devices.find(d => d.id === o.from.device)!.template === 'wall-lan' || q.devices.find(d => d.id === o.to.device)!.template === 'wall-lan')!; expect(t.routes.find(r => r.id === c.id)!.length).toBeLessThan(1500);
-  expect(t.drops.find(d => d.cables.includes(c.id))).toMatchObject({ kind: 'sleeve', cables: [c.id] }); expect(t.drops.find(d => d.kind === 'chain')!.cables.length).toBeGreaterThan(3);
+  expect(t.drops.find(d => d.cables.includes(c.id))).toMatchObject({ cables: [c.id] }); expect(Math.max(...t.drops.map(d => d.cables.length))).toBeGreaterThan(3);
 });
 it('na zwykłym biurku też, choć nadkład nie ma metra, a kable komputera zostają razem', () => {
   const make = (gear: string[]) => { let q = freshProject(); q.desk = { ...q.desk, width: 1600, depth: 800, sitStand: true, heightMin: 700, heightMax: 1150 }; q = onWall(q); for (const t of gear) q = addWired(q, t).project; return q; };
   const q = make(['pc-floor', 'monitor', 'router', 'wall-lan']), t = best(q, 1), jack = q.devices.find(d => d.template === 'wall-lan')!.id, c = q.cables.find(o => o.from.device === jack || o.to.device === jack)!;
-  expect(t.routes.find(r => r.id === c.id)!.length).toBeLessThan(1700); expect(t.drops.find(d => d.cables.includes(c.id))!.cables).toEqual([c.id]); expect(t.drops.find(d => d.kind === 'chain')!.cables.length).toBeGreaterThan(1);
-  const p = make(['pc-floor', 'monitor', 'monitor', 'speaker', 'speaker', 'printer']); expect(best(p, 1).drops.find(d => d.kind === 'chain')!.cables.length).toBeGreaterThan(3);
+  expect(t.routes.find(r => r.id === c.id)!.length).toBeLessThan(1700); expect(t.drops.find(d => d.cables.includes(c.id))!.cables).toEqual([c.id]); expect(Math.max(...t.drops.map(d => d.cables.length))).toBeGreaterThan(1);
+  const p = make(['pc-floor', 'monitor', 'monitor', 'speaker', 'speaker', 'printer']); expect(Math.max(...best(p, 1).drops.map(d => d.cables.length))).toBeGreaterThan(3);
 });

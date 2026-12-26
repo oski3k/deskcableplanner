@@ -29,6 +29,17 @@ export function bestArc(face: P3, out: readonly [number, number], tip: Tip): Arc
   }
   const { a, b, turn, ease } = best!, n = Math.max(6, Math.ceil(L / 10)); return { turn, ease, pts: Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map(k => at(face, a, b, tip.p, i / n, k)) as P3) };
 }
+/** Najłagodniejsza krzywa między dwoma końcami kabla, z których każdy ma już swój kierunek: na przykład od wylotu szpuli do wtyczki. k: im mniej, tym łagodniej. */
+export function gentle(a: Tip, b: Tip): { k: number; pts: P3[] } {
+  const L = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]); if (L < 1) return { k: 0, pts: [a.p, b.p] };
+  const n = Math.max(8, Math.ceil(L / 6)), r = Math.max(a.r, b.r); let best = { k: Infinity, pts: [] as P3[] };
+  for (const f of [...REACH, 1.3]) for (const e of [...REACH, 1.3]) {
+    const A = a.p.map((v, k) => v + a.u[k] * f * L) as P3, B = b.p.map((v, k) => v + b.u[k] * e * L) as P3, pts = Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map(k => at(a.p, A, B, b.p, i / n, k)) as P3);
+    let turn = 0, tight = Infinity; for (let i = 1; i < n; i++) { const u = pts[i].map((v, k) => v - pts[i - 1][k]), v = pts[i + 1].map((q, k) => q - pts[i][k]), lu = Math.hypot(...u) || 1e-6, lv = Math.hypot(...v) || 1e-6, w = Math.acos(Math.min(1, Math.max(-1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / lu / lv))); turn += w; tight = Math.min(tight, (lu + lv) / 2 / Math.max(w, 1e-6)); }
+    const k = turn + Math.max(0, 1 - tight / r) * 6; if (k < best.k - 1e-9) best = { k, pts };
+  }
+  return best;
+}
 /** Zaokrągla załamania łamanej promieniem r. */
 export function rounded(p: P3[], r: number, n = 5): P3[] {
   const q = p.filter((a, i) => !i || Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) > 0.5); if (q.length < 3) return q;

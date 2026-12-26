@@ -68,6 +68,12 @@ export function spoolSets(pr: Project, pack: SystemPack, c: Cable, spare: number
   return { why: null, sets: good.map(l => { const part = share(l.map(q => q.hold), spare); return l.map((q, i) => { let under = 0; while (under < S.inner && holds(pr, pack, c, q.s, under + 0.5) >= part[i] - 1) under += 0.5; return { n: q.s.n, room: under }; }); }) };
 }
 
+/** Luźny odcinek od a do b, który nie przechodzi przez żadną z brył: prosto albo za jednym rogiem. null: nie da się. */
+export function around(walls: Rect[], a: [number, number], b: [number, number], gap: number): [number, number][] | null {
+  const hit = (p: [number, number], q: [number, number]) => walls.filter(r => segHits(p[0], p[1], q[0], q[1], r)), l = hit(a, b); if (!l.length) return [a, b]; let best: [number, number][] | null = null, bl = Infinity;
+  for (const r of l) for (const x of [r.x - gap, r.x + r.w + gap]) for (const y of [r.y - gap, r.y + r.d + gap]) { const c: [number, number] = [x, y], k = Math.hypot(a[0] - x, a[1] - y) + Math.hypot(b[0] - x, b[1] - y); if (k < bl - 1e-9 && !hit(a, c).length && !hit(c, b).length) { bl = k; best = [a, c, b]; } }
+  return best;
+}
 export interface Spot { spec: SpoolSpec; at: Cell; dir: number; end: 'a' | 'b'; /** wolne odcinki kabla między trasą a szpulą */ link: [number, number][][]; score: number }
 interface Room { pr: Project; g: Grid; pack: SystemPack; W: number; channels: ChannelInst[]; /** pola niedostępne */ busy: Uint8Array; /** przeszkody i sprzęt, przez które wolny kabel nie może przejść */ solid: { id: string; r: Rect }[]; /** pola pod wolnymi odcinkami kabli */ loose: Map<number, Set<string>>; allow: (k: number) => boolean }
 /** Wolny odcinek, w który można wpiąć szpulę: koniec kabla, pole wylotu i sąsiednie punkty trasy. */
@@ -79,6 +85,8 @@ export function spoolSpot(R: Room, spec: SpoolSpec, c: Cable, gaps: Gap[]): Spot
   const zones = R.pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id)), clear = (q: Cell, own: boolean) => { if (!inside(q)) return false; const k = key(q), l = loose.get(k); return !busy[k] && allow(k) && (!l || (own && l.size === 1 && l.has(c.id))) && !zones.some(z => overlap(z, { x: g.ox + q[0] * g.p, y: g.oy + q[1] * g.p, w: g.p, d: g.p }, 1)); };
   let best = null as Spot | null; const take = (s: Spot) => { if (!best || s.score < best.score - 1e-9) best = s; }, d = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const pass = (l: [number, number][]) => !R.solid.some(o => o.id !== c.from.device && o.id !== c.to.device && l.some((b, i) => i && i !== 2 && segHits(l[i - 1][0], l[i - 1][1], b[0], b[1], o.r)));
+  /** Kabel wychodzi ze szpuli prosto, a skręca dopiero dalej: dopłata za ostry skręt tuż przy niej i za brak miejsca na łuk. */
+  const kink = (p: [number, number], o: number, to: [number, number]) => { const l = d(p, to); return l < 1 ? 0 : 160 * Math.max(0, Math.acos(Math.min(1, Math.max(-1, ((to[0] - p[0]) * DX[o] + (to[1] - p[1]) * DY[o]) / l))) - Math.PI / 4) + 2 * Math.max(0, 2 * c.minBend - l); };
   const front = (at: Cell) => Math.max(0, R.pr.desk.depth * 0.45 - (g.oy + at[1] * g.p)) * 0.4;
   if (W === 1) {
     for (const q of gaps) if (q.exit) {
@@ -95,9 +103,10 @@ export function spoolSpot(R: Room, spec: SpoolSpec, c: Cable, gaps: Gap[]): Spot
     if (best) return best;
   }
   for (const q of gaps) for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (clear([i, j], false)) for (let dir = 0; dir < 4; dir++) {
-    const s = { at: [i, j] as Cell, dir }, A = spoolPoint(g, s, 0, g.p / 2), B = spoolPoint(g, s, spec.n * g.p, g.p / 2), more = Math.min(d(q.from, A) + d(B, q.to), d(q.from, B) + d(A, q.to)) + spec.n * g.p - d(q.from, q.to), score = 140 + more + front(s.at);
+    const s = { at: [i, j] as Cell, dir }, A = spoolPoint(g, s, 0, g.p / 2), B = spoolPoint(g, s, spec.n * g.p, g.p / 2), straight = d(q.from, A) + d(B, q.to) <= d(q.from, B) + d(A, q.to), more = Math.min(d(q.from, A) + d(B, q.to), d(q.from, B) + d(A, q.to)) + spec.n * g.p - d(q.from, q.to), score = 140 + more + front(s.at) + kink(straight ? A : B, straight ? opp(dir) : dir, q.from) + kink(straight ? B : A, straight ? dir : opp(dir), q.to);
     if (more > 500 || (best && score >= best.score - 1e-9) || !spoolCells(pack, spec, s.at, dir).every(x => clear(x, false))) continue;
-    const [E, F] = d(q.from, A) + d(B, q.to) <= d(q.from, B) + d(A, q.to) ? [A, B] : [B, A]; if (pass([q.from, E, F, q.to])) take({ spec, ...s, end: q.end, link: [[q.from, E], [F, q.to]], score });
+    const [E, F] = straight ? [A, B] : [B, A]; /* własny sprzęt kabel omija tak samo jak cudzy, poza odcinkiem od wtyczki, która wisi pod nim */ const near = q.exit ? (q.end === 'a' ? [c.from.device, ''] : ['', c.to.device]) : [c.from.device, c.to.device]; const link = ([[q.from, E], [F, q.to]] as const).map(([a, b], n) => around(R.solid.filter(o => o.id !== near[n]).map(o => o.r), a, b, 8 + c.diameter)); if (!link[0] || !link[1]) continue;
+    const far = link.reduce((k, l) => k + (l!.length > 2 ? 60 + d(l![0], l![1]) + d(l![1], l![2]) - d(l![0], l![2]) : 0), 0); if (more + far <= 500) take({ spec, ...s, end: q.end, link: link as [number, number][][], score: score + far });
   }
   return best;
 }
@@ -105,7 +114,7 @@ export function spoolSpot(R: Room, spec: SpoolSpec, c: Cable, gaps: Gap[]): Spot
 const inst = (pack: SystemPack, spec: SpoolSpec, at: Cell, dir: number, cable: string, inline: boolean): SpoolInst => {
   const v = turn(dir); return { id: '', cable, pass: [], spec, at, dir, loose: 0, cells: spoolCells(pack, spec, at, dir), snaps: pack.spool!.snaps(spec).map(([a, b]): Cell => [at[0] + a * DX[dir] + b * DX[v], at[1] + a * DY[dir] + b * DY[v]]), inline, mass: pack.spool!.mass(spec) };
 };
-export const placeSpool = (pack: SystemPack, s: Spot, cable: string): SpoolInst => ({ ...inst(pack, s.spec, s.at, s.dir, cable, false), loose: s.link.reduce((a, l) => a + Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]), 0) });
+export const placeSpool = (pack: SystemPack, s: Spot, cable: string): SpoolInst => ({ ...inst(pack, s.spec, s.at, s.dir, cable, false), loose: s.link.reduce((a, l) => a + l.reduce((k, p, i) => (i ? k + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), 0) });
 /** Szpula, przez którą prowadzi trasa. Bęben leży zawsze po lewej stronie kierunku, więc przy bębnie z prawej liczymy ją od drugiego końca. */
 export function laidSpool(pack: SystemPack, g: Grid, p: Laid, cable: string): SpoolInst {
   const cell = (n: number): Cell => [n % g.nx, (n / g.nx) | 0], left = p.s === turn(p.o); return inst(pack, { n: p.run.length }, cell(p.run[left ? 0 : p.run.length - 1]), left ? p.o : opp(p.o), cable, true);

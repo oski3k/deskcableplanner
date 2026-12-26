@@ -5,10 +5,10 @@ import { arrangeIssues } from './arrange';
 import { usedPorts } from './devices';
 import { buildGrid, cellRect, notchRect, OK } from './grid';
 import { thinCells } from './plates';
-import { screwFor, STICK, tooLong } from './screws';
 import { plugFits } from './ends';
 import { lengthIssues } from './lengths';
-import type { BundleInst, CableRoute, DropInst, Issue, PlateInst, Project, Rect, Solution } from './types';
+import type { BundleInst, CableRoute, Issue, PlateInst, Project, Rect, Solution } from './types';
+import { STICK } from './screws';
 import { grow, mm, overlap } from './util';
 
 export function projectSafety(pr: Project): Issue[] {
@@ -47,14 +47,11 @@ export function projectSafety(pr: Project): Issue[] {
   return out;
 }
 
-export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack, drops: DropInst[] = []): Issue[] {
+export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateInst[], pack: SystemPack): Issue[] {
   const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c]));
   out.push(...lengthIssues(pr, routes));
   const hot = routes.filter(r => r.coil?.spools.length && warm(pr, pack, cab.get(r.id)!));
   if (hot.length) out.push({ level: 'warn', code: 'hot-coil', refs: hot.map(r => r.id), text: `A lead that warms up under a heavy load is wound on spools: ${hot.map(r => `“${cab.get(r.id)!.name}”`).join(', ')}.`, fix: 'The amount per spool is limited by our heat estimate, not by a measurement. A shorter lead is best. If you keep this one, do not plug a heater or kettle into the strip, print the spools in PETG and check after an hour of use that they are not warm.' });
-  if (drops.some(q => q.kind === 'chain')) out.push({ level: 'info', code: 'chain-check', text: 'The chain link dimensions come from the model description, not from a measurement.', fix: 'Print 2 links and the top base first. Check that the plugs pass through.' });
-  const tip = screwFor(pack.drop.chain.screw, pr.desk.thickness);
-  if (!tip.safe && drops.some(q => q.kind === 'chain')) out.push({ level: 'warn', code: 'chain-screw', text: `Do not screw the top chain base to this ${pr.desk.thickness} mm desktop: ${tooLong(pack.drop.chain.screw, pr.desk.thickness)}.`, fix: STICK });
   for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
     const m = [q.x + q.w / 2, q.y + q.d / 2], through = routes.filter(r => [...r.startFree, ...r.endFree].some(p => Math.abs(p[0] - m[0]) < 0.01 && Math.abs(p[1] - m[1]) < 0.01)).map(r => cab.get(r.id)!);
     const a = through.reduce((s, c) => s + Math.PI * c.diameter ** 2 / 4, 0), A = q.round ? Math.PI * Math.min(q.w, q.d) ** 2 / 4 : q.w * q.d;
