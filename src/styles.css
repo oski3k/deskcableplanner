@@ -23,7 +23,7 @@ h2 { font-size: 15px; font-weight: 600; }
 h3 { font-size: 14px; font-weight: 600; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 14px; }
 .ico { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.logo { flex: none; } .logo path { fill: none; stroke: var(--ink); stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; } .logo .pin { stroke: #d8381c; stroke-width: 2; } .logo .plug { fill: #d8381c; stroke: none; }
+.logo { flex: none; } .logo path { fill: none; stroke: var(--ink); stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; } .logo .pin { stroke: #d8381c; stroke-width: 2; } .logo .cord { stroke: #d8381c; stroke-width: 2.6; } .logo .plug { fill: #d8381c; stroke: none; }
 .note { font-size: 14px; color: var(--soft); }
 .legal { font-size: 13px; color: var(--soft); }
 
