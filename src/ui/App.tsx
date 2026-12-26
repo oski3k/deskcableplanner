@@ -11,6 +11,7 @@ import { getSystem } from '../systems';
 import { CablesStep as CablesPanel } from './Cables';
 import { Pills } from './fields';
 import { useUnits } from './units';
+import { Credit } from './Credit';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
@@ -30,6 +31,7 @@ function About({ close }: { close: () => void }) {
     <p><b>{`${BRAND.name} is an unofficial tool.`}</b> It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files. Drawings and 3D models are our own simplified shapes built from dimensions.</p>
     <h3>Dimension sources and part licences</h3><ul>{Object.values(pack.sources).filter(s => s.url).map(s => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>. {s.author}. {s.licence}.</li>)}</ul>
     <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the parts under “Print these first” in the part list before the rest, and check the fit.</li></ul>
+    <p className="note">Made by oski3k. The code is open on <a href={BRAND.github} target="_blank" rel="noreferrer">GitHub</a>, you can say hi on <a href={BRAND.instagram} target="_blank" rel="noreferrer">Instagram</a>, and see more work in the <a href={BRAND.portfolio} target="_blank" rel="noreferrer">portfolio</a>.</p>
     <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
 const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
@@ -106,7 +108,7 @@ function History() {
 }
 function Phone({ menu }: { menu: React.ReactNode }) {
   const s = useStore(), step = s.step, form = step === 'devices' || step === 'cables' || step === 'desk';
-  if (s.intro) return <div className="phone"><header className="top"><Mark /><strong>{BRAND.name}</strong>{menu}</header><main className="ph-form"><div className="ph-body"><Plan bar={false} /><div className="ph-panel"><Intro /><p className="legal">Unofficial tool, not affiliated with MultiBuild.</p></div></div><IntroFoot /></main></div>;
+  if (s.intro) return <div className="phone"><header className="top"><Mark /><strong>{BRAND.name}</strong>{menu}</header><main className="ph-form"><div className="ph-body"><Plan bar={false} /><div className="ph-panel"><Intro /><Credit /></div></div><IntroFoot /></main></div>;
   return <div className="phone">
     <header className="top"><Mark /><ProjectName /><History />{menu}</header>
     <SubSteps />
@@ -170,7 +172,7 @@ export default function App() {
       <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong>{!s.intro && <ProjectName />}</div>
         {s.intro ? <span /> : <PhaseNav />}
         <div className="acts"><History />{menu}{(s.step === 'assembly' || s.step === 'parts') && !s.running && !old && sol && <button className="quiet strong" onClick={print}>Print</button>}{next && (full || s.step === 'parts') && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}</div></header>
-      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><p className="legal">Unofficial tool, not affiliated with MultiBuild.</p></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main><Plan bar={!s.intro} /></main></div>
+      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><Credit /></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main><Plan bar={!s.intro} /></main></div>
       {s.step === 'parts' && <main className="scroll"><SubSteps /><PartsPage /></main>}
     </>}
     {s.msg ? <div className="toast" role="status">{s.msg}<button className="icon" aria-label="Close" onClick={() => set({ msg: null })}><Icon n="close" /></button></div>

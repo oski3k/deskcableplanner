@@ -1,3 +1,4 @@
+import { Credit } from './Credit';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { gaps } from '../data/gaps';
 import { placedNow } from '../engine/devices';
@@ -142,7 +143,7 @@ export function PartsPage() {
         on && <li key={`${r.key}+`} className="detail"><div className="d-l"><h3>{nm}</h3>{ids.length > 0 && <p className="mono">{ids.join(', ')}</p>}<Count label="Printed" n={p.printed} of={r.qty} set={n => mark(r.key, 'printed', n)} /><Count label="Mounted" n={pr.progress[mountKey(pr, sol, pack, r)]?.mounted ?? 0} of={r.qty} set={n => mark(mountKey(pr, sol, pack, r), 'mounted', n)} /><button className="quiet strong" onClick={() => set({ step: 'layout', view: 'bottom' })}>Show on the drawing</button></div>
           {i.settings.length > 0 && <div><h4>Generator settings</h4><dl className="facts mono-k">{settingsOf(r, sol).map(([a, b]) => <Fact key={a} k={a} v={b} />)}</dl>{edit && <PlateDraw p={edit} />}</div>}
           <div className="d-r"><h4>Where to find it</h4><p>{i.where}</p><h4>Printing</h4><p>{i.print}</p>{i.author && <><h4>Author and licence</h4><p>{i.author}. {i.licence}.</p></>}{r.mass > 0 && <><h4>Mass of one</h4><p>about {r.mass < 10 ? r.mass.toFixed(1) : Math.round(r.mass)} g</p></>}<h4>Dimension certainty</h4><p>{i.certainty === 'measured' ? 'Measured.' : i.certainty === 'documented' ? 'From documentation or source code, not checked on a print.' : 'Assumed.'}</p></div></li>]; })}</ul></section>; })}
-    <p className="legal">Unofficial tool, not affiliated with MultiBuild.</p>
+    <Credit />
   </div>;
 }
 export const PHASES: Record<Step['phase'], string> = { prepare: 'Preparation', plates: 'Plates', devices: 'Devices', bases: 'Channel bases', cables: 'Cables', lids: 'Lids', hide: 'Spare cable and drops', check: 'Final check' };
