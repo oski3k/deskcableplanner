@@ -73,6 +73,6 @@ Gałąź `auto/ulepszenia`, od `38cc6d2`. Dokładnie jedna seria. **Zakończona.
 ## Sprawy dla Ciebie
 
 - Przykład zaczyna się od ostrzeżenia, że „Center video” ledwo sięga (masz 2000 mm, z zapasem potrzeba 2111 mm). Krytyk uważa to za słabe pierwsze wrażenie. Danych nie zmieniam.
-- Push `auto/ulepszenia` po ostatnich zmianach i scalenie z `main`.
+- Scalenie z `main`: zrobione 2026-12-26 na polecenie użytkownika, razem ze zmianami z `3afeab9` (kopiuj i wklej, gniazdka i listwy). Pełne testy: 430, wszystkie przechodzą (`mieszane-2` uruchomiony osobno).
 - Pomiar prawdziwych części: wkręty przy cienkim blacie, jak cała reszta wymiarów, są policzone, a nie zmierzone.
 - Według krytyka przykład jest duży jak na pokaz (17 kabli, 87 części, 2,40 kg), więc nowa osoba długo czeka na wynik.
