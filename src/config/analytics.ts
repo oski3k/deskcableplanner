@@ -14,12 +14,21 @@ const firebaseConfig = {
 export async function startAnalytics(): Promise<void> {
   if (!import.meta.env.PROD || typeof window === 'undefined') return;
   try {
-    const [{ initializeApp }, { getAnalytics, isSupported }] = await Promise.all([
+    const [{ initializeApp }, { initializeAnalytics, isSupported, logEvent }] = await Promise.all([
       import('firebase/app'),
       import('firebase/analytics'),
     ]);
     if (!(await isSupported())) return;
-    getAnalytics(initializeApp(firebaseConfig));
+    // A shared link holds the whole project in its fragment (#p=...), so the
+    // page address sent to Google is cut to origin and path, and no automatic
+    // page views are sent that could carry the full address.
+    const clean = (url: string) => { try { const u = new URL(url); return u.origin + u.pathname; } catch { return ''; } };
+    const page_location = clean(location.href);
+    const page_referrer = clean(document.referrer);
+    const analytics = initializeAnalytics(initializeApp(firebaseConfig), {
+      config: { send_page_view: false, page_location, page_referrer },
+    });
+    logEvent(analytics, 'page_view', { page_location, page_referrer });
   } catch {
     // Blocked by an ad blocker or offline: the app works the same without it.
   }
