@@ -7,24 +7,24 @@ import { sockets } from './plug';
 import { kept, box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './shapes';
 
 const ALU = 0xc3c5c8, INK = 0x17181b, WHITE = 0xe6e4df;
-/** Sprzęt rysowany z wymiarów użytkownika. Początek w lewym przednim rogu, z=0 to powierzchnia mocowania; pod blatem bryła schodzi w dół. */
+/** Devices drawn from the user's dimensions. Origin in the front left corner, z=0 is the mounting surface; under the desktop the body goes down. */
 export function gear(d: Device, used: Set<string>): THREE.Group {
   const g = shell(d), put = (geo: THREE.BufferGeometry | null, color: number, rough: number, metal = 0) => { if (geo) g.add(new THREE.Mesh(geo, plain(color, rough, metal))); }, screen = d.template === 'monitor' && d.zone === 'top';
-  // gniazda leżą dokładnie tam, gdzie kończą się wtyczki kabli
+  // the ports lie exactly where the cable plugs end
   const s = sockets(d, used, (p, geo) => { const q = socketOn(d, p), x = new THREE.Vector3(...q.w), z = new THREE.Vector3(...q.u); return geo.applyMatrix4(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z).setPosition(...q.p)); });
   put(s.rim, 0x2c2e33, 0.45); put(s.dark, 0x070708, 0.7); put(s.metal, 0xd4d6d9, 0.36, 0.55);
   const back = d.ports.filter(p => p.side === 'back').map(p => socketOn(d, p).p), xs = back.map(p => p[0]);
-  // monitor ma gniazda skierowane w dół, w listwie na plecach
+  // a monitor has its ports facing down, in a bar on its back
   if (screen && back.length) { const [, y, z] = back[0], a = Math.min(...xs) - 18, b = Math.max(...xs) + 18; put(box(a, y - LEDGE / 2 - 1, z, b - a, LEDGE + 1, z + 26, 3, 1.5), INK, 0.6); }
   return g;
 }
-/** Tył komputera: blaszka z gniazdami, wentylator i kratka. `z` to wysokość gniazd, `z0` spód obudowy. */
+/** The back of a computer: a panel with ports, a fan and a grille. `z` is the height of the ports, `z0` the bottom of the case. */
 function rear(d: Device, z0: number): [THREE.BufferGeometry, THREE.BufferGeometry[]] {
   const { w, d: D, h } = d, l = d.ports.filter(p => p.side === 'back'), z = l.length ? socketOn(d, l[0]).p[2] : z0 + h / 2, xs = l.map(p => p.offset), a = l.length ? Math.max(4, Math.min(...xs) - 17) : w * 0.2, b = l.length ? Math.min(w - 4, Math.max(...xs) + 12) : w * 0.8, dark: THREE.BufferGeometry[] = [];
   const R = Math.min(56, w * 0.27), fz = z + 28 + R, slot = (y: number) => dark.push(box(w * 0.2, D - 0.6, y, w * 0.6, 1.1, y + 4, 0.4, 0)); if (fz + R < z0 + h - 12) for (const q of [1, 0.78, 0.56, 0.34]) dark.push(loft(40, [[R * q, 0.5], [R * q - 3, 0.5]]).rotateX(-Math.PI / 2).translate(w / 2, D, fz));
   for (let y = z - 38; y > z0 + 24 && y > z - 140; y -= 10) slot(y); return [box(a, D - 0.6, z - 17, b - a, 1.1, z + 17, 2, 0.2), dark];
 }
-/** Sama obudowa, bez gniazd. */
+/** The case alone, without ports. */
 function shell(d: Device): THREE.Group {
   const g = new THREE.Group(), { w, d: D, h } = d, put = (geo: THREE.BufferGeometry, color: number, rough = 0.5, metal = 0) => { const m = new THREE.Mesh(geo, plain(color, rough, metal)); g.add(m); return m; };
   if (d.zone === 'wall') { put(box(0, 0, 0, w, D, h, 3, 1), WHITE, 0.45); return g; }
@@ -82,30 +82,30 @@ function shell(d: Device): THREE.Group {
   if (d.round) { const e = loft(64, [[0.5, z0 + 1.5], [0.5, z1 - 2], [0.48, z1], [0.01, z1]]); put(merge([e, loft(64, [[0.01, z0], [0.48, z0], [0.5, z0 + 1.5]])]).scale(w, D, 1).translate(w / 2, D / 2, 0), 0x6b6d70, 0.5); return g; }
   if (d.template === 'router' && !under) { put(box(0, 0, 0, w, D, h, 14, 4), WHITE, 0.5); put(merge([0.12, 0.88].map(k => box(w * k - 5, D - 12, h * 0.4, 10, 8, h + 120, 4, 1.5))), WHITE, 0.5); return g; }
   if (d.template === 'dock') { put(box(0, 0, z0, w, D, z1, 12, 3), ALU, 0.42, 0.45); return g; }
-  // zasilacz, hub, mini PC, ładowarka i własne urządzenie: gładka obudowa z portami
+  // power brick, hub, mini PC, charger and custom device: a smooth case with ports
   const small = d.template === 'psu' || d.template === 'charger'; put(box(0, 0, z0, w, D, z1, r, small ? 5 : 2.5), small ? 0x141518 : d.template === 'custom' ? 0x6b6d70 : INK, small ? 0.58 : 0.5);
   if (d.template === 'pc-under') { const zf = under ? z0 : z1; put(merge(Array.from({ length: 7 }, (_, i) => box(w * 0.25, D * 0.3 + i * D * 0.06, zf - 0.3, w * 0.5, D * 0.025, zf + 0.3, 1, 0))), 0x050505, 0.8); }
   return g;
 }
-/** Podstawka pod sprzęt stojący wyżej: półka na dwóch bokach. z=0 to blat, `up` to wysokość półki. */
+/** A stand for a device placed higher: a shelf on two sides. z=0 is the desktop, `up` the height of the shelf. */
 export function riser(d: Device, up: number): THREE.Group {
   const g = new THREE.Group(), t = Math.min(12, up * 0.3), m = 10, w = d.w + 2 * m, D = d.d + 2 * m, put = (geo: THREE.BufferGeometry) => g.add(new THREE.Mesh(geo, plain(0xe6e4df, 0.55)));
   put(box(-m, -m, up - t, w, D, up, 8, 1.5)); if (up - t > 4) put(merge([box(-m + 6, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1), box(w - m - 6 - t, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1)])); return g;
 }
-/** Ramię monitora: szczęka na tylnej krawędzi, niski słupek, człon pod ekranem i drugi, który wznosi się już za ekranem. `low` to wysokość dolnego brzegu ekranu nad blatem. Współrzędne blatu, z=0 to spód blatu. */
+/** A monitor arm: a jaw on the back edge, a low post, a link below the screen and another one that rises behind the screen. `low` is the height of the lower edge of the screen above the desktop. Desktop coordinates, z=0 is the underside of the desktop. */
 export function monitorArm(a: { x: number; w: number; d: number }, back: number, th: number, to: { x: number; y: number; z: number; rot: number; low: number }): THREE.Group {
   const g = new THREE.Group(), put = (geo: THREE.BufferGeometry, c = 0x2a2c30, r = 0.45, m = 0.35) => g.add(new THREE.Mesh(geo, plain(c, r, m))), px = a.x, py = back - 34, R = 17, z = Math.max(th + 60, to.z), zl = th + Math.min(110, Math.max(34, to.low - 34)), W = Math.min(a.w, 90);
-  // Zacisk i słupek nie ruszają się razem ze sprzętem, więc przy przeciąganiu powstają tylko raz.
+  // The clamp and post do not move with the device, so while dragging they are made only once.
   const still = (i: number, make: () => THREE.BufferGeometry) => kept(JSON.stringify(['arm', i, a, back, th, zl]), make);
   put(still(0, () => box(px - W / 2, back - Math.min(a.d, 90), th, W, Math.min(a.d, 90) + 8, th + 9, 8, 2))); put(still(1, () => box(px - W / 2, back + 1, -46, W, 8, th + 9, 3, 1.5))); put(still(2, () => box(px - W / 2, back - a.d * 0.8, -46, W, a.d * 0.8 + 9, -38, 6, 2))); put(still(3, () => loft(24, [[5, -4], [5, -60], [11, -60], [11, -68], [0.01, -68]]).translate(px, back - a.d * 0.45, 0)), 0xd4d6d9, 0.36, 0.55); put(still(4, () => loft(32, [[20, 0], [20, -4], [0.01, -4]]).translate(px, back - a.d * 0.45, 0)));
   put(still(5, () => new THREE.CylinderGeometry(R, R, zl + 16 - th, 32).rotateX(Math.PI / 2).translate(px, py, (zl + 16 + th) / 2)), 0xc3c5c8, 0.42, 0.45);
-  // Łokieć stoi za plecami ekranu, w stronę słupka, więc żaden człon nie przechodzi przez ekran.
+  // The elbow stands behind the back of the screen, towards the post, so no link passes through the screen.
   const [c, s] = cosSin(to.rot), u = ((px - to.x) * c + (py - to.y) * s) * 0.6, ex = to.x + u * c - s * 24, ey = to.y + u * s + c * 24;
   const bar = (a: [number, number, number], b: [number, number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.hypot(dx, dy), n = Math.hypot(f, b[2] - a[2]); if (n > 1) put(box(-15, -15, -13, n + 30, 30, 13, 14, 5).rotateY(-Math.atan2(b[2] - a[2], f)).rotateZ(Math.atan2(dy, dx)).translate(...a), 0xc3c5c8, 0.42, 0.45); };
   bar([px, py, zl], [ex, ey, zl]); bar([ex, ey, zl + 28], [to.x, to.y, z]); put(new THREE.CylinderGeometry(16, 16, 58, 28).rotateX(Math.PI / 2).translate(ex, ey, zl + 14));
   const t = to.rot * Math.PI / 180, hub = merge([box(-50, -20, -50, 100, 6, 50, 6, 1.5), box(-13, -16, -16, 26, 18, 16, 5, 2)]).rotateZ(t).translate(to.x, to.y, z); put(hub); return g;
 }
-/** Rama i inne przeszkody pod blatem. Długa noga to stopa ramy z wkrętami i mocowaniem kolumny. */
+/** The frame and other obstacles under the desktop. A long leg is a frame foot with screws and a column mount. */
 export function obstacle(kind: string, o: { x: number; y: number; w: number; d: number; h: number }): THREE.Group {
   const g = new THREE.Group(), { x, y, w, d } = o, F = 0x24262a, put = (geo: THREE.BufferGeometry, color = F, rough = 0.55, metal = 0.1) => g.add(new THREE.Mesh(geo, plain(color, rough, metal))), long = Math.max(w, d) / Math.min(w, d) > 2.5, side = w > d;
   if (kind === 'leg' && long) {
@@ -118,7 +118,7 @@ export function obstacle(kind: string, o: { x: number; y: number; w: number; d: 
   if (kind === 'beam') { const a = side ? 6 : 0, b = side ? 0 : 6; put(box(x - a, y - b, -Math.min(o.h, 110), w + 2 * a, d + 2 * b, -1, 4, 2)); return g; }
   const z = -Math.min(o.h, 110); if (kind === 'drawer') { put(box(x, y, z, w, d, 0, 4, 1.5), 0x8b8d90, 0.5, 0.2); put(box(x + w * 0.35, y - 6, z * 0.6, w * 0.3, 8, z * 0.4, 3, 1), 0xd4d6d9, 0.36, 0.55); } else put(box(x, y, z, w, d, 0, 6, 2), kind === 'mechanism' ? F : 0x5b5d61); return g;
 }
-/** Blat z zaokrąglonymi rogami, przelotkami i wycięciami. */
+/** A desktop with rounded corners, grommets and cut-outs. */
 export function deskGeometry(pts: V2[], cuts: { x: number; y: number; w: number; d: number; round: boolean }[], th: number) {
   const s = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) < 0 ? [...pts].reverse() : pts, out = rounded2(s, 14);
   for (const c of cuts) { const h = new THREE.Path(); if (c.round) h.absellipse(c.x + c.w / 2, c.y + c.d / 2, c.w / 2, c.d / 2, 0, Math.PI * 2, true); else h.setFromPoints(rrect(c.x, c.y, c.w, c.d, 4).getPoints(6).reverse()); out.holes.push(h); }

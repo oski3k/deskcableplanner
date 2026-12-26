@@ -4,25 +4,25 @@ import type { Laid, Want } from './router';
 import type { Cable, Cell, ChannelInst, Coil, P3, Project, Rect, SpoolInst, Wound } from './types';
 import { DX, DY, fits, opp, overlap, segHits } from './util';
 
-/** Mniejszy nadmiar rozkłada się sam na luz przy wtyczkach. */
+/** A smaller excess spreads out by itself as slack at the plugs. */
 export const COIL_FROM = 300;
-/** Od tej mocy przewód niskiego napięcia zostaje poza szpulą, bo nie znamy jego napięcia, więc i prądu. To nasza ostrożność, nie dane autora. */
+/** From this power on, a low-voltage cord stays off the spool, because we do not know its voltage and therefore not its current either. This is our caution, not the author's data. */
 export const SPOOL_WATTS = 200;
-/** Najwięcej szpul na jednym kablu. */
+/** The most spools on one cable. */
 const MOST = 4;
-const MAINS = 230, /** gniazdko bez podanej mocy sprzętu */ SOCKET = 3680;
+const MAINS = 230, /** an outlet without a given device power */ SOCKET = 3680;
 
-/** Na szpuli kabel leży nieruchomo. Gdy użytkownik nie podał promienia, przewód zasilający bierzemy z normy dla ułożenia na stałe, a inne kable najwyżej do 4 średnic. Mówimy o tym w uwagach. */
+/** On a spool the cable lies still. When the user gave no radius, a mains cord follows the standard for fixed installation, and other cables at most 4 diameters. We say so in the notes. */
 export const woundBend = (pack: SystemPack, c: Pick<Cable, 'diameter' | 'minBend' | 'bendKnown' | 'kind'>) => (c.bendKnown ? c.minBend : Math.min(c.minBend, c.kind === 'power' && pack.spool ? pack.spool.leadBend(c.diameter) : 4 * c.diameter));
-/** Układ szpuli: u biegnie wzdłuż prostego kanału, v od niego w stronę bębna. */
+/** Spool coordinates: u runs along the straight channel, v away from it towards the drum. */
 const turn = (d: number) => (d + 1) & 3;
 export const spoolCells = (pack: SystemPack, s: SpoolSpec, at: Cell, dir: number): Cell[] => { const v = turn(dir), out: Cell[] = []; for (let b = 0; b < pack.spool!.depth; b++) for (let a = 0; a < s.n; a++) out.push([at[0] + a * DX[dir] + b * DX[v], at[1] + a * DY[dir] + b * DY[v]]); return out; };
-/** Róg pola początkowego, od którego liczymy u i v. */
+/** The corner of the starting cell from which u and v are measured. */
 export const spoolCorner = (g: Grid, at: Cell, dir: number): [number, number] => [g.ox + (at[0] + (dir === 1 || dir === 2 ? 1 : 0)) * g.p, g.oy + (at[1] + (dir > 1 ? 1 : 0)) * g.p];
 export const spoolPoint = (g: Grid, s: { at: Cell; dir: number }, u: number, v: number): [number, number] => { const [x, y] = spoolCorner(g, s.at, s.dir), w = turn(s.dir); return [x + u * DX[s.dir] + v * DX[w], y + u * DY[s.dir] + v * DY[w]]; };
 export const spoolRect = (g: Grid, s: { cells: Cell[] }): Rect => { const x = s.cells.map(c => c[0]), y = s.cells.map(c => c[1]), a = Math.min(...x), b = Math.min(...y); return { x: g.ox + a * g.p, y: g.oy + b * g.p, w: (Math.max(...x) - a + 1) * g.p, d: (Math.max(...y) - b + 1) * g.p }; };
 
-/** Jak kabel układa się na szpuli, gdy na dnie prostego boku leżą cudze kable o wysokości `under`: promień pierwszej warstwy, ile pętli jedna na drugiej, ile kolumn do środka i ile pętli da się realnie nawinąć ręką. */
+/** How a cable lies on a spool when other cables of height `under` lie on the floor of the straight side: the radius of the first layer, how many loops on top of each other, how many columns inwards and how many loops can realistically be wound by hand. */
 export function winding(pack: SystemPack, s: SpoolSpec, c: Pick<Cable, 'diameter' | 'minBend' | 'bendKnown' | 'kind'>, under = 0) {
   const S = pack.spool!, inner = S.inner - under, r = S.depth * pack.pitch / 2 - S.wall - c.diameter / 2, layers = Math.floor(inner / c.diameter), least = Math.max(woundBend(pack, c), S.core + c.diameter / 2);
   const cols = r < least || !layers ? 0 : Math.floor((r - least) / c.diameter) + 1, loop = (k: number) => 2 * Math.PI * (r - Math.floor(k / Math.max(1, layers)) * c.diameter) + 2 * (s.n - S.depth) * pack.pitch;
@@ -31,49 +31,49 @@ export function winding(pack: SystemPack, s: SpoolSpec, c: Pick<Cable, 'diameter
 }
 const loopsFor = (w: ReturnType<typeof winding>, spare: number) => { let n = 0, l = 0; while (n < w.most && l + w.loop(n) / 2 < spare) l += w.loop(n++); return Math.max(1, n); };
 
-/** Moc płynąca do urządzenia, razem z tym, co zasila ono dalej. */
+/** The power flowing to a device, together with what it feeds further on. */
 const watts = (pr: Project, id: string, seen = new Set<string>()): number => {
   if (seen.has(id)) return 0; seen.add(id); const d = pr.devices.find(q => q.id === id); if (!d) return 0; const out = (e: Cable['from']) => e.device === id && d.ports.find(o => o.id === e.port)?.dir === 'out';
   return Math.max(d.watts, pr.cables.reduce((a, c) => a + (c.kind !== 'power' ? 0 : out(c.from) ? watts(pr, c.to.device, seen) : out(c.to) ? watts(pr, c.from.device, seen) : 0), 0));
 };
 const portOf = (pr: Project, e: Cable['from']) => pr.devices.find(d => d.id === e.device)?.ports.find(o => o.id === e.port);
-/** Ile metrów, liczonych w milimetrach, wolno zwinąć na jednej szpuli, żeby się za bardzo nie ogrzała. Bez ograniczenia dla danych i słabych przewodów. */
+/** How many metres, expressed in millimetres, may be coiled on one spool without it heating up too much. No limit for data and low-power cords. */
 export function coolLength(pr: Project, pack: SystemPack, c: Cable, s: SpoolSpec): number {
   if (c.kind !== 'power') return Infinity;
   const into = [c.from, c.to].find(e => portOf(pr, e)?.dir === 'in') ?? c.to, src = pr.devices.find(d => d.id === (into === c.to ? c.from : c.to).device), to = pr.devices.find(d => d.id === into.device), load = to ? watts(pr, to.id) : 0;
   if (!src || !(src.strip || src.zone === 'wall' || src.template === 'ups')) return load && load <= SPOOL_WATTS ? Infinity : 0;
-  // listwę liczymy z jej limitu, a sprzęt bez podanej mocy tak, jakby brał wszystko, co da mu listwa lub gniazdko
+  // a strip is computed from its limit, and a device without a given power as if it took everything the strip or outlet can give
   const full = to?.strip ? to.stripMax || SOCKET : load || src.stripMax || SOCKET; return pack.spool!.heat(s) / ((full / MAINS) ** 2 * pack.spool!.ohm(c.diameter)) * 1000;
 }
-/** Zwinięty przewód, który przy pełnym obciążeniu wyraźnie się grzeje. */
+/** A coiled cord that heats up noticeably at full load. */
 export const warm = (pr: Project, pack: SystemPack, c: Cable) => !!pack.spool && Math.min(...pack.spool.sizes.map(s => coolLength(pr, pack, c, s))) < 2000;
-/** Szpula jest wyższa niż zwykły kanał. Mieści się, gdy pozwala na to limit albo gdy pod blatem i tak wisi coś wyższego. */
+/** A spool is taller than an ordinary channel. It fits when the limit allows it or when something taller hangs under the desktop anyway. */
 export const spoolLow = (pr: Project, pack: SystemPack) => pack.spool!.inner <= pr.rules.maxHeight || pr.devices.some(d => d.zone === 'under' && d.h >= pack.spool!.height);
-/** Ile nadmiaru mieści jedna szpula. */
+/** How much spare length one spool holds. */
 const holds = (pr: Project, pack: SystemPack, c: Cable, s: SpoolSpec, under = 0) => Math.min(winding(pack, s, c, under).capacity, coolLength(pr, pack, c, s));
-/** Ile nadmiaru zostanie poza szpulami tego zestawu. */
+/** How much spare length will be left outside the spools of this set. */
 export const unwound = (pr: Project, pack: SystemPack, c: Cable, l: Want[], spare: number) => spare - l.reduce((a, q) => a + holds(pr, pack, c, pack.spool!.sizes.find(s => s.n === q.n)!), 0);
-/** Rozdziela nadmiar na kolejne szpule. */
+/** Divides the spare length among consecutive spools. */
 const share = (caps: number[], spare: number) => { let rest = spare; return caps.map(h => { const v = Math.min(h, rest); rest -= v; return v; }); };
-/** Zestawy szpul na ten nadmiar, od najmniejszego (jedna szpula albo kilka na jednym kablu), albo powód, dla którego żaden się nie nadaje. */
+/** Sets of spools for this spare length, smallest first (one spool or several on one cable), or the reason why none is suitable. */
 export function spoolSets(pr: Project, pack: SystemPack, c: Cable, spare: number): { sets: Want[][]; why: Coil['why'] } {
   const S = pack.spool, no = (why: Coil['why']) => ({ sets: [], why }); if (!S || !spoolLow(pr, pack)) return no('low');
   const all = S.sizes.filter(s => { const q = S.prints(s); return fits(q.base, pr.printer) && fits(q.lid, pr.printer); }).map(s => ({ s, cap: winding(pack, s, c).capacity, hold: holds(pr, pack, c, s) })); if (all.every(q => !q.cap)) return no('stiff');
   const able = all.filter(q => q.hold >= COIL_FROM / 2), sets: (typeof all)[] = able.map(q => [q]);
   for (let i = 0; i < sets.length; i++) if (sets[i].length < MOST) for (const q of able) if (q.s.n <= sets[i][sets[i].length - 1].s.n) sets.push([...sets[i], q]);
   const room = (l: typeof all) => l.reduce((a, q) => a + q.hold, 0), size = (l: typeof all) => l.reduce((a, q) => a + q.s.n + 1.5, 0);
-  // gdy brakuje niewiele, reszta zostaje jako zwykły luz przy wtyczkach
+  // when only a little is missing, the rest stays as ordinary slack at the plugs
   const good = [...sets.filter(l => room(l) >= spare).sort((a, b) => size(a) - size(b)).slice(0, 2), ...sets.filter(l => room(l) < spare && spare - room(l) < COIL_FROM).sort((a, b) => size(a) - size(b)).slice(0, 1)];
   if (!good.length) return no(all.some(q => q.hold < q.cap) ? 'hot' : 'long');
   return { why: null, sets: good.map(l => { const part = share(l.map(q => q.hold), spare); return l.map((q, i) => { let under = 0; while (under < S.inner && holds(pr, pack, c, q.s, under + 0.5) >= part[i] - 1) under += 0.5; return { n: q.s.n, room: under }; }); }) };
 }
 
-export interface Spot { spec: SpoolSpec; at: Cell; dir: number; end: 'a' | 'b'; /** wolne odcinki kabla między trasą a szpulą */ link: [number, number][][]; score: number }
-interface Room { pr: Project; g: Grid; pack: SystemPack; W: number; channels: ChannelInst[]; /** pola niedostępne */ busy: Uint8Array; /** przeszkody i sprzęt, przez które wolny kabel nie może przejść */ solid: { id: string; r: Rect }[]; /** pola pod wolnymi odcinkami kabli */ loose: Map<number, Set<string>>; allow: (k: number) => boolean }
-/** Wolny odcinek, w który można wpiąć szpulę: koniec kabla, pole wylotu i sąsiednie punkty trasy. */
+export interface Spot { spec: SpoolSpec; at: Cell; dir: number; end: 'a' | 'b'; /** free stretches of cable between the route and the spool */ link: [number, number][][]; score: number }
+interface Room { pr: Project; g: Grid; pack: SystemPack; W: number; channels: ChannelInst[]; /** unavailable cells */ busy: Uint8Array; /** obstacles and devices a loose cable cannot pass through */ solid: { id: string; r: Rect }[]; /** cells under free stretches of cables */ loose: Map<number, Set<string>>; allow: (k: number) => boolean }
+/** A free stretch a spool can be put into: the end of the cable, the mouth cell and the adjacent route points. */
 export interface Gap { end: 'a' | 'b'; exit: Cell | null; from: [number, number]; to: [number, number] }
 
-/** Miejsce dla szpuli, której nie udało się wstawić w trasę: na wylocie kanału, a gdy się nie da, tuż obok wolnego odcinka. */
+/** A place for a spool that could not be put into the route: at the channel mouth or, if that is impossible, right next to a free stretch. */
 export function spoolSpot(R: Room, spec: SpoolSpec, c: Cable, gaps: Gap[]): Spot | null {
   const { g, pack, W, busy, loose, allow } = R, key = ([i, j]: Cell) => j * g.nx + i, inside = ([i, j]: Cell) => i >= 0 && j >= 0 && i < g.nx && j < g.ny;
   const zones = R.pr.avoid.filter(z => !z.cables.length || z.cables.includes(c.id)), clear = (q: Cell, own: boolean) => { if (!inside(q)) return false; const k = key(q), l = loose.get(k); return !busy[k] && allow(k) && (!l || (own && l.size === 1 && l.has(c.id))) && !zones.some(z => overlap(z, { x: g.ox + q[0] * g.p, y: g.oy + q[1] * g.p, w: g.p, d: g.p }, 1)); };
@@ -106,18 +106,18 @@ const inst = (pack: SystemPack, spec: SpoolSpec, at: Cell, dir: number, cable: s
   const v = turn(dir); return { id: '', cable, pass: [], spec, at, dir, loose: 0, cells: spoolCells(pack, spec, at, dir), snaps: pack.spool!.snaps(spec).map(([a, b]): Cell => [at[0] + a * DX[dir] + b * DX[v], at[1] + a * DY[dir] + b * DY[v]]), inline, mass: pack.spool!.mass(spec) };
 };
 export const placeSpool = (pack: SystemPack, s: Spot, cable: string): SpoolInst => ({ ...inst(pack, s.spec, s.at, s.dir, cable, false), loose: s.link.reduce((a, l) => a + Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]), 0) });
-/** Szpula, przez którą prowadzi trasa. Bęben leży zawsze po lewej stronie kierunku, więc przy bębnie z prawej liczymy ją od drugiego końca. */
+/** A spool the route passes through. The drum always lies to the left of the direction, so with the drum on the right it is counted from the other end. */
 export function laidSpool(pack: SystemPack, g: Grid, p: Laid, cable: string): SpoolInst {
   const cell = (n: number): Cell => [n % g.nx, (n / g.nx) | 0], left = p.s === turn(p.o); return inst(pack, { n: p.run.length }, cell(p.run[left ? 0 : p.run.length - 1]), left ? p.o : opp(p.o), cable, true);
 }
-/** Nawija nadmiar na szpule stojące na jednym kablu, w kolejności od jego początku. */
+/** Winds the spare length onto the spools standing on one cable, in order from its start. */
 export function windCoil(pr: Project, pack: SystemPack, g: Grid, l: SpoolInst[], c: Cable, spare: number, end: 'a' | 'b' = 'a'): Coil {
   const under = l.map(q => Math.max(0, ...q.pass.map(i => pr.cables.find(o => o.id === i)!.diameter))), part = share(l.map((q, i) => holds(pr, pack, c, q.spec, under[i])), spare), b = spoolRect(g, l[0]);
   const spools = l.map((q, i): Wound => { const w = winding(pack, q.spec, c, under[i]), loops = loopsFor(w, part[i]); return { id: q.id, loops, under: under[i], r: w.r - (Math.ceil(loops / w.layers) - 1) * c.diameter }; });
   return { end, at: [b.x + b.w / 2, b.y + b.d / 2], r: Math.min(...spools.map(q => q.r)), loops: spools.reduce((a, q) => a + q.loops, 0), spare, box: null, spools, left: Math.max(0, spare - part.reduce((a, q) => a + q, 0)), why: null };
 }
 
-/** Przebieg kabla przez szpulę: wejście prostym kanałem, pętle wokół rdzenia i wyjście drugim końcem. `z` to wysokość osi kabla przy dnie. */
+/** The course of a cable through a spool: in through the straight channel, loops around the core and out at the other end. `z` is the height of the cable axis at the floor. */
 export function spoolPath(pack: SystemPack, g: Grid, s: SpoolInst, { loops, under }: Wound, c: Cable, from: P3, to: P3, z: number): P3[] {
   const P = pack.pitch, L = s.spec.n * P, S = pack.spool!, w = winding(pack, s.spec, c, under), h = (s.spec.n - S.depth) * P / 2, mid = S.depth * P / 2, e = [0, L].map(u => spoolPoint(g, s, u, P / 2));
   const back = Math.hypot(from[0] - e[1][0], from[1] - e[1][1]) + Math.hypot(to[0] - e[0][0], to[1] - e[0][1]) < Math.hypot(from[0] - e[0][0], from[1] - e[0][1]) + Math.hypot(to[0] - e[1][0], to[1] - e[1][1]);

@@ -13,7 +13,7 @@ const uwWhere = 'Underware 2.0 on MakerWorld (customizer) or the OpenSCAD file i
 const uw = { author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0', source: 'uw-code', where: uwWhere, print: uwPrint, certainty: 'documented' as const };
 const n1 = (v: number) => String(Math.round(v * 10) / 10);
 
-/** Długość osi elementu w polach, do szacowania masy. */
+/** Length of the part axis in cells, for estimating mass. */
 function axisCells(s: ChannelSpec): number {
   const a = D.arm.v;
   switch (s.kind) {
@@ -24,7 +24,7 @@ function axisCells(s: ChannelSpec): number {
     case 'C': return 2 + (Math.PI / 2) * curveRadius(s.w, s.r!) / P;
   }
 }
-/** Promień osi łuku: wzór z publicznego kodu C Channel. */
+/** Radius of the arc axis: the formula from the public C Channel code. */
 function curveRadius(w: number, r: number) { return P * (w / 2 + r - 1); }
 
 function footprint(s: ChannelSpec): { x: number; y: number } {
@@ -172,7 +172,7 @@ export const multiboard: SystemPack = {
     sizes: [{ n: 3 }, { n: 6 }], depth: D.spoolDepth.v, channel: 12, height: D.spoolHeight.v, inner: D.spoolHeight.v - D.floor.v - D.ceiling.v, wall: D.spoolWall.v, core: D.spoolCore.v, fill: D.spoolFill.v,
     leadBend: v => (D.leadBend.v + 0.5) * v, ohm: v => 2 * (v < 6.5 ? D.leadOhmThin.v : D.leadOhm.v),
     heat: s => { const x = s.n * P, y = D.spoolDepth.v * P; return D.spoolWarm.v * D.spoolCooling.v * (x * y + 2 * (x + y) * D.spoolHeight.v) / 1e6; },
-    // otwory policzone ze zdjęć autora; łączniki najwyżej co 3 pola, jak w kanałach
+    // holes counted from the author's photos; connectors at most every 3 cells, as in channels
     holes: s => s.n === 3 ? [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [1, 2]] : [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [1, 2], [2, 2], [3, 2], [4, 2]],
     snaps: s => s.n === 3 ? [[0, 0], [2, 0], [1, 2]] : [[0, 0], [3, 0], [5, 0], [1, 2], [4, 2]],
     prints: s => { const f = { x: s.n * P, y: D.spoolDepth.v * P }; return { base: { ...f, z: D.spoolHeight.v - D.ceiling.v }, lid: { ...f, z: D.spoolHeight.v - D.floor.v } }; },

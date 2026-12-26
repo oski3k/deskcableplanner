@@ -3,19 +3,19 @@ import { solveStages, solveWith, workshop, type Job, type Made } from './solve';
 import { isStage, type Ask, type Stage } from './stages';
 import type { Project, SolveResult } from './types';
 
-/** Pomocnik liczący zlecenia: worker przeglądarki albo jego atrapa w testach. */
+/** A helper that computes jobs: a browser worker, or its stand-in in tests. */
 export type Helper = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
 type Order<J> = { project: Project } | { id: number; job: J };
 type Reply<R> = { ready: true } | { id: number; made: R } | { id: number; failed: true };
 
-/** Najwięcej pomocników na komputerze i na telefonie, gdzie jest mniej pamięci i tylko część rdzeni jest szybka. */
+/** The most helpers on a computer, and on a phone, which has less memory and only some fast cores. */
 const CREW = 6, PHONE = 3;
-/** Ilu pomocników wziąć. Jeden rdzeń zostaje dla interfejsu; zero znaczy, że podział się nie opłaca. */
+/** How many helpers to use. One core stays free for the interface; zero means that splitting does not pay off. */
 export const crew = (nav: { hardwareConcurrency?: number; userAgent?: string }) => { const n = Math.min((nav.hardwareConcurrency ?? 1) - 1, /Android|iPhone|iPad|Mobile/i.test(nav.userAgent ?? '') ? PHONE : CREW); return n > 1 ? n : 0; };
-/** Tyle milisekund czekamy na pierwszego gotowego pomocnika, zanim zaczniemy liczyć bez nich. */
+/** How many milliseconds to wait for the first ready helper before computing without them. */
 const WAIT = 3000;
 
-/** Strona pomocnika: przyjmuje projekt, a potem zlecenia. Zlecenie, które się wywróciło, wraca, a błąd zgłosi już ten, kto je rozdaje. */
+/** The helper side: takes the project and then jobs. A job that crashed goes back, and the error is reported by whoever hands jobs out. */
 export function serve(send: (m: Reply<Made>) => void) {
   let work: (j: Job) => Made; return (m: Order<Job>) => {
     if ('project' in m) { work = workshop(m.project, getSystem(m.project.system)); send({ ready: true }); return; }
@@ -23,13 +23,13 @@ export function serve(send: (m: Reply<Made>) => void) {
   };
 }
 
-interface Source<J, R> { ask: Ask<J, R>; jobs: Iterator<J | Stage<J, R, unknown>>; up: Source<J, R> | null; /** wyniki, które przyszły przed swoją kolejnością */ got: Map<number, unknown>; sent: number; next: number; count: number; /** ile zleceń jest teraz u pomocników */ busy: number; end: boolean; done: boolean; ok(): void; no(e: unknown): void }
+interface Source<J, R> { ask: Ask<J, R>; jobs: Iterator<J | Stage<J, R, unknown>>; up: Source<J, R> | null; /** results that arrived before their turn */ got: Map<number, unknown>; sent: number; next: number; count: number; /** how many jobs the helpers have now */ busy: number; end: boolean; done: boolean; ok(): void; no(e: unknown): void }
 interface Task<J, R> { s: Source<J, R>; i: number; job: J }
 interface Hand<J, R> { w: Helper; ready: boolean; task: Task<J, R> | null }
 
 /**
- * Rozdaje zlecenia etapu pomocnikom. Wyniki odbiera według kolejności zleceń, a nie nadejścia, więc wychodzi to samo co z `run`.
- * Pomocnik, który zawiedzie, odpada, a jego zlecenie wraca do rozdania. Gdy nie ma żadnego, zlecenia liczą się tutaj.
+ * Hands the jobs of a stage to the helpers. Results are taken in job order, not in order of arrival, so the outcome is the same as with `run`.
+ * A helper that fails is dropped and its job is handed out again. When there are none, the jobs are computed here.
  */
 export class Pool<J, R> {
   private hands: Hand<J, R>[]; private sources: Source<J, R>[] = []; private lost: Task<J, R>[] = [];
@@ -42,7 +42,7 @@ export class Pool<J, R> {
         if ('failed' in m) { this.drop(h); return; }
         const t = h.task; if (!t) return; h.task = null; this.land(t, m.made); this.deal();
       };
-      /* bez preventDefault błąd pomocnika poszedłby dalej, do strony */ h.w.onerror = e => { e.preventDefault?.(); this.drop(h); };
+      /* without preventDefault a helper error would travel on to the page */ h.w.onerror = e => { e.preventDefault?.(); this.drop(h); };
       try { h.w.postMessage({ project } satisfies Order<J>); } catch { this.drop(h); }
     }
   }
@@ -54,7 +54,7 @@ export class Pool<J, R> {
       await new Promise<void>((ok, no) => { this.sources.push({ ask: q.value, jobs: q.value.jobs[Symbol.iterator](), up, got: new Map(), sent: 0, next: 0, count: 0, busy: 0, end: false, done: false, ok, no }); queueMicrotask(() => this.deal()); });
     }
   }
-  /** Etap, którego wynik już się nie przyda, bo wcześniejszy zakończył całość, nie dostaje więcej zleceń. */
+  /** A stage whose result is no longer needed, because an earlier one ended everything, gets no more jobs. */
   private alive(s: Source<J, R>) { for (let q: Source<J, R> | null = s; q; q = q.up) if (q.done) return false; return true; }
   private finish(s: Source<J, R>, e?: { error: unknown }) { if (s.done) return; s.done = true; this.sources = this.sources.filter(q => this.alive(q)); if (e) s.no(e.error); else s.ok(); }
   private land({ s, i }: Omit<Task<J, R>, 'job'>, r: unknown, nested = false) {
@@ -65,7 +65,7 @@ export class Pool<J, R> {
       if (s.end && s.next === s.sent) this.finish(s);
     } catch (error) { this.finish(s, { error }); }
   }
-  /** Następne zlecenie: z etapu, który ma ich teraz najmniej w pracy, bo każde kolejne naprzód ma mniejszą szansę się przydać. */
+  /** The next job: from the stage with the fewest in progress, because each further job ahead is less likely to be useful. */
   private next(): Task<J, R> | null {
     for (let t = this.lost.shift(); t; t = this.lost.shift()) if (this.alive(t.s)) { t.s.busy++; return t; }
     for (;;) {
@@ -84,12 +84,12 @@ export class Pool<J, R> {
       try { h.w.postMessage({ id: t.i, job: t.job } satisfies Order<J>); } catch { this.drop(h); }
     }
     if ((this.hands.length && !this.alone) || this.counting) return; const t = this.next(); if (!t) return;
-    // jedno zlecenie na raz, żeby w przerwie mógł się zgłosić spóźniony pomocnik
+    // one job at a time, so that a late helper can report in between
     this.counting = true; setTimeout(() => { this.counting = false; let r: R; try { r = this.work(t.job); } catch (error) { this.finish(t.s, { error }); return; } this.land(t, r); this.deal(); }, 0);
   }
 }
 
-/** To samo co `solve`, ale zlecenia liczą pomocnicy, a bez nich zwykła droga po kolei. Kończy ich pracę, gdy wynik jest gotowy. */
+/** The same as `solve`, but the jobs are computed by helpers, and without them in the usual way, one after another. Ends their work when the result is ready. */
 export async function solvePooled(pr: Project, helpers: Helper[], onProgress: (p: number) => void = () => {}, seeds?: number): Promise<SolveResult> {
   const pack = getSystem(pr.system); if (!helpers.length) return solveWith(pr, pack, onProgress, seeds);
   const pool = new Pool<Job, Made>(helpers, pr, workshop(pr, pack));

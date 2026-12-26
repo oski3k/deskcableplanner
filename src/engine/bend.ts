@@ -1,17 +1,17 @@
 import type { P3 } from './types';
 
-/** Wolny koniec kabla: koniec wtyczki i kierunek, w którym kabel z niej wychodzi. */
-export interface Tip { p: P3; u: P3; /** najmniejszy promień zgięcia tego kabla */ r: number }
-/** Łuk od wylotu kanału do wtyczki. */
-export interface Arc { /** ile razem skręca kabel, patrząc z góry [rad] */ turn: number; /** najciaśniejsze miejsce względem dozwolonego zgięcia; 1 i więcej: mieści się */ ease: number; pts: P3[] }
+/** The free end of a cable: the end of the plug and the direction in which the cable leaves it. */
+export interface Tip { p: P3; u: P3; /** the smallest bend radius of this cable */ r: number }
+/** The arc from the channel mouth to the plug. */
+export interface Arc { /** how much the cable turns in total, seen from above [rad] */ turn: number; /** the tightest spot relative to the allowed bend; 1 or more: it fits */ ease: number; pts: P3[] }
 
 const STEPS = 12, REACH = [0.3, 0.45, 0.65, 0.9];
 const at = (a: P3, b: P3, c: P3, d: P3, t: number, k: number) => { const s = 1 - t; return a[k] * s * s * s + 3 * b[k] * s * s * t + 3 * c[k] * s * t * t + d[k] * t * t * t; };
 const angle = (x: number, y: number, X: number, Y: number) => Math.abs(Math.atan2(x * Y - y * X, x * X + y * Y));
 
 /**
- * Najłagodniejszy łuk, którym kabel dojdzie z wylotu do wtyczki: wychodzi na wprost z kanału i wchodzi w osi wtyczki.
- * Ta sama krzywa wycenia wejście w routerze i jest potem rysowana, więc widać dokładnie to, co wybrał algorytm.
+ * The gentlest arc by which a cable gets from the mouth to the plug: straight out of the channel and in along the axis of the plug.
+ * The same curve prices the entry in the router and is drawn later, so you see exactly what the algorithm chose.
  */
 export function bestArc(face: P3, out: readonly [number, number], tip: Tip): Arc {
   const L = Math.hypot(face[0] - tip.p[0], face[1] - tip.p[1], face[2] - tip.p[2]) || 1; let best: { turn: number; ease: number; a: P3; b: P3; k: number } | null = null;
@@ -29,7 +29,7 @@ export function bestArc(face: P3, out: readonly [number, number], tip: Tip): Arc
   }
   const { a, b, turn, ease } = best!, n = Math.max(6, Math.ceil(L / 10)); return { turn, ease, pts: Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map(k => at(face, a, b, tip.p, i / n, k)) as P3) };
 }
-/** Zaokrągla załamania łamanej promieniem r. */
+/** Rounds the corners of a polyline with radius r. */
 export function rounded(p: P3[], r: number, n = 5): P3[] {
   const q = p.filter((a, i) => !i || Math.hypot(a[0] - p[i - 1][0], a[1] - p[i - 1][1], a[2] - p[i - 1][2]) > 0.5); if (q.length < 3) return q;
   const out: P3[] = [q[0]];

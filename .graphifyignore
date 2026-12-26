@@ -1,4 +1,4 @@
-# Czego graphify nie ma czytać.
+# What graphify should not read
 node_modules/
 dist/
 coverage/
@@ -6,11 +6,13 @@ graphify-out/
 .claude/
 .playwright-mcp/
 package-lock.json
-# Oryginały MultiBuild i prywatne biurko: nigdy do grafu.
-pliki-multibuild/
-moje-biurko/
-# Wyniki skryptów i zrzuty.
-zestaw-probny/
+
+# MultiBuild originals and private desks: never in the graph
+multibuild-files/
+my-desk/
+
+# Script output and screenshots
+test-set/
 *.stl
 *.jpg
 *.png

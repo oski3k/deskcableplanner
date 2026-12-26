@@ -1,7 +1,7 @@
-/** Kolejne zlecenia, których wyniki odbiera etap, zawsze według kolejności zleceń. `jobs` pytamy o następne dopiero wtedy, gdy ma je kto wziąć; bywa wśród nich cały osobny etap.
- * `take` dostaje wyniki po kolei, a gdy zwróci true, reszta zleceń przepada. Zlecenie wzięte naprzód widzi więc stan sprzed odebrania wyników. */
-export interface Ask<J, R> { jobs: Iterable<J | Stage<J, R, unknown>>; take(r: any, i: number): boolean | void; /** ile zleceń już policzono, do paska postępu */ tick?(done: number): void }
-/** Etap liczenia: mówi, co policzyć, ale nie gdzie. Ten sam etap wykonuje `run` tutaj, po kolei, albo `Pool` w kilku workerach, z tym samym wynikiem. */
+/** Consecutive jobs whose results the stage takes, always in job order. `jobs` is asked for the next one only when someone can take it; a whole separate stage may be among them.
+ * `take` receives the results one by one, and when it returns true, the remaining jobs are discarded. A job taken ahead therefore sees the state from before the results were received. */
+export interface Ask<J, R> { jobs: Iterable<J | Stage<J, R, unknown>>; take(r: any, i: number): boolean | void; /** how many jobs have been computed, for the progress bar */ tick?(done: number): void }
+/** A computation stage: says what to compute, but not where. The same stage is carried out by `run` here, one job after another, or by `Pool` in several workers, with the same result. */
 export type Stage<J, R, T> = Generator<Ask<J, R>, T, void>;
 export const isStage = <J, R>(j: J | Stage<J, R, unknown>): j is Stage<J, R, unknown> => typeof (j as { next?: unknown }).next === 'function';
 

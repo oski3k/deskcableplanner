@@ -4,9 +4,9 @@ import { useStore } from '../state/store';
 import { Check, More, Seg, Switch } from './fields';
 type Way = 'smart' | 'shared' | 'own';
 const wayOf = (m: Rules['mode']): Way => (m === 'smart' ? 'smart' : m === 'separate' ? 'own' : 'shared');
-/** Zmiana zasady dla biurka kasuje wyjątki, żeby wybór znaczył dokładnie to, co widać. */
+/** Changing the rule for the desk clears the exceptions, so that the choice means exactly what is shown. */
 const setMode = (p: Project, way: Way): Project => ({ ...p, rules: { ...p.rules, mode: way === 'smart' ? 'smart' : way === 'own' ? 'separate' : 'auto' }, cables: p.cables.map(({ solo: _, ...c }) => c) });
-/** Jedna decyzja przed układaniem: podział na strony biurka, wspólne prowadnice bez podziału czy osobna dla każdego kabla. */
+/** One decision before laying out: division by the sides of the desk, shared channels without a division, or a separate one for every cable. */
 export function ChannelChoice({ short = false }: { short?: boolean }) {
   const pr = useStore(s => s.project), { edit, solve } = useStore.getState(), way = wayOf(pr.rules.mode), odd = pr.cables.filter(c => c.solo !== undefined && c.solo !== (way === 'own')).length;
   const pick = (v: Way) => { if (v === way && !odd) return; edit(p => setMode(p, v)); if (short) solve(); };
@@ -18,7 +18,7 @@ export function ChannelChoice({ short = false }: { short?: boolean }) {
     {option('shared', 'Several cables in one channel', pr.rules.separatePower ? 'Less to print. Mains still runs apart from data and video.' : 'Less to print. Cables split off through T and X pieces.')}
     {option('own', 'Every cable has its own channel', 'More printing and space. Channels may only cross each other.')}</div>{but}</section>;
 }
-/** Propozycja spięcia kabli: dla każdego sprzętu na blacie lub podłodze, od którego idą co najmniej dwa. W Układzie od razu liczy od nowa. */
+/** An offer to tie cables together: for every device on the desktop or floor with at least two. In Layout it computes again at once. */
 export function BundleBox({ short = false }: { short?: boolean }) {
   const pr = useStore(s => s.project), { edit, solve } = useStore.getState(), offers = tieOffers(pr), open = offers.filter(o => !o.on.length); if (!offers.length) return null;
   const go = (f: (p: Project) => Project) => { edit(f); if (short) solve(); }, count = (n: number) => (`${n} cables`);
@@ -29,7 +29,7 @@ export function BundleBox({ short = false }: { short?: boolean }) {
   if (short) return <More title={`Tied cables (${offers.length - open.length}/${offers.length})`}><div className="ties">{body}</div></More>;
   return <section><h2>Tie cables into a braid?</h2><div className="ties">{body}</div></section>;
 }
-/** Wyjątek od zasady dla jednego kabla. */
+/** An exception to the rule for one cable. */
 export function CableChannel({ c }: { c: Cable }) {
   const all = useStore(s => s.project.rules.mode) === 'separate', edit = useStore(s => s.edit), own = c.solo ?? all;
   const set = (v: boolean) => edit(p => ({ ...p, cables: p.cables.map(x => { if (x.id !== c.id) return x; const { solo: _, ...r } = x; return v === all ? r : { ...r, solo: v }; }) }));

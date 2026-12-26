@@ -1,6 +1,6 @@
 import type { Project } from '../engine/types';
 
-/** Dawne polskie nazwy nadawane przez aplikację. Aplikacja jest po angielsku, a tabela służy tylko projektom zapisanym przed tą zmianą. */
+/** Former Polish names given by the app. The app is in English, and this table only serves projects saved before that change. */
 const EN: Record<string, string> = {
   'Przykładowe biurko': 'Example desk', 'Małe biurko': 'Small desk', 'Przelotka lewa': 'Left grommet', 'Przelotka prawa': 'Right grommet', 'Noga lewa': 'Left leg', 'Noga prawa': 'Right leg', 'Belka ramy': 'Frame beam',
   Listwa: 'Power strip', Gniazdko: 'Wall outlet', 'Monitor lewy': 'Left monitor', 'Monitor prawy': 'Right monitor', 'Zasilacz laptopa': 'Laptop charger', 'Stacja dokująca': 'Dock', Lampka: 'Lamp',
@@ -17,11 +17,11 @@ const EN: Record<string, string> = {
   Szuflada: 'Drawer', 'Mechanizm regulacji': 'Lift mechanism', 'Inna przeszkoda': 'Other obstacle', 'Moje biurko': 'My desk', 'Nowe biurko': 'New desk', Gniazdo: 'Outlet', Obszar: 'Area', Przelotka: 'Grommet',
   Wycięcie: 'Cutout', Własna: 'Custom', 'Własna / Custom': 'Custom',
 };
-/** Nazwa z tabeli, także z numerem na końcu: „Monitor 2”. Innych nie zmienia. */
+/** A name from the table, also with a number at the end: “Monitor 2”. Other names stay as they are. */
 const one = (s: string) => { if (Object.hasOwn(EN, s)) return EN[s]; const m = /^(.+) (\d+)$/.exec(s); return m && Object.hasOwn(EN, m[1]) ? `${EN[m[1]]} ${m[2]}` : s; };
-/** Kable nazywają się od swoich końców: „Listwa → Monitor, HDMI”. */
+/** Cables are named after their ends: “Listwa → Monitor, HDMI”. */
 const english = (s: string) => (s.includes(' → ') ? s.split(' → ').map(q => q.split(', ').map(one).join(', ')).join(' → ') : one(s));
-/** Tłumaczy nazwy nadane przez aplikację w projekcie zapisanym w wersji 1. Nazwy wpisane przez użytkownika zostają. */
+/** Translates names given by the app in a project saved as version 1. Names typed by the user stay. */
 export function inEnglish(p: Project): Project {
   const n = <T extends { name: string }>(o: T): T => ({ ...o, name: english(o.name) });
   return { ...n(p), desk: { ...p.desk, cutouts: p.desk.cutouts.map(n) }, obstacles: p.obstacles.map(n), avoid: p.avoid.map(n), printer: n(p.printer), devices: p.devices.map(d => ({ ...n(d), ports: d.ports.map(n) })), cables: p.cables.map(n) };

@@ -6,15 +6,15 @@ import { DX, DY, fits, opp } from './util';
 
 const fitsBoth = (pack: SystemPack, s: ChannelSpec, p: Printer) => { const q = pack.channel.prints(s); return fits(q.base, p) && fits(q.lid, p); };
 
-/** Najdłuższy prosty kanał, jaki zmieści się na drukarce. */
+/** The longest straight channel that fits the printer. */
 export function maxStraight(pack: SystemPack, w: number, h: number, p: Printer) {
   let n = 0; while (n < pack.channel.maxLen && fitsBoth(pack, { kind: 'I', w, h, len: n + 1 }, p)) n++;
   return n;
 }
 
 /**
- * Podział odcinka na elementy: najmniej części, bez krótkich resztek, najwyżej `maxCuts` wycięć w jednym,
- * a łączenie raczej nie na szwie płytek (kanał wtedy spina sąsiednie płytki).
+ * Splits a stretch into parts: as few as possible, no short leftovers, at most `maxCuts` cut-outs in one,
+ * and joints preferably not on a plate seam (the channel then ties neighbouring plates together).
  */
 export function splitRun(n: number, max: number, cuts: number[], maxCuts: number, seam: (at: number) => boolean): number[] {
   const cost = new Float64Array(n + 1).fill(Infinity), from = new Int32Array(n + 1); cost[0] = 0;
@@ -28,9 +28,9 @@ export function splitRun(n: number, max: number, cuts: number[], maxCuts: number
   return out.reverse();
 }
 
-/** Pola łączników na prostym odcinku: końce i najwyżej `maxSpacing` pól między nimi. */
+/** Connector cells on a straight stretch: the ends and at most `maxSpacing` cells between them. */
 export const spaced = (pack: SystemPack, len: number) => { const m = Math.max(1, Math.ceil((len - 1) / pack.snap.maxSpacing)); return len === 1 ? [0] : Array.from({ length: m + 1 }, (_, i) => Math.round(i * (len - 1) / m)); };
-/** Numeracja jak przy czytaniu widoku od spodu: od tyłu do przodu, od prawej strony biurka. */
+/** Numbered the way the view from below is read: from back to front, starting at the right side of the desk. */
 export function numbered(out: ChannelInst[]) { out.sort((a, b) => b.at[1] - a.at[1] || b.at[0] - a.at[0] || a.spec.kind.localeCompare(b.spec.kind)); out.forEach((c, i) => { c.id = `K${i + 1}`; }); return out; }
 
 export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Printer, heights: Map<number, number>, seamX: Set<string>, seamY: Set<string>): { list: ChannelInst[]; tooBig: string | null } {
@@ -38,19 +38,19 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
   let tooBig: string | null = null;
   const org = (n: number): Cell => [(n % net.mx) * W, ((n / net.mx) | 0) * W];
   const block = (n: number): Cell[] => { const [i, j] = org(n), r: Cell[] = []; for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) r.push([i + a, j + b]); return r; };
-  /** Rząd W pól w odległości k (od 1) poza blokiem węzła w stronę d. */
+  /** A row of W cells at distance k (from 1) outside the node block towards d. */
   const row = (n: number, d: number, k: number): Cell[] => { const [i, j] = org(n), r: Cell[] = []; for (let a = 0; a < W; a++) r.push(DX[d] ? [DX[d] > 0 ? i + W - 1 + k : i - k, j + a] : [i + a, DY[d] > 0 ? j + W - 1 + k : j - k]); return r; };
   const lanes = (c: Cell[]) => c.length > 1 ? [c[0], c[c.length - 1]] : c;
   const add = (p: Omit<ChannelInst, 'id' | 'mass'>) => { if (!fitsBoth(pack, p.spec, printer)) tooBig = pack.channel.info(p.spec).name; out.push({ ...p, id: '', mass: pack.channel.mass(p.spec) }); };
 
-  const legs = new Map<string, number>(); // dodatkowe pola ramion L: "węzeł:kierunek"
+  const legs = new Map<string, number>(); // extra cells of L arms: "node:direction"
   const nodes = [...net.nodeCables.keys()].sort((a, b) => a - b);
   const special = (n: number) => net.reach[n] >= arm;
   const isL = (n: number) => special(n) && !net.wound[n] && !net.needC[n] && [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)).length === 2;
 
-  /** pojedyncze pole bez sąsiadów kładziemy tak, by oba wyloty były wolne i patrzyły na wtyczki */
+  /** a single cell without neighbours is placed so that both mouths are free and face the plugs */
   const flat = (n: number) => net.level(n);
-  // proste odcinki
+  // straight stretches
   for (const horiz of [true, false]) {
     const f = horiz ? 0 : 1, b = opp(f);
     for (const a of nodes) {
@@ -59,11 +59,11 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
       const run = [a]; let q = a;
       while (net.mask[q] & (1 << f)) { q = net.step(q, f); run.push(q); if (special(q)) break; }
       const z = run[run.length - 1], sa = special(a), sz = run.length > 1 && special(z);
-      const cells: Cell[][] = []; // kolejne rzędy pól
+      const cells: Cell[][] = []; // further rows of cells
       run.forEach((n, k) => { if ((k === 0 && sa) || (k === run.length - 1 && sz)) return; const [i, j] = org(n); for (let t = 0; t < W; t++) { const r: Cell[] = []; for (let u = 0; u < W; u++) r.push(horiz ? [i + t, j + u] : [i + u, j + t]); cells.push(r); } });
       const rowsOff = sa ? net.reach[a] : 0, body = cells.slice(rowsOff, cells.length - (sz ? net.reach[z] : 0));
       const n = body.length; if (n <= 0) continue;
-      const h = heights.get(comp.get(a)!)!, /* z odcinków, nie z pól: przez pole skrzyżowania idą też kable w poprzek */ cableIds = [...new Set((run.length > 1 ? run.slice(1).map((_, k) => net.edgeCables.get(net.edge(run[k], f))) : [net.nodeCables.get(a)]).flatMap(l => l ?? []))].sort();
+      const h = heights.get(comp.get(a)!)!, /* from the stretches, not the cells: cables also cross a crossing cell sideways */ cableIds = [...new Set((run.length > 1 ? run.slice(1).map((_, k) => net.edgeCables.get(net.edge(run[k], f))) : [net.nodeCables.get(a)]).flatMap(l => l ?? []))].sort();
       const cutRows: number[] = [];
       run.forEach((m, k) => { if (net.reach[m] === 0 && net.exits[m]) cutRows.push((k - (sa ? 1 : 0)) * W + (W >> 1) - rowsOff); });
       if (n <= 2 && !cutRows.length) {
@@ -81,13 +81,13 @@ export function makeChannels(net: Net, g: Grid, pack: SystemPack, printer: Print
       }
     }
   }
-  // kształty
+  // shapes
   for (const n of nodes) {
     if (!special(n) || net.wound[n]) continue;
     const ds = [0, 1, 2, 3].filter(d => net.mask[n] & (1 << d)), h = heights.get(comp.get(n)!)!, base = { at: org(n), cables: [...net.nodeCables.get(n)!].sort(), comp: comp.get(n)! };
     const mid = block(n), centre = lanes(mid);
     if (ds.length === 2) {
-      // w układzie z góry ramię Y leży o 90° przeciwnie do ruchu wskazówek od ramienia X
+      // in the view from above the Y arm lies 90° counter-clockwise from the X arm
       const X = ((ds[0] + 1) & 3) === ds[1] ? ds[0] : ds[1], Y = (X + 1) & 3;
       if (net.needC[n]) {
         const r = net.needC[n], leg = (d: number) => Array.from({ length: r }, (_, k) => row(n, d, k + 1)).flat();

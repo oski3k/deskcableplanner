@@ -7,15 +7,15 @@ import { cableSwaps } from './swap';
 import type { Cable, CableRoute, Cell, ChannelInst, Coil, Issue, P3, Plug, Project, Rect, SpoolInst } from './types';
 import { mm, overlap } from './util';
 
-/** Długości, w których zwykle sprzedaje się kable. Służą tylko do podpowiedzi zakupu. */
+/** Lengths in which cables are usually sold. Used only for the buying hint. */
 const SHOP = [500, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000];
 export const shopLength = (need: number) => SHOP.find(l => l >= need) ?? Math.ceil(need / 5000) * 5000;
 export { COIL_FROM };
-/** 0: starcza z zapasem, 1: sięga na styk, 2: nie sięga. */
+/** 0: enough with slack, 1: only just reaches, 2: does not reach. */
 export const shortage = (c: Cable, length: number, slack: number) => (c.owned === null || c.owned >= length + 2 * slack ? 0 : c.owned >= length ? 1 : 2);
 
 const behind = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
-/** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze. rim: między sprzętem na blacie po samej tylnej krawędzi, w połowie jej grubości, więc na biurku nic nie leży. */
+/** The path without a channel when neither end is under the desktop: over the desktop, behind the back edge, along the wall or the floor. rim: between devices on the desktop along the back edge itself, at half its thickness, so nothing lies on the desk. */
 export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, rim = false): P3[] | null {
   const ends = [c.from, c.to].map(e => { const d = pr.devices.find(q => q.id === e.device), o = d?.ports.find(q => q.id === e.port), at = d && pl.placed.get(d.id); return d && o && at ? { d, w: portWorld(d, o, at.rect, at.rot) } : null; });
   const [a, b] = ends; if (!a || !b || a.d.zone === 'under' || b.d.zone === 'under') return null;
@@ -28,42 +28,42 @@ export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, r
   }
   if (rim) return null;
   if (topA && topB) { const p = la[la.length - 1], q = lb[lb.length - 1], near = Math.min(D - 5, Math.max(p[1], q[1]) + 15);
-    // gdy po drodze coś stoi, kabel idzie za tym sprzętem, przy tylnej krawędzi
+    // when something stands in the way, the cable runs behind it, along the back edge
     const y = topBlocked(pr, pl.placed, [a.d.id, b.d.id])(p[0], near, q[0], near) ? D - 5 : near; return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
   if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
   const [l, v] = topA ? [la, B] : [lb, A], u = l[l.length - 1], yb = D + Math.min(pr.desk.wallGap / 2, 10), path: P3[] = [...l, [u[0], yb, t + 5], [u[0], yb, v[2]], v];
   return topA ? path : path.reverse();
 }
 
-/** Czy kabel bez kanału biegnie po tylnej krawędzi blatu, a nie po wierzchu. */
+/** Whether a cable without a channel runs along the back edge of the desktop rather than over the top. */
 export const onRim = (pr: Project, r: Pick<CableRoute, 'direct' | 'startFree'>) => r.direct && r.startFree.some(p => p[2] === pr.desk.thickness / 2 && p[1] > pr.desk.depth);
 
-export interface Busy { a: Uint8Array; /** czy pole ma siatkę, w którą wejdzie łącznik */ grid(i: number, j: number): boolean }
+export interface Busy { a: Uint8Array; /** whether the cell has a grid a connector can go into */ grid(i: number, j: number): boolean }
 export function busyCells(g: Grid, pl: Placement, channels: { cells: Cell[] }[], allow: (k: number) => boolean = k => g.s[k] === OK): Busy {
   const a = new Uint8Array(g.nx * g.ny); for (let k = 0; k < a.length; k++) a[k] = pl.used[k] || pl.plug[k] || g.s[k] === OBSTACLE || g.s[k] === CUT || g.s[k] === OFF ? 1 : 0;
   for (const c of channels) for (const [i, j] of c.cells) a[j * g.nx + i] = 1;
   return { a, grid: (i, j) => allow(j * g.nx + i) };
 }
-/** Miejsca pod blatem, w których kabel jest poza kanałem i można od niego odprowadzić zapas. */
+/** Places under the desktop where the cable is outside a channel and its spare length can be led away. */
 export function coilRefs(pr: Project, g: Grid, r: CableRoute, W: number): { end: 'a' | 'b'; p: [number, number] }[] {
   const mid = ([i, j]: Cell): [number, number] => [g.ox + (i + W / 2) * g.p, g.oy + (j + W / 2) * g.p], under = (p: P3) => p[2] < 0 && p[2] > -120 && p[0] >= 0 && p[1] >= 0 && p[0] <= pr.desk.width && p[1] <= pr.desk.depth;
   return r.why === 'near' ? [{ end: 'a', p: [(r.startFree[1][0] + r.startFree[2][0]) / 2, (r.startFree[1][1] + r.startFree[2][1]) / 2] }] : r.direct ? [] : [{ end: 'a', p: mid(r.exitA!) }, { end: 'b', p: mid(r.exitB!) }, ...r.startFree.filter(under).map(p => ({ end: 'a' as const, p: [p[0], p[1]] as [number, number] })), ...r.endFree.filter(under).map(p => ({ end: 'b' as const, p: [p[0], p[1]] as [number, number] }))];
 }
-/** Przewód 230 V zwijamy luźniej, bo ciasny zwój się grzeje. */
+/** A 230 V cord is wound more loosely, because a tight coil heats up. */
 export const leastRadius = (c: Cable) => Math.max(c.minBend, c.kind === 'power' ? 55 : 35) + 5;
 
-/** Ile kabla widać pod blatem: od wtyczki, przelotki albo zejścia do kanału i między sprzętem połączonym wprost. Sama wtyczka się nie liczy. */
+/** How much cable is visible under the desktop: from the plug, grommet or drop to the channel, and between directly connected devices. The plug itself does not count. */
 export function openLength(pr: Project, g: Grid, r: CableRoute, W: number): number {
   if (r.direct && r.why !== 'near') return 0; const c = pr.cables.find(q => q.id === r.id)!, half = r.direct ? 0 : W * g.p / 2, D = pr.desk.depth, on = (x: number) => Math.min(pr.desk.width, Math.max(0, x));
   return [[c.from.device, r.startFree] as const, [c.to.device, [...r.endFree].reverse()] as const].reduce((sum, [id, p]) => {
     const under = pr.devices.find(d => d.id === id)?.zone === 'under'; let l = 0;
-    for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (a[1] > D && b[1] > D) continue; /* za tylną krawędzią, poza blatem: liczy się jako droga w bok */ if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(on(a[0]) - on(b[0]), Math.min(D, a[1]) - Math.min(D, b[1])); }
+    for (let i = under ? 2 : 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]]; if (a[1] > D && b[1] > D) continue; /* behind the back edge, off the desktop: counts as a sideways path */ if (Math.max(a[2], b[2]) < 0 && Math.min(a[2], b[2]) > -120) l += Math.hypot(on(a[0]) - on(b[0]), Math.min(D, a[1]) - Math.min(D, b[1])); }
     return sum + Math.max(0, l - half);
   }, 0);
 }
 
-/** Stawia obok trasy szpule na nadmiar kabli, dla których router nie znalazł miejsca na samej trasie. Dla reszty zwraca powód. */
-export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement, routes: CableRoute[], channels: ChannelInst[], W: number, { a: busy, grid }: Busy, /** szpule stojące już na trasach; wolny kabel do nowej szpuli musi je ominąć */ taken: Map<string, SpoolInst[]>, quick = false): { spools: { s: SpoolInst; end: 'a' | 'b' }[]; why: Map<string, Coil['why']> } {
+/** Puts spools next to the route for spare cable that the router found no place for on the route itself. For the rest it returns a reason. */
+export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement, routes: CableRoute[], channels: ChannelInst[], W: number, { a: busy, grid }: Busy, /** spools already standing on the routes; the loose cable to a new spool has to avoid them */ taken: Map<string, SpoolInst[]>, quick = false): { spools: { s: SpoolInst; end: 'a' | 'b' }[]; why: Map<string, Coil['why']> } {
   const allow = (k: number) => grid(k % g.nx, (k / g.nx) | 0);
   const solid = [...[...pr.obstacles, ...clamps(pr)].map(o => ({ id: `!${o.id}`, r: o as Rect })), ...pr.devices.flatMap(d => { const q = pl.placed.get(d.id); return d.zone === 'under' && q ? [{ id: d.id, r: q.rect }] : []; }), ...[...taken].flatMap(([id, l]) => l.map(q => ({ id: `#${id}`, r: spoolRect(g, q) })))];
   type Loose = Map<number, Set<string>>;
@@ -73,7 +73,7 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
     for (let k = 0; k <= n; k++) { const [x, y, z] = a.map((v, m) => v + (b[m] - v) * k / n); if (z >= 0 || z < -120) continue; const u = Math.floor((x - g.ox) / g.p), v = Math.floor((y - g.oy) / g.p); if (u >= 0 && v >= 0 && u < g.nx && v < g.ny) mark(loose, v * g.nx + u, id); }
   } };
   const start: Loose = new Map(); for (const r of routes) { wire(start, r.id, r.startFree); wire(start, r.id, r.endFree); }
-  // pole przed każdym wylotem zostaje wolne, żeby szpula nie zatkała kanału; wolno tam stanąć tylko szpuli tego samego kabla, w jednej linii
+  // the cell in front of each mouth stays free so that a spool does not block the channel; only a spool of the same cable, in one line, may stand there
   for (const r of routes) for (const e of [r.exitA, r.exitB]) if (e) for (let u = 0; u < W; u++) for (const [i, j] of [[e[0] + W, e[1] + u], [e[0] - 1, e[1] + u], [e[0] + u, e[1] + W], [e[0] + u, e[1] - 1]]) if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) mark(start, j * g.nx + i, r.id);
   const wants = routes.flatMap(r => {
     const c = pr.cables.find(q => q.id === r.id)!; if (c.owned === null || c.owned - r.needed < COIL_FROM || r.coil || taken.has(r.id) || (r.direct && r.why !== 'near')) return [];
@@ -87,23 +87,23 @@ export function planSpools(pr: Project, g: Grid, pack: SystemPack, pl: Placement
     for (const q of order) {
       let spot = null as Spot | null; for (const s of q.fit.sizes) { spot = spoolSpot({ pr, g, pack, W, channels, busy: used, solid: walls, loose, allow }, s, q.c, q.gaps); if (spot) break; } if (!spot) continue;
       const s = placeSpool(pack, spot, q.r.id); s.cells.forEach(([i, j]) => { used[j * g.nx + i] = 1; }); done.push({ q, s, end: spot.end }); score += spot.score;
-      // następne szpule i ich kable omijają tę szpulę i jej kabel
+      // further spools and their cables avoid this spool and its cable
       walls.push({ id: `#${q.r.id}`, r: spoolRect(g, s) }); spot.link.forEach(l => wire(loose, q.r.id, l.map(([x, y]): P3 => [x, y, -20])));
     }
     return { done, score };
   };
-  // kolejność decyduje, kto komu zastawi drogę: próbujemy każdego kabla jako pierwszego i bierzemy układ z największą liczbą szpul
+  // the order decides who blocks whose way: try each cable first and take the layout with the most spools
   let top = attempt(able); if (!quick) for (const base of [able, [...able].reverse()]) for (let i = 0; i < Math.min(8, able.length) && able.length > 1; i++) { const t = attempt([base[i], ...base.filter((_, k) => k !== i)]); if (t.done.length > top.done.length || (t.done.length === top.done.length && t.score < top.score - 1e-6)) top = t; }
   for (const q of wants) if (!q.fit.why && !top.done.some(o => o.q.r === q.r)) why.set(q.r.id, 'room');
   return { why, spools: top.done.map(({ s, end }) => { s.cells.forEach(([i, j]) => { busy[j * g.nx + i] = 1; }); return { s, end }; }) };
 }
 
-/** Szuka pod blatem miejsca na zwinięty nadmiar każdego za długiego kabla, blisko miejsca, w którym kabel wychodzi z kanału.
- * hold: pola kanałów i uchwytów z ich numerami. Między nimi a płytką jest szczelina na opaskę, a sama płytka leży płasko na blacie, więc zwoju nie utrzyma. Dlatego zwój stoi tuż przy kanale albo uchwycie, a dopiero gdy się nie da, gdzie indziej. `tie` mówi zawsze, co naprawdę leży obok. */
+/** Looks for a place under the desktop for the coiled spare length of every cable that is too long, close to where the cable leaves its channel.
+ * hold: cells of channels and holders with their numbers. Between them and the plate there is a gap for a strap, while the plate itself lies flat on the desktop and cannot hold a coil. So the coil sits right next to a channel or holder, and elsewhere only when that is impossible. `tie` always says what really lies next to it. */
 export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy }: Busy, W: number, hold: Map<number, { id: string; cables: string[] }> | null = null) {
-  // pole przed cudzym wylotem zostaje wolne, żeby zwój przy kanale go nie zatkał
+  // the cell in front of another cable's mouth stays free, so that a coil at a channel does not block it
   const gate = new Map<number, Set<string>>(); if (hold) for (const r of routes) for (const e of [r.exitA, r.exitB]) if (e) for (let u = 0; u < W; u++) for (const [i, j] of [[e[0] + W, e[1] + u], [e[0] - 1, e[1] + u], [e[0] + u, e[1] + W], [e[0] + u, e[1] - 1]]) if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) gate.set(j * g.nx + i, (gate.get(j * g.nx + i) ?? new Set<string>()).add(r.id));
-  /** Czego zwój na polach (i, j)…n × n może się trzymać: najdłuższy wspólny bok, a przy równych własny kanał kabla. */
+  /** What a coil on cells (i, j)…n × n can be tied to: the longest shared side and, in a tie, the cable's own channel. */
   const tieAt = (id: string, i: number, j: number, n: number): string | null => {
     const len = new Map<string, number>(); for (let v = 0; v < n; v++) for (const [a, b] of [[i - 1, j + v], [i + n, j + v], [i + v, j - 1], [i + v, j + n]]) { const h = a >= 0 && b >= 0 && a < g.nx && b < g.ny ? hold!.get(b * g.nx + a) : undefined; if (h) len.set(h.id, (len.get(h.id) ?? (h.cables.includes(id) ? 0.5 : 0)) + 1); }
     return [...len].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null;
@@ -130,7 +130,7 @@ export function planCoils(pr: Project, g: Grid, routes: CableRoute[], { a: busy 
   }
 }
 
-/** Komunikaty o długości: czego brakuje, co z tym zrobić i gdzie podziać nadmiar. */
+/** Messages about length: what is missing, what to do about it and where to put the excess. */
 export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
   const out: Issue[] = [], cab = new Map(pr.cables.map(c => [c.id, c])), swaps = cableSwaps(pr, routes), zone = (id: string) => pr.devices.find(d => d.id === id)?.zone;
   for (const r of routes) {
@@ -146,7 +146,7 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
     out.push(k === 2 ? { level: 'error', code: 'too-short', refs: [c.id], text: `“${c.name}” will not reach: you have ${mm(c.owned!)}, and the shortest route found, including slack, is ${mm(r.needed)}.`, fix: pre + end }
       : { level: 'warn', code: 'tight', refs: [c.id], text: `“${c.name}” only just reaches: you have ${mm(c.owned!)}, with slack it needs ${mm(r.needed)}.`, fix: end });
   }
-  // bez długości nie wiadomo, ile kabla zostanie, więc szpuli nie zgadujemy
+  // without a length it is not known how much cable will be left over, so no spool is guessed
   const blind = pr.rules.hide ? routes.filter(r => !r.direct && cab.get(r.id)!.owned === null) : [];
   if (blind.length) out.push({ level: 'info', code: 'length-unknown', refs: blind.map(r => r.id), text: `Cables with no length given: ${blind.length}. The layout assumes just the right length, so there is nothing to coil.`, fix: 'Each cable shows what to buy. If you already have the cable, enter its length in the Cables step.' });
   const long = routes.filter(r => r.coil), lost = long.filter(r => !r.coil!.at && !r.direct), wound = long.filter(r => r.coil!.spools.length).length, loose = long.length - wound, names = (w: NonNullable<CableRoute['coil']>['why']) => long.filter(r => r.coil!.why === w).map(r => cab.get(r.id)!.name);

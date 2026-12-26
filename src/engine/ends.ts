@@ -17,26 +17,26 @@ export const channelZ = (pack: SystemPack) => -(pack.plate.thickness + pack.chan
 export { floorZ };
 
 export const plugFits = (p: Plug, c: Cutout) => c.round ? Math.hypot(p.w, p.h) <= Math.min(c.w, c.d) : (p.w <= c.w && p.h <= c.d) || (p.h <= c.w && p.w <= c.d);
-/** Milimetr kabla luzem pod blatem albo widoczny na biurku kosztuje więcej niż w kanale. */
+/** A millimetre of cable hanging loose under the desktop or visible on the desk costs more than one in a channel. */
 const LOOSE = 10, VISIBLE = 3.2;
-/** Kabel mija krawędź blatu tuż przy sprzęcie. Droga w bok poza kanałem, za krawędzią albo po blacie do przelotki, kosztuje więcej niż nowy kanał z osobnym wylotem. Zostaje dozwolona, gdy pod blatem nie ma przejścia. */
+/** A cable crosses the desktop edge right at the device. Going sideways outside a channel, behind the edge or over the desktop to a grommet, costs more than a new channel with its own mouth. It stays allowed for when there is no way through under the desktop. */
 export const TOPSIDE = 14;
-/** O tyle dalej niż tylna krawędź przelotka nadal jest dobrym miejscem na zejście. */
+/** Up to this much further than the back edge, a grommet is still a good place to go down. */
 const NEAR_HOLE = 200;
-/** Wyjście boczną krawędzią: stały koszt, bo widać je bardziej niż z tyłu, najdłuższa droga po blacie do tej krawędzi i odstęp kabla od niej. */
+/** Leaving over the side edge: a fixed cost, because it is more visible than at the back, the longest path over the desktop to that edge and the distance of the cable from it. */
 const SIDE = 150, SIDE_REACH = 400, SIDE_GAP = 10;
-/** Dopłata za milimetr drogi po blacie do tylnej krawędzi, gdy bliżej jest boczna. */
+/** Extra charge per millimetre of the path over the desktop to the back edge when a side edge is closer. */
 const FAR = 4;
-/** Najwyżej tyle milimetrów kabel odchyla się w bok na samym blacie. Dłuższy odcinek biegnie za krawędzią, poniżej wierzchu, więc nie leży na biurku. */
+/** On the desktop itself a cable strays sideways by at most this many millimetres. A longer stretch runs behind the edge, below the top surface, so it does not lie on the desk. */
 export const SKEW = 60;
-/** Od tylu punktów kosztu zejście za tylną krawędzią uznajemy za zasłonięte przez sprzęt pod blatem. */
+/** From this many cost points a drop over the back edge counts as blocked by a device under the desktop. */
 const SHUT = 700;
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 
-/** Czy kabel przechodzi przez boczną krawędź blatu. */
+/** Whether the cable crosses a side edge of the desktop. */
 export const sideExit = (pr: Project, r: Pick<CableRoute, 'direct' | 'startFree' | 'endFree'>) => !r.direct && [r.startFree, r.endFree].some(l => l.some((p, i) => i > 0 && (p[0] < 0 || p[0] > pr.desk.width) && p[2] < 0 && l.some(q => q[2] > 0 && q[0] === p[0] && q[1] === p[1])));
 
-/** Ile milimetrów kabel biegnie w bok poza kanałem: po samym blacie i za jego krawędzią, poniżej wierzchu. Krótkie odchylenie przy sprzęcie się nie liczy. */
+/** How many millimetres the cable runs sideways outside a channel: on the desktop itself and behind its edge, below the top surface. A short deviation at the device does not count. */
 export function astray(pr: Project, r: Pick<CableRoute, 'startFree' | 'endFree'>): { top: number; edge: number } {
   const t = pr.desk.thickness, D = pr.desk.depth, W = pr.desk.width, beyond = (p: P3) => p[1] > D || p[0] < 0 || p[0] > W; let top = 0, edge = 0;
   for (const l of [r.startFree, r.endFree]) l.forEach((q, i) => { if (!i) return; const p = l[i - 1], run = Math.hypot(p[0] - q[0], p[1] - q[1]); if (p[2] === t + 5 && q[2] === t + 5) top += Math.max(0, run - Math.max(0, D - Math.min(p[1], q[1]))); else if (beyond(p) && beyond(q) && Math.max(p[2], q[2]) < 0 && Math.min(p[2], q[2]) > -120) edge += run; });
@@ -44,12 +44,12 @@ export function astray(pr: Project, r: Pick<CableRoute, 'startFree' | 'endFree'>
 }
 export function deviceName(pr: Project, id: string) { return pr.devices.find(d => d.id === id)?.name ?? id; }
 
-/** Łuki zależą tylko od wtyczki i wylotu, a te same pary wracają w każdym szkicu, więc liczymy je raz na projekt. */
+/** The arcs depend only on the plug and the mouth, and the same pairs come back in every draft, so they are computed once per project. */
 const ARCS = new WeakMap<Project, Map<string, Float64Array>>();
 const arcsFor = (pr: Project, tip: NonNullable<Cand['tip']>, c: P3, half: number) => {
   let m = ARCS.get(pr); if (!m) ARCS.set(pr, m = new Map()); const k = `${tip.p} ${tip.u} ${tip.r} ${c} ${half}`; let a = m.get(k); if (!a) m.set(k, a = new Float64Array(8).fill(-1)); return a;
 };
-/** Miejsca, w których kabel może wejść do kanału po stronie jednego urządzenia. */
+/** Places where a cable can enter a channel on the side of one device. */
 export function endCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: Lattice, avail: Uint8Array, c: Cable, e: End): { cands: Omit<Cand, 'over'>[]; issue?: Issue } {
   const r = rawCands(pr, g, pack, pl, lat, avail, c, e);
   return { issue: r.issue, cands: r.cands.map(q => { const a = q.path[q.path.length - 2], b = q.path[q.path.length - 1], dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy); return { ...q, dir: l < 1 ? [0, 0] : [dx / l, dy / l], ...(q.tip ? { face: { c: b, half: lat.W * g.p / 2 }, arcs: arcsFor(pr, q.tip, b, lat.W * g.p / 2) } : {}) }; }) };
@@ -64,7 +64,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
   const zc = channelZ(pack), out: Raw[] = [], N = lat.mx * lat.my, half = lat.W * g.p / 2;
   const free = clearLine(pr, [...pl.placed.values()].flatMap(q => { const d = pr.devices.find(o => o.id === q.id)!; return d.zone === 'under' && d.id !== dv.id ? [{ d, at: q }] : []; }));
 
-  // spięte kable idą jedną drogą, a rozchodzą się dopiero pod blatem
+  // tied cables take one path and spread out only under the desktop
   const tie = pl.bundles?.find(b => b.device === e.device && b.cables.includes(c.id));
   if (tie) {
     const m = tie.path[tie.path.length - 1], p0: P3 = dv.zone === 'top' ? topLead(pr, dv, w)[0] : [w.x, w.y, floorZ(pr) + w.z], run = polyLen([p0, ...tie.path]);
@@ -94,11 +94,11 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
         out.push({ n, cost: along + run * VISIBLE + top * TOPSIDE + t + f * LOOSE, top, path: [...head, [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] });
       }
     }
-    // sprzęt stojący z przodu przy boku: kabel wychodzi spod blatu boczną krawędzią tuż przy nim, zamiast wracać po wierzchu od tyłu
+    // a device at the front near a side: the cable comes out from under the desktop over the side edge right next to it instead of returning over the top from the back
     const D = pr.desk.depth, back = Math.max(0, D - sy), bare = topBlocked(pr, pl.placed, [dv.id]), rear = either(p => rearOk(p, pr.desk.wallGap)); let beside = false;
-    /** Pole przy tylnej krawędzi, do którego da się wejść wprost spoza blatu. */
+    /** A cell at the back edge that can be entered straight from outside the desktop. */
     const back4 = (i: number) => { const l: number[] = []; for (let j = lat.my - 1, k = 0; j >= 0 && k < 4; j--, k++) { const n = j * lat.mx + i; if (!avail[n]) continue; const [x, y] = lat.mid(n); if (!free(x, D, x, y)) break; l.push(n); } return l; }, cols = rear ? Array.from({ length: lat.mx }, (_, i) => back4(i)) : [];
-    // sprzęt pod blatem zasłania tylną krawędź tam, gdzie kabel by zszedł: wtedy boczna jest lepsza, nawet gdy leży trochę dalej
+    // a device under the desktop blocks the back edge where the cable would come down: then the side edge is better, even when it is a little further away
     const shut = cols.flat().every(n => { const [x, y] = lat.mid(n); return (D - y) * LOOSE + Math.abs(x - sx) * TOPSIDE > SHUT; });
     if (!dv.arm) for (const right of [false, true]) {
       const edge = right ? pr.desk.width : 0, run = Math.abs(edge - sx), xb = edge + (right ? SIDE_GAP : -SIDE_GAP); if ((run >= back && !shut) || run > SIDE_REACH) continue;
@@ -139,7 +139,7 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
 }
 
 export interface Direct { path: P3[]; why: NonNullable<CableRoute['why']> }
-/** Połączenia, które nie potrzebują kanału: sąsiednie urządzenia pod blatem, oba końce poza biurkiem albo życzenie użytkownika. */
+/** Connections that need no channel: neighbouring devices under the desktop, both ends away from the desk, or the user's wish. */
 export function directPath(pr: Project, pl: Placement, c: Cable): Direct | null {
   const a = pr.devices.find(d => d.id === c.from.device), b = pr.devices.find(d => d.id === c.to.device);
   const pa = a?.ports.find(p => p.id === c.from.port), pb = b?.ports.find(p => p.id === c.to.port), A = a && pl.placed.get(a.id), B = b && pl.placed.get(b.id);

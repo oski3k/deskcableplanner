@@ -4,10 +4,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { BRAND } from './src/config/brand';
 
-/** Odcisk kodu, od którego zależy wynik silnika. Zapamiętany układ jest ważny tylko dla tej samej wersji. */
+/** Hash of the code the engine result depends on. A remembered layout is valid only for the same version. */
 const engine = () => { const h = createHash('sha256'); for (const d of ['src/engine', 'src/systems']) for (const f of readdirSync(d, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).sort()) h.update(f).update(readFileSync(`${d}/${f}`)); return h.digest('hex').slice(0, 12); };
 
-/** Nazwa, tytuł i opis trafiają do samego HTML, żeby wyszukiwarki widziały je bez uruchamiania aplikacji. */
+/** The name, title and description go into the HTML itself, so that search engines see them without running the app. */
 const head = { name: 'brand-head', transformIndexHtml: (h: string) => h.replaceAll('%TITLE%', BRAND.title).replaceAll('%DESCRIPTION%', BRAND.description).replaceAll('%URL%', BRAND.url).replaceAll('%NAME%', BRAND.name) };
 
 export default defineConfig(({ command }) => ({

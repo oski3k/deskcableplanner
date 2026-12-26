@@ -6,8 +6,8 @@ import { fits } from './util';
 interface R { u: number; v: number; w: number; h: number }
 
 /**
- * Dzieli pola na prawdziwe płytki. Liczy w widoku od spodu (u rośnie w lewo na biurku), bo tak płytka leży w generatorze:
- * zaczepy ma po prawej i u góry.
+ * Divides the cells into real plates. Works in the view from below (u grows to the left on the desk), because that is how a plate lies in the generator:
+ * its teeth are on the right and at the top.
  */
 export function makePlates(g: Grid, has: (i: number, j: number) => boolean, pack: SystemPack, printer: Printer): PlateInst[] {
   const { nx, ny } = g;
@@ -31,7 +31,7 @@ export function makePlates(g: Grid, has: (i: number, j: number) => boolean, pack
   const ok = (w: number, h: number, right: boolean, top: boolean) => w <= cap && h <= cap && fits(pack.plate.size({ nx: w, ny: h, borders: { right, top, left: false, bottom: false }, custom: false }), printer);
   const okR = (r: R) => { if (r.w > cap || r.h > cap) return false; return fits(pack.plate.size(spec(r).spec), printer); };
 
-  /** Największy prostokąt z wolnych pól w zadanym oknie. */
+  /** The largest rectangle of free cells in the given window. */
   const largest = (free: (u: number, v: number) => boolean, u0: number, v0: number, w: number, h: number, mw: number, mh: number): R | null => {
     let best: R | null = null, ba = 0; const H = new Int32Array(w);
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
@@ -100,13 +100,13 @@ export function makePlates(g: Grid, has: (i: number, j: number) => boolean, pack
       for (const o of s.own) { const e = (o[0] - c[0]) ** 2 + (o[1] - c[1]) ** 2; if (e < d && !pick.includes(o)) { d = e; b = o; } }
       if (b && pick.length < pack.plate.screwsPerPlate) pick.push(b);
     }
-    // wierzchołki z powrotem w widoku z góry
+    // the vertices back in the view from above
     const back = ([a, b]: Cell): Cell => [nx - a, b];
     return { id: `P${n + 1}`, i: nx - r.u - r.w, j: r.v, spec: s.spec, screws: pick.map(back), teeth: s.teeth.map(back), mass: r.w * r.h * pack.plate.massPerCell };
   });
 }
 
-/** „Tylko potrzebna siatka”: potrzebne pola pogrubione tak, by każda płytka miała otwory na wkręty. */
+/** “Only the grid that is needed”: the needed cells, thickened so that every plate has screw holes. */
 export function minimalCells(g: Grid, need: Set<number>, ok: (k: number) => boolean): Set<number> {
   const out = new Set(need), { nx, ny } = g;
   for (const k of [...need].sort((a, b) => a - b)) {
@@ -122,14 +122,14 @@ export function minimalCells(g: Grid, need: Set<number>, ok: (k: number) => bool
   return out;
 }
 
-/** Pola w przejściu szerokim na jedno pole. Płytka, która tam leży, nie ma żadnego otworu na wkręt, bo otwór jest dopiero w rogu wspólnym dla czterech pól. */
+/** Cells in a passage one cell wide. A plate lying there has no screw hole, because holes exist only at a corner shared by four cells. */
 export function thinCells(g: Grid, ok: (k: number) => boolean): Uint8Array {
   const { nx, ny } = g, out = new Uint8Array(nx * ny); for (let k = 0; k < out.length; k++) if (ok(k)) out[k] = 1;
   for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) { const q = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1]; if (q.every(ok)) for (const k of q) out[k] = 0; }
   return out;
 }
 
-/** Dokłada pola wokół płytek, które mają za mało otworów na wkręty: najmniejszy prostokąt z tą płytką w środku, w którym otworów wystarczy. `foreign`: ile kosztuje pole, które należy już do innej płytki. Taki prostokąt podział może oddać sąsiadowi, a płytka zostaje za mała. */
+/** Adds cells around plates with too few screw holes: the smallest rectangle around the plate that has enough holes. `foreign`: the cost of a cell that already belongs to another plate. The split may give such a rectangle to the neighbour, and the plate stays too small. */
 export function firmCells(g: Grid, cells: Set<number>, weak: PlateInst[], ok: (k: number) => boolean, screws: number, foreign: number): Set<number> {
   const out = new Set(cells), { nx, ny } = g;
   for (const p of weak) {

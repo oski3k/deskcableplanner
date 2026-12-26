@@ -17,7 +17,7 @@ import PrintSheet from './PrintSheet';
 import { partsCsv } from './shopping';
 import * as R from './Result';
 import * as S from './Steps';
-// Każda część sama słucha tego, czego potrzebuje, więc zmiana w stanie nie rysuje od nowa całego okna.
+// Every part listens only to what it needs, so a change in the state does not redraw the whole window.
 const Plan = memo(PlanBody), AssemblyPanel = memo(R.AssemblyPanel), LayoutPanel = memo(R.LayoutPanel), PartsPage = memo(R.PartsPage), CablesStep = memo(CablesPanel), DevicesStep = memo(S.DevicesStep), DeskStep = memo(S.DeskStep);
 const save = (name: string, body: string, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'project';
@@ -51,26 +51,26 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
     <div className="opts"><Pills label="Units" value={unit} set={v => set({ unit: v })} options={[['mm', 'mm'], ['in', 'inches']]} /></div>
     <button onClick={act(about)}>About and licences</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
 }
-/** Trzy etapy, a w nich kroki. W nagłówku widać tylko etapy, kroki bieżącego etapu są nad treścią. */
+/** Three phases with steps inside them. The header shows only the phases, and the steps of the current phase are above the content. */
 const PHASES: { name: string; steps: [StepId, string][] }[] = [
   { name: 'Your desk', steps: [['devices', 'Devices'], ['cables', 'Cables'], ['desk', 'Underside']] },
   { name: 'Layout', steps: [['layout', 'Layout']] },
   { name: 'Print and build', steps: [['parts', 'Parts'], ['assembly', 'Assembly']] },
 ];
 const ORDER: StepId[] = PHASES.flatMap(f => f.steps.map(s => s[0]));
-/** Ostatnio otwarty krok każdego etapu, żeby powrót do etapu trafiał tam, gdzie się skończyło. */
+/** The last open step of each phase, so that returning to a phase leads to where the person left off. */
 const visited: Partial<Record<number, StepId>> = {};
 function PhaseNav({ className }: { className?: string }) {
   const step = useStore(s => s.step), empty = useStore(s => !routable(s.project)), all = PHASES, at = all.findIndex(f => f.steps.some(s => s[0] === step)), why = 'Add devices and cables first.';
   useEffect(() => { visited[at] = step; }, [at, step]);
   return <nav className={className} aria-label="Stages">{all.map((f, i) => <button key={f.name} aria-current={i === at ? 'step' : undefined} disabled={i > 0 && i !== at && empty} title={i > 0 && i !== at && empty ? why : undefined} onClick={() => { if (i !== at) goTo(visited[i] ?? f.steps[0][0]); }}><i aria-hidden="true">{i + 1}</i><span data-t={f.name}>{f.name}</span></button>)}</nav>;
 }
-/** Kroki bieżącego etapu. Etap z jednym krokiem nie potrzebuje podziału. */
+/** The steps of the current phase. A phase with one step needs no division. */
 function SubSteps() {
   const step = useStore(s => s.step), l = PHASES.find(f => f.steps.some(s => s[0] === step))!.steps, at = l.findIndex(s => s[0] === step); if (l.length < 2) return null;
   return <nav className="sub" aria-label="Steps of this stage">{l.map(([k, n], i) => <button key={k} className={i <= at ? 'ok' : ''} aria-current={i === at ? 'step' : undefined} onClick={() => { if (i !== at) goTo(k); }}>{n}</button>)}</nav>;
 }
-/** Pierwsza wizyta: co to jest, co się wydarzy i dwa wyjścia. */
+/** First visit: what this is, what will happen and two ways out. */
 function Intro() {
   const rows = [['Your desk', 'Click the devices you have. The usual cables are added for you.'], ['Layout', 'The app finds the routes and tells you which cable lengths to buy.'], ['Print and build', 'You get a list of parts to print and step-by-step instructions.']];
   return <><S.Head title="Plan the cables under your desk">Under the desktop, in 3D-printed channels, on a Multiboard grid. You need a 3D printer, and you make the grid plates in MultiBuild’s own online generator.</S.Head>
@@ -78,10 +78,10 @@ function Intro() {
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>Plan your desk</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>See an example</button></div></div>; };
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
-/** Przejście między krokami razem z widokiem, w którym dany krok najlepiej widać. Wejście w układ, części lub montaż samo liczy to, co jest nieaktualne, a bez własnego sprzętu prowadzi do kroku Sprzęt. */
+/** Moving between steps together with the view in which a step is seen best. Entering the layout, parts or assembly computes whatever is out of date by itself, and without the user's own devices leads to the Devices step. */
 const goTo = (to: StepId) => { const k = LATE.includes(to) && !routable(useStore.getState().project) ? 'devices' : to; if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && (!s.result || isStale())) s.solve(); };
 const isStale = () => { const s = useStore.getState(); return s.solvedFor === null || signature(s.project) !== s.solvedFor; };
-/** Jedyny główny przycisk: dokąd dalej. null, gdy krok ma własny (montaż) albo trwa liczenie. */
+/** The only primary button: where to go next. null when the step has its own (assembly) or a computation is running. */
 function useNext(): { label: string; go: () => void; why: string | null } | null {
   const pr = useStore(s => s.project), step = useStore(s => s.step), running = useStore(s => s.running), result = useStore(s => s.result), stale = useStale(), sol = useSolution(), old = stale || !result, none = !ownGear(pr).length ? 'Add at least one device first.' : pr.cables.length ? null : 'Add at least one cable first.';
   if (step === 'devices') return { label: 'Next: cables', go: () => goTo('cables'), why: ownGear(pr).length ? null : 'Add at least one device first.' };
@@ -121,7 +121,7 @@ function Phone({ menu }: { menu: React.ReactNode }) {
     <PhaseNav className="tabbar" />
   </div>;
 }
-/** Komunikat, który czeka na decyzję. Zwykłe znikają same po chwili. */
+/** A message waiting for a decision. Ordinary ones disappear by themselves after a while. */
 function Warning({ warn }: { warn: Warn }) {
   const { set } = useStore.getState(), close = () => set({ warn: null });
   if (warn === 'clash') return <div className="toast ask" role="alert"><span>This desk was also changed in another tab. The version you do not pick stays in the Project menu.</span><div><button className="act" onClick={() => settle(true)}>Keep this one</button><button className="act" onClick={() => settle(false)}>Use the other</button></div></div>;
@@ -132,9 +132,9 @@ function Warning({ warn }: { warn: Warn }) {
     : ['Your last desk is damaged and could not be opened. You can download what is left of it.', 'Download', saveBroken] as const;
   return <div className="toast ask" role="alert"><span>{text}</span><div><button className="act" onClick={() => { go(); close(); }}>{label}</button></div><button className="icon" aria-label="Close" onClick={close}><Icon n="close" /></button></div>;
 }
-/** Schowek aplikacji. Po wklejeniu trzyma nową sztukę, więc kolejne Ctrl+V stawia następną obok niej. */
+/** The clipboard of the app. After pasting it holds the new piece, so another Ctrl+V puts the next one beside it. */
 let clip: Clip | null = null;
-/** true: skrót został obsłużony. Zaznaczony tekst kopiuje przeglądarka. */
+/** true: the shortcut was handled. The browser copies selected text. */
 function clipboard(key: string): boolean {
   const s = useStore.getState(); if (s.intro) return false;
   if (key === 'c') { const c = String(getSelection() ?? '') ? null : grab(s.project, s.sel); if (c) clip = c; return !!c; }
@@ -149,20 +149,20 @@ export default function App() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const inp = (e.target as HTMLElement).matches?.('input,select,textarea'), z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
-      if (z && !(inp && ['text', 'search'].includes((e.target as HTMLInputElement).type) && /* pole liczbowe cofa całą zmianę, a nie pojedyncze cyfry */ (e.target as HTMLInputElement).inputMode !== 'decimal')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-      // pole wyboru i lista nie mają tekstu do skopiowania, więc skrót działa też z nich
+      if (z && !(inp && ['text', 'search'].includes((e.target as HTMLInputElement).type) && /* a number field undoes the whole change, not single digits */ (e.target as HTMLInputElement).inputMode !== 'decimal')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      // a checkbox and a list have no text to copy, so the shortcut works from them too
       const text = inp && !(e.target as HTMLElement).matches('select,[type=checkbox],[type=range]'), k = e.key.toLowerCase(); if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (k === 'c' || k === 'v') && !text) { if (!document.querySelector('dialog[open]') && clipboard(k)) e.preventDefault(); return; }
       if (inp) return; const { sel, step } = useStore.getState();
       if (e.key === 'Escape') set({ sel: null, tool: 'select' });
-      // w kroku Kable zaznaczone urządzenie to tylko otwarta karta, więc klawisz go nie usuwa
+      // in the Cables step a selected device is only an open card, so the key does not delete it
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !(step === 'cables' && sel.t === 'device') && (step === 'desk' || step === 'devices' || step === 'cables')) { e.preventDefault(); if (sel.t === 'device') edit(p => ({ ...p, devices: p.devices.filter(d => d.id !== sel.id), cables: p.cables.filter(c => c.from.device !== sel.id && c.to.device !== sel.id) })); if (sel.t === 'cable') edit(p => ({ ...p, cables: p.cables.filter(c => c.id !== sel.id) })); if (sel.t === 'obstacle') edit(p => ({ ...p, obstacles: p.obstacles.filter(c => c.id !== sel.id) })); if (sel.t === 'cutout') edit(p => ({ ...p, desk: { ...p.desk, cutouts: p.desk.cutouts.filter(c => c.id !== sel.id) } })); if (sel.t === 'avoid') edit(p => ({ ...p, avoid: p.avoid.filter(c => c.id !== sel.id) })); set({ sel: null }); }
     };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
-  // przycisk, który zniknął razem z krokiem, zabiera fokus; oddajemy go tytułowi, żeby Tab i czytnik ekranu szły dalej od nowej treści
+  // a button that disappeared with its step takes the focus away; give it to the title, so that Tab and a screen reader go on from the new content
   useEffect(() => { const a = document.activeElement; if (a && a !== document.body && a.getClientRects().length) return; const h = [...document.querySelectorAll<HTMLElement>('.app h1')].find(q => q.offsetParent); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }, [s.step, s.intro, s.running]);
   const old = stale || !s.result, next = useNext(), print = () => { if (sol && !stale && !job) { set({ msg: null }); setJob({ sol, k: 0 }); } }, menu = <Menu print={print} about={() => setAbout(true)} />;
-  // wydruk należy do jednego układu: gdy ten się zmieni lub zniknie, przygotowanie się kończy
+  // a print belongs to one layout: when that changes or disappears, the preparation ends
   const paper = job && job.sol === sol && !stale ? job : null; useEffect(() => { if (!job || paper) return; setJob(null); if (!useStore.getState().msg) set({ msg: 'Printing stopped because the layout changed.' }); }, [job, paper]);
   const full = s.view === '3d' && s.step === 'layout' && !!sol && !stale && !s.running, panel = s.step === 'desk' ? <DeskStep /> : s.step === 'devices' ? <DevicesStep /> : s.step === 'cables' ? <CablesStep /> : s.step === 'assembly' ? <AssemblyPanel /> : <LayoutPanel />;
   return <><div className={`app${narrow ? ' narrow' : ''}`}>

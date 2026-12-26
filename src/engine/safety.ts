@@ -16,7 +16,7 @@ export function projectSafety(pr: Project): Issue[] {
   const off = (r: { x: number; y: number; w: number; d: number }) => { const x = r.x + r.w / 2, y = r.y + r.d / 2; return x < 0 || y < 0 || x > pr.desk.width || y > pr.desk.depth || !!n && x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.d; };
   for (const o of [...pr.obstacles, ...pr.desk.cutouts]) if (off(o)) out.push({ level: 'warn', code: 'off-desk', refs: [o.id], text: `“${o.name}” lies outside the desk.`, fix: 'Move it onto the desk or delete it.' });
   out.push(...arrangeIssues(pr));
-  const feeds = new Map<string, string[]>(); // listwa/zasilacz -> co z niej czerpie
+  const feeds = new Map<string, string[]>(); // strip/power brick -> what draws from it
   for (const c of pr.cables) if (c.kind === 'power') {
     const a = dev.get(c.from.device), b = dev.get(c.to.device); if (!a || !b) continue;
     const pa = a.ports.find(p => p.id === c.from.port), pb = b.ports.find(p => p.id === c.to.port);
@@ -24,19 +24,19 @@ export function projectSafety(pr: Project): Issue[] {
     const dst = src === a ? b : a; feeds.set(src.id, [...(feeds.get(src.id) ?? []), dst.id]);
     if (src.strip && dst.strip) out.push({ level: 'error', code: 'daisy-chain', refs: [src.id, dst.id, c.id], text: `Power strip “${dst.name}” is plugged into strip “${src.name}”. Chaining strips can overheat them.`, fix: 'Plug each strip into its own wall outlet.' });
   }
-  // podłączenia, których nie da się zrobić naprawdę
+  // connections that cannot be made in reality
   const plugged = new Map<string, string[]>(); for (const c of pr.cables) for (const e of [c.from, c.to]) plugged.set(`${e.device}|${e.port}`, [...(plugged.get(`${e.device}|${e.port}`) ?? []), c.id]);
   for (const [k, ids] of plugged) if (ids.length > 1) { const [d, p] = k.split('|'), q = dev.get(d), o = q?.ports.find(x => x.id === p); if (q && o) out.push({ level: 'warn', code: 'port-busy', refs: [ids[1], ...ids], text: `${ids.length} cables share one socket: “${q.name}”, ${o.name}.`, fix: q.strip || q.zone === 'wall' ? 'Pick another outlet, correct the number of outlets, or add a second strip or wall outlet.' : 'Pick another port for one of these cables.' }); }
   for (const c of pr.cables) {
     const a = dev.get(c.from.device), b = dev.get(c.to.device), pa = a?.ports.find(p => p.id === c.from.port), pb = b?.ports.find(p => p.id === c.to.port); if (!a || !b || !pa || !pb) continue;
     if (a === b) out.push({ level: 'error', code: 'self-cable', refs: [c.id], text: `“${c.name}” starts and ends at the same device.`, fix: 'Choose a different device at one end.' });
     else if (pa.dir !== 'both' && pa.dir === pb.dir) out.push({ level: 'warn', code: 'port-dir', refs: [c.id], text: pa.dir === 'in' ? `“${c.name}” joins two inputs.` : `“${c.name}” joins two outputs.`, fix: 'Check the ports at both ends.' });
-    else if ((pa.kind === 'power') !== (pb.kind === 'power') && /* USB-C ładuje i przesyła dane */ c.kind !== 'data') out.push({ level: 'warn', code: 'port-kind', refs: [c.id], text: `“${c.name}” joins power to a different kind of port.`, fix: 'Check the ports at both ends.' });
+    else if ((pa.kind === 'power') !== (pb.kind === 'power') && /* USB-C charges and carries data */ c.kind !== 'data') out.push({ level: 'warn', code: 'port-kind', refs: [c.id], text: `“${c.name}” joins power to a different kind of port.`, fix: 'Check the ports at both ends.' });
   }
   const fed = (d: Project['devices'][number]) => d.ports.some(p => p.kind === 'power' && p.dir === 'in' && plugged.has(`${d.id}|${p.id}`)), bare = pr.cables.length ? pr.devices.filter(d => d.ports.some(p => p.kind === 'power' && p.dir === 'in') && !fed(d)) : [];
   for (const d of bare) if (d.strip) out.push({ level: 'warn', code: 'strip-lead', refs: [d.id], text: `“${d.name}” has no lead to a wall outlet.`, fix: 'Add a cable from the wall outlet to the strip and enter its length.' });
   const idle = bare.filter(d => !d.strip); if (idle.length) out.push({ level: 'info', code: 'no-power', refs: [idle[0].id], text: `Without a power cable: ${idle.map(d => `“${d.name}”`).join(', ')}.`, fix: 'Add a cable if the device needs power.' });
-  const load = (id: string, seen: Set<string>): number => { if (seen.has(id)) return 0; seen.add(id); return (feeds.get(id) ?? []).reduce((s, q) => s + (dev.get(q)!.strip ? load(q, seen) : /* zasilacz tylko przekazuje moc dalej */ Math.max(dev.get(q)!.watts, load(q, seen))), 0); };
+  const load = (id: string, seen: Set<string>): number => { if (seen.has(id)) return 0; seen.add(id); return (feeds.get(id) ?? []).reduce((s, q) => s + (dev.get(q)!.strip ? load(q, seen) : /* a power brick only passes the power on */ Math.max(dev.get(q)!.watts, load(q, seen))), 0); };
   for (const d of pr.devices) if (d.strip) {
     const l = load(d.id, new Set());
     if (d.stripMax && l > d.stripMax) out.push({ level: 'error', code: 'overload', refs: [d.id], text: `“${d.name}” is overloaded: ${l} W with a ${d.stripMax} W limit.`, fix: 'Move some devices to another outlet.' });
@@ -63,16 +63,16 @@ export function resultSafety(pr: Project, routes: CableRoute[], plates: PlateIns
   }
   const loose = plates.filter(p => p.screws.length < pack.plate.minScrews);
   if (loose.length) {
-    // co zostawiło tam miejsce tylko na jedno pole
+    // what left room there for only one cell
     const g = buildGrid(pr, pack), slim = thinCells(g, k => g.s[k] === OK), tight = loose.some(p => { for (let b = 0; b < p.spec.ny; b++) for (let a = 0; a < p.spec.nx; a++) if (slim[(p.j + b) * g.nx + p.i + a]) return true; return false; }), near = (r: Rect, m = 0) => loose.some(p => overlap(grow(r, m), grow({ x: g.ox + p.i * g.p, y: g.oy + p.j * g.p, w: p.spec.nx * g.p, d: p.spec.ny * g.p }, g.p), 1)), list = (l: { name: string }[]) => l.map(o => `“${o.name}”`).join(', ');
     const holes = pr.desk.cutouts.filter(o => near(o)), walls = pr.obstacles.filter(o => near(o, o.margin)), gone = pr.removed.some(k => { const [i, j] = k.split(',').map(Number); return near(cellRect(g, i, j)); });
     const ways = [...(gone ? ['restore the removed grid cells next to them'] : []), ...(walls.length ? [`move ${list(walls)} away or reduce its margin`] : []), ...(holes.length ? [`check the position and size of ${list(holes)}`] : []), 'move the gear whose cables pass there'], say = ways.join(', or ');
-    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`/* bez pewnej rady nie zgadujemy: resztę dopisuje `mountAdvice` */, ...(tight ? { fix: `The free passage there is too narrow for a screw hole: it needs two cells. You can ${say}.` } : {}) });
+    out.push({ level: 'warn', code: 'plate-mount', refs: loose.map(p => p.id), text: `These plates cannot be screwed on firmly (too few holes): ${loose.map(p => p.id).join(', ')}.`/* without certain advice we do not guess: `mountAdvice` adds the rest */, ...(tight ? { fix: `The free passage there is too narrow for a screw hole: it needs two cells. You can ${say}.` } : {}) });
   }
   if (pr.desk.sitStand && routes.some(r => [...r.startFree, ...r.endFree].some(p => p[2] < -150))) out.push({ level: 'info', code: 'sit-stand', text: `Floor and wall cables are sized for the highest desk position (${mm(pr.desk.heightMax)}). Leave them loose and test the full travel.` });
   return out;
 }
-/** Rada przy luźnych płytkach, sprawdzona na gotowych układach: druga siatka albo inny wariant, który naprawdę nie ma tej uwagi. */
+/** Advice for loose plates, checked on finished layouts: the other grid or another variant that really does not have this note. */
 export function mountAdvice(l: Solution[]) {
   const bad = (s: Solution | null) => !s || s.issues.some(i => i.code === 'plate-mount'), of = (o: Solution, lean: boolean) => (o.lean === lean ? o : o.twin);
   for (const v of l) for (const s of [v, v.twin]) for (const i of s?.issues ?? []) if (i.code === 'plate-mount') {
@@ -80,7 +80,7 @@ export function mountAdvice(l: Solution[]) {
     i.fix = [i.fix, ...ways].filter(Boolean).join(' ') || `No variant or grid setting here avoids it. ${STICK}`;
   }
 }
-/** Co mówimy o plecionkach: kto do nich nie trafił i że prąd leży w nich obok sygnału. */
+/** What we say about bundles: who was left out of them, and that power lies in them next to signal. */
 export function bundleIssues(pr: Project, bundles: BundleInst[], left: Map<string, Left> = new Map()): Issue[] {
   const out: Issue[] = [], name = (id: string) => pr.devices.find(d => d.id === id)?.name ?? id;
   const FIX: Record<Left, string> = {

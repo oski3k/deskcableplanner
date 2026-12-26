@@ -1,16 +1,14 @@
 # Desk Cable Planner
 
-English | [Polski](README.pl.md)
-
 **Open the app: [www.deskcableplanner.com](https://www.deskcableplanner.com/)**
 
 An under-desk cable planner for the MultiBuild (Multiboard) system. You enter your desk, devices, cables and
 3D printer. Desk Cable Planner routes the cables on a 25 mm grid and gives you a list of parts to print and step-by-step assembly instructions.
 
-![Best layout found for the example desk, seen from below](docs/img/layout-en.jpg)
+![Best layout found for the example desk, seen from below](docs/img/layout.jpg)
 
 > **Early version.** Nothing has been printed yet, and no dimension has been checked on a real part.
-> Print the [test set](zestaw-probny/CZYTAJ.md) before you print a whole desk.
+> Print the [test set](test-set/README.md) before you print a whole desk.
 
 Desk Cable Planner is **unofficial**. It is not made or endorsed by MultiBuild or the Underware authors, and it contains none of their files.
 
@@ -28,7 +26,7 @@ The result is the best layout found in many attempts, not proof that no better o
 
 | Cables | Parts | Assembly |
 |---|---|---|
-| ![Choosing where each cable goes](docs/img/cables-en.jpg) | ![List of parts to print](docs/img/parts-en.jpg) | ![One step of the assembly instructions](docs/img/assembly-en.jpg) |
+| ![Choosing where each cable goes](docs/img/cables.jpg) | ![List of parts to print](docs/img/parts.jpg) | ![One step of the assembly instructions](docs/img/assembly.jpg) |
 
 ## Running it
 
@@ -56,8 +54,24 @@ Open the address shown in the terminal. The start screen lets you plan your own 
 |---|---|
 | `npm run build` | builds the static version into `dist/` |
 | `npm run preview` | serves the built version |
-| `npm test` | runs all tests, including hundreds of random desks (takes a few minutes) |
+| `npm test` | runs all tests, including hundreds of random desks (slow: from several minutes to half an hour, depending on the computer) |
 | `npm run typecheck` | checks types |
+| `npm run my-desk` | lays out a desk described in [`my-desk/desk.json`](my-desk/README.md) |
+| `npm run catalog` | regenerates the [part catalog](docs/part-catalog.md) |
+| `npm run test-set` | regenerates the [test set](test-set/README.md) |
+
+## Project structure
+
+| Path | Contents |
+|---|---|
+| [`src/engine`](src/engine) | the layout engine: pure, deterministic, with no DOM |
+| [`src/systems`](src/systems) | system packs: pitch, part catalog, dimensions with their sources |
+| [`src/data`](src/data) | device and cable templates, the example desk, guidance |
+| [`src/ui`](src/ui), [`src/three`](src/three), [`src/state`](src/state) | interface, 3D view, project state and saving |
+| [`tests`](tests) | tests, with shared helpers, fixtures and random desks |
+| [`scripts`](scripts) | generators and tools for measuring layout quality |
+| [`docs`](docs) | documentation |
+| [`test-set`](test-set) | gauges and parts to print before a whole desk |
 
 ## Limits
 
@@ -68,13 +82,14 @@ Open the address shown in the terminal. The start screen lets you plan your own 
 
 ## Documentation
 
-Most documents and the code comments are in Polish.
+- [Architecture](docs/architecture.md): modules, algorithm, design decisions and risks
+- [Project status](docs/status.md): what works, what is assumed, what is left
+- [Part catalog](docs/part-catalog.md): every dimension with its source and certainty
+- [Research](docs/research.md): findings, licences and open questions for the authors
+- [Dependencies](docs/dependencies.md): libraries and tools with their licences
+- [Improvement log](docs/improvement-log/series-2.md): reviews of the app and what came of them
 
-- [What works, what is assumed, what is left](docs/03-stan.md)
-- [Part catalogue with sources and confidence of each dimension](docs/katalog-czesci.md)
-- [Findings, licences, questions for the authors](docs/01-ustalenia.md)
-- [Plan, decisions and risks](docs/02-plan-i-ryzyka.md)
-- [Libraries and tools](docs/04-narzedzia.md)
+To work on the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

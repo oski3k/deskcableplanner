@@ -3,7 +3,7 @@ import { freshProject } from '../data/guide';
 import { dropResult, KEPT, useStore } from '../state/store';
 import { saveProject } from './App';
 
-/** Ostatnia deska ratunku: błąd rysowania nie zostawia białej strony, a projekt da się pobrać. */
+/** The last resort: a drawing error does not leave a white page, and the project can be downloaded. */
 export default class Crash extends Component<{ children: ReactNode }, { bad: boolean }> {
   state = { bad: false };
   static getDerivedStateFromError = () => ({ bad: true });

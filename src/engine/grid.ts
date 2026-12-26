@@ -14,9 +14,9 @@ export const cellAt = (g: Grid, x: number, y: number): Cell | null => {
 };
 export const key = (i: number, j: number) => `${i},${j}`;
 
-/** Zaciski ramion monitorów: trzymają tylną krawędź blatu i zajmują jego spód. */
+/** Monitor arm clamps: they grip the back edge of the desktop and take up its underside. */
 export const clamps = (pr: Project): (Rect & { id: string })[] => pr.devices.filter((d): d is Device & { arm: NonNullable<Device['arm']> } => d.zone === 'top' && !!d.arm).map(d => ({ id: d.id, x: d.arm.x - d.arm.w / 2, y: pr.desk.depth - d.arm.d, w: d.arm.w, d: d.arm.d }));
-/** Wszystko poza `desk`, `removed` i `obstacles`, od czego zależy siatka. Do pamiętania wyniku w interfejsie. */
+/** Everything except `desk`, `removed` and `obstacles` that the grid depends on. Used to remember the result in the interface. */
 export const gridKey = (pr: Project) => JSON.stringify(clamps(pr));
 export function buildGrid(pr: Project, pack: SystemPack): Grid {
   const { desk } = pr, p = pack.pitch;
@@ -48,7 +48,7 @@ export const onDesk = (pr: Project, r: Rect) => {
   return r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= pr.desk.width + 0.5 && r.y + r.d <= pr.desk.depth + 0.5 && !(n && overlap(r, n, 0.5));
 };
 
-/** Spójne fragmenty siatki, od największego. */
+/** Connected fragments of the grid, largest first. */
 export function islands(g: Grid, has: (k: number) => boolean): number[][] {
   const seen = new Uint8Array(g.nx * g.ny), out: number[][] = [];
   for (let k = 0; k < seen.length; k++) {

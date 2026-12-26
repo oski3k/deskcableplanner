@@ -1,0 +1,23 @@
+{
+  "name": "My desk",
+  "desktop": { "width": 1400, "depth": 700, "thickness": 25, "height": 740, "adjustable": false, "height_max": null, "wall_gap": 50, "l_cutout": null },
+  "grommets": [{ "name": "Grommet", "x": 660, "y": 590, "diameter": 60 }],
+  "obstacles": [
+    { "kind": "leg", "name": "Left leg", "x": 20, "y": 40, "width": 60, "depth": 600 },
+    { "kind": "leg", "name": "Right leg", "x": 1320, "y": 40, "width": 60, "depth": 600 }
+  ],
+  "printer": "bambu-256",
+  "devices": [
+    { "id": "strip", "template": "strip", "name": "Power strip", "width": 330, "depth": 60, "height": 45, "weight_g": 700, "limit_W": 2300 },
+    { "id": "wall", "template": "wall-power", "name": "Wall outlet", "x": 1000, "y": 750 },
+    { "id": "monitor", "template": "monitor", "name": "Monitor", "x": 350, "y": 450 },
+    { "id": "laptop", "template": "laptop", "name": "Laptop", "x": 950, "y": 200 },
+    { "id": "charger", "template": "psu", "name": "Laptop charger" }
+  ],
+  "cables": [
+    { "name": "Strip lead", "template": "strip-lead", "from": "wall.o1", "to": "strip.in", "owned_mm": 3000 },
+    { "name": "Monitor power", "template": "c13", "from": "strip.out1", "to": "monitor.ac", "owned_mm": 1800 },
+    { "name": "Charger power", "template": "flat", "from": "strip.out3", "to": "charger.ac", "owned_mm": 1000 },
+    { "name": "Laptop charging", "template": "dc", "from": "charger.dc", "to": "laptop.pwr", "owned_mm": 1800 }
+  ]
+}

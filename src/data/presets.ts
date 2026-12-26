@@ -5,14 +5,14 @@ const port = (id: string, name: string, kind: CableKind, dir: Port['dir'], side:
 
 export type Group = 'screen' | 'computer' | 'input' | 'audio' | 'power' | 'net' | 'other';
 export const GROUPS: [Group, string][] = [['screen', 'Screens'], ['computer', 'Computers'], ['input', 'Keyboard and small gear'], ['audio', 'Audio and video'], ['power', 'Power'], ['net', 'Network, hubs and storage'], ['other', 'Other']];
-/** find: dodatkowe słowa dla wyszukiwarki */
+/** find: extra words for the search box */
 export interface DeviceTemplate { id: string; group: Group; name: string; find?: string; make: () => Omit<Device, 'id' | 'name' | 'x' | 'y'> }
 const base = { rot: 0, z: 0, pinned: true, area: null, anyRot: true, mount: 'holder' as const, airGap: 0, watts: 0, strip: false, stripMax: 0, lift: 0, fixed: false, round: false, curve: 0, arm: null };
-/** Zacisk ramienia monitora: typowy rozmiar szczęki pod blatem, do poprawienia przez użytkownika. */
+/** Monitor arm clamp: the typical size of the jaw under the desktop, for the user to correct. */
 export const ARM = { w: 60, d: 90 };
 const outlets = (n: number, from: number, step: number, side: Port['side']) => Array.from({ length: n }, (_, i) => port(`out${i + 1}`, `Outlet ${i + 1}`, 'power', 'out', side, from + i * step));
 
-/** Wymiary wzorów to typowe wartości do poprawienia przez użytkownika, nie dane konkretnych modeli. */
+/** Template dimensions are typical values for the user to correct, not data of specific models. */
 export const DEVICES: DeviceTemplate[] = [
   { id: 'strip', group: 'power', name: 'Power strip', make: () => ({ ...base, template: 'strip', zone: 'under', pinned: false, w: 330, d: 60, h: 45, weight: 700, strip: true, stripMax: 2300, ports: [port('in', 'Power', 'power', 'in', 'left', 30), ...outlets(5, 60, 50, 'front')] }) },
   { id: 'psu', group: 'power', name: 'Power brick', make: () => ({ ...base, template: 'psu', zone: 'under', pinned: false, w: 150, d: 65, h: 35, weight: 500, airGap: 25, watts: 100, ports: [port('ac', 'Mains in', 'power', 'in', 'left', 32), port('dc', 'Output', 'power', 'out', 'right', 32)] }) },
@@ -50,7 +50,7 @@ export const DEVICES: DeviceTemplate[] = [
 ];
 
 export interface CableTemplate { id: string; name: string; kind: CableKind; diameter: number; minBend: number; plugA: Plug; plugB: Plug }
-/** Średnice i promienie to typowe wartości. Promień ok. 4 średnic, dla wideo ok. 5. */
+/** Diameters and radii are typical values. The radius is about 4 diameters, about 5 for video. */
 export const CABLES: CableTemplate[] = [
   { id: 'c13', name: 'Mains IEC C13', kind: 'power', diameter: 7, minBend: 28, plugA: { w: 38, h: 38, l: 45 }, plugB: { w: 28, h: 20, l: 45 } },
   { id: 'flat', name: 'Mains Euro plug', kind: 'power', diameter: 5.5, minBend: 22, plugA: { w: 36, h: 14, l: 35 }, plugB: { w: 20, h: 12, l: 30 } },
@@ -71,7 +71,7 @@ export function newCable(tp: CableTemplate, id: string, n: number): Omit<Cable, 
   const c = KIND_COLORS[tp.kind]; return { id, name: tp.name, kind: tp.kind, diameter: tp.diameter, minBend: tp.minBend, plugA: tp.plugA, plugB: tp.plugB, owned: null, way: 'auto', color: c[n % c.length], via: [] };
 }
 
-/** Pole robocze według producentów. Margines i skos ustawia użytkownik. */
+/** Build volume according to the manufacturers. The user sets the margin and the diagonal option. */
 export const PRINTERS: Omit<Printer, 'margin' | 'diagonal'>[] = [
   { id: 'bambu-256', name: 'Bambu Lab X1C / P1S / P1P / A1', x: 256, y: 256, z: 250 },
   { id: 'bambu-a1mini', name: 'Bambu Lab A1 mini', x: 180, y: 180, z: 180 },

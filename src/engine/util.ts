@@ -1,7 +1,7 @@
 import type { Size3 } from '../systems/types';
 import type { Printer, Rect, Side } from './types';
 
-/** Kierunki w widoku z góry, przeciwnie do ruchu wskazówek: prawo, tył, lewo, przód. */
+/** Directions in the view from above, counter-clockwise: right, back, left, front. */
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 export const opp = (d: number) => (d + 2) & 3;
 export const SIDES: Side[] = ['right', 'back', 'left', 'front'];
@@ -19,7 +19,7 @@ export function rng(seed: number) {
 export const overlap = (a: Rect, b: Rect, tol = 0) => a.x < b.x + b.w - tol && b.x < a.x + a.w - tol && a.y < b.y + b.d - tol && b.y < a.y + a.d - tol;
 export const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, d: r.d + 2 * m });
 
-/** Czy odcinek przecina wnętrze prostokąta (Liang–Barsky). */
+/** Whether a segment crosses the inside of a rectangle (Liang–Barsky). */
 export function segHits(x1: number, y1: number, x2: number, y2: number, r: Rect): boolean {
   let t0 = 0, t1 = 1;
   const dx = x2 - x1, dy = y2 - y1, e = 0.01;
@@ -31,7 +31,7 @@ export function segHits(x1: number, y1: number, x2: number, y2: number, r: Rect)
   return t1 > t0;
 }
 
-/** Czy wydruk mieści się na stole: obrót o 90°, a gdy drukarka na to pozwala, także po skosie. */
+/** Whether a print fits the bed: rotated by 90° and, if the printer allows it, also diagonally. */
 export function fits(s: Size3, p: Printer): boolean {
   const X = p.x - 2 * p.margin, Y = p.y - 2 * p.margin;
   if (s.z > p.z) return false;
