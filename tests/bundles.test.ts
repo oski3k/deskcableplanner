@@ -33,7 +33,8 @@ describe('bundles', () => {
   });
   it('the cables of a monitor cross the desktop at the same point', () => {
     expect(s.bundles).toHaveLength(1); const b = s.bundles[0]; expect(b.cables).toEqual(two.bundles[0].cables);
-    const through = b.cables.map(id => { const r = s.routes.find(q => q.id === id)!; return [...r.startFree, ...r.endFree].filter(q => q[2] === two.desk.thickness + 5).map(q => q.slice(0, 2).join()); }); const end = b.path[b.path.length - 1].slice(0, 2).join(); for (const l of through) expect(l).toContain(end);
+    const through = b.cables.map(id => { const r = s.routes.find(q => q.id === id)!; return [...r.startFree, ...r.endFree].filter(q => q[2] === two.desk.thickness + 5).map(q => q.slice(0, 2).join()); }); // the bunch may go on sideways under the edge, so the place is where its path crosses the desktop
+    const at = b.path.find(q => q[2] === two.desk.thickness + 5)!.slice(0, 2).join(); for (const l of through) expect(l).toContain(at);
   });
   it.each(['top', 'floor'] as const)('six cables from a computer (%s) enter as one bunch', zone => {
     const p = withPc(zone), pc = p.devices.find(d => d.template === 'pc-floor')!, l = bundleable(p, pc.id); expect(l.length).toBeGreaterThanOrEqual(6);

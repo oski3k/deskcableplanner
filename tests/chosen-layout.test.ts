@@ -11,7 +11,7 @@ import { valid } from '../src/state/cache';
 import { multiboard as pack } from '../src/systems/multiboard';
 import { benchProject } from './helpers/bench-desk';
 
-const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)), desk = benchProject(), base = solve(desk, undefined, 3), [one, two] = base.solutions;
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)), desk = benchProject(), base = solve(desk, undefined, 4), [one, two] = base.solutions;
 const keys = (p: Project, s: Solution) => stepKeys(p, s, pack, instructions(p, s, pack));
 
 describe('fingerprint of a layout and a step', () => {
