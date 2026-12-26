@@ -16,5 +16,5 @@ export default defineConfig(({ command }) => ({
   plugins: [react(), head],
   worker: { format: 'es' },
   build: { chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 120000 },
+  test: { include: ['tests/**/*.test.{ts,tsx}'], testTimeout: 120000 },
 }));
