@@ -1,4 +1,5 @@
 import type { SystemPack } from '../systems/types';
+import { rearDoors, stopAt, wayAround, type Way } from './around';
 import { portWorld, topBlocked, topLead, type Placement } from './devices';
 import { floorZ } from './heights';
 import { clamps, OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
@@ -15,23 +16,29 @@ export { COIL_FROM };
 export const shortage = (c: Cable, length: number, slack: number) => (c.owned === null || c.owned >= length + 2 * slack ? 0 : c.owned >= length ? 1 : 2);
 
 const behind = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
-/** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze. rim: między sprzętem na blacie po samej tylnej krawędzi, w połowie jej grubości, więc na biurku nic nie leży. */
+/** Droga bez kanału, gdy żaden koniec nie jest pod blatem: po blacie, za tylną krawędzią, po ścianie lub podłodze, zawsze obok sprzętu, a nie przez niego. rim: między sprzętem na blacie po samej tylnej krawędzi, w połowie jej grubości, więc na biurku nic nie leży. */
 export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, rim = false): P3[] | null {
   const ends = [c.from, c.to].map(e => { const d = pr.devices.find(q => q.id === e.device), o = d?.ports.find(q => q.id === e.port), at = d && pl.placed.get(d.id); return d && o && at ? { d, w: portWorld(d, o, at.rect, at.rot) } : null; });
   const [a, b] = ends; if (!a || !b || a.d.zone === 'under' || b.d.zone === 'under') return null;
   const t = pr.desk.thickness, D = pr.desk.depth, fz = floorZ(pr), z = (e: typeof a) => (e.d.zone === 'top' ? t : fz + (e.d.zone === 'wall' ? e.d.z : 0)) + e.w.z;
   const lead = (e: typeof a): P3[] => (e.d.zone === 'top' ? topLead(pr, e.d, e.w) : [[e.w.x, e.w.y, z(e)]]), la = lead(a), lb = lead(b), A = la[0], B = lb[0], topA = a.d.zone === 'top', topB = b.d.zone === 'top';
   if (!topA && !topB) return [A, [A[0], A[1], fz + 5], [B[0], B[1], fz + 5], B];
+  const flat = (l: Way['pts']) => l.map(([x, y]): P3 => [x, y, t + 5]), stop = (e: typeof a, l: P3[], p: Plug) => stopAt(e.d, e.w, l, c, p);
+  /** Zejście za tylną krawędź najbliższe miejscu, do którego kabel dalej idzie. */
+  const door = (e: typeof a, l: P3[], p: Plug, Y: number, to: number) => { const u = l[l.length - 1]; return rearDoors(pr, stop(e, l, p), Y).reduce<{ x: number; pts: Way['pts']; len: number } | null>((q, o) => (q && q.len + Math.abs(q.x - to) <= o.len + Math.abs(o.x - to) ? q : o), null) ?? { x: u[0], pts: [], len: 0 }; };
   if (rim && topA && topB) {
     if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
-    const p = la[la.length - 1], q = lb[lb.length - 1], y = D + Math.min(pr.desk.wallGap / 2, c.diameter / 2 + 3); return [...la, [p[0], y, t + 5], [p[0], y, t / 2], [q[0], y, t / 2], [q[0], y, t + 5], ...lb.reverse()];
+    const p = la[la.length - 1], q = lb[lb.length - 1], y = D + Math.min(pr.desk.wallGap / 2, c.diameter / 2 + 3), u = door(a, la, c.plugA, y, q[0]), v = door(b, lb, c.plugB, y, p[0]); return [...la, ...flat(u.pts), [u.x, y, t + 5], [u.x, y, t / 2], [v.x, y, t / 2], [v.x, y, t + 5], ...flat(v.pts).reverse(), ...lb.reverse()];
   }
   if (rim) return null;
   if (topA && topB) { const p = la[la.length - 1], q = lb[lb.length - 1], near = Math.min(D - 5, Math.max(p[1], q[1]) + 15);
-    // gdy po drodze coś stoi, kabel idzie za tym sprzętem, przy tylnej krawędzi
+    // zwykle tuż za sprzętem, w poprzek blatu; gdy tam coś stoi, także sam łączony sprzęt, najkrótszą drogą obok
+    const s = stop(a, la, c.plugA), e = stop(b, lb, c.plugB), u: [number, number] = [p[0], near], v: [number, number] = [q[0], near], way = [wayAround(pr, s, { p: u }), wayAround(pr, { p: u }, { p: v }), wayAround(pr, e, { p: v })].every(o => o && !o.pts.length) ? { pts: [u, v] } : wayAround(pr, s, e);
+    if (way) return [...la, ...flat(way.pts), ...lb.reverse()];
+    // przejścia nie ma: kabel idzie przy tylnej krawędzi
     const y = topBlocked(pr, pl.placed, [a.d.id, b.d.id])(p[0], near, q[0], near) ? D - 5 : near; return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
   if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
-  const [l, v] = topA ? [la, B] : [lb, A], u = l[l.length - 1], yb = D + Math.min(pr.desk.wallGap / 2, 10), path: P3[] = [...l, [u[0], yb, t + 5], [u[0], yb, v[2]], v];
+  const [l, v] = topA ? [la, B] : [lb, A], yb = D + Math.min(pr.desk.wallGap / 2, 10), u = door(topA ? a : b, l, topA ? c.plugA : c.plugB, yb, v[0]), path: P3[] = [...l, ...flat(u.pts), [u.x, yb, t + 5], [u.x, yb, v[2]], v];
   return topA ? path : path.reverse();
 }
 
@@ -137,7 +144,7 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
     const c = cab.get(r.id)!, k = shortage(c, r.length, pr.rules.slack);
     if (r.why === 'short' && onRim(pr, r)) out.push({ level: 'info', code: 'outside', refs: [c.id], text: `“${c.name}” is too short to go under the desk, so it runs along the rear edge.`, fix: 'It does not lie on the desk, but clip it to the edge. A longer cable could be hidden in a channel.' });
     else if (r.why === 'short') out.push({ level: 'info', code: 'outside', refs: [c.id], text: `“${c.name}” is too short to go under the desk, so it runs outside the channels.`, fix: 'With a longer cable it could be hidden in a channel.' });
-    if (r.why === 'nopass') out.push({ level: 'warn', code: 'outside', refs: [c.id], text: `“${c.name}” has no way to get under the desk, so it runs on top.`, fix: 'Add a grommet or move the desk away from the wall to hide this cable.' });
+    if (r.why === 'nopass') out.push({ level: 'warn', code: 'outside', refs: [c.id], text: `“${c.name}” has no way to get under the desk, so it runs on top.`, fix: 'To hide it, add a grommet, or leave a gap to the wall and some free grid at the rear edge.' });
     if (!k) continue;
     const swap = swaps.get(c.id);
     const off = [zone(c.from.device), zone(c.to.device)].filter(z => z === 'floor' || z === 'wall').length === 1, reach = pr.desk.heightMax - (r.length - c.owned!), low = pr.desk.sitStand && off && k === 2 && reach >= pr.desk.heightMin;
