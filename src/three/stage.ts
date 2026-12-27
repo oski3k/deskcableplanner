@@ -17,6 +17,12 @@ const SLOW = 22, FAST = 7;
 /** Constants of the EXT_disjoint_timer_query_webgl2 extension: the working time of the card and the sign that a measurement is invalid. */
 const TIME = 0x88bf, DISJOINT = 0x8fbb;
 
+/**
+ * The size of a picture that the card can really draw, with the same proportions. Firefox with `privacy.resistFingerprinting` allows only 2048 px,
+ * and a larger render target comes out black.
+ */
+export const fitted = (w: number, h: number, max: number): [number, number] => { const k = Math.min(1, max / Math.max(w, h, 1)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; };
+
 export interface Flat { x: number; y: number; h: number; id: string }
 interface Shot { t: THREE.WebGLRenderTarget; f: Flat }
 /**
@@ -37,11 +43,12 @@ export class Stage {
   private near: Shot | null = null; private wide: Shot | null = null; private reused = false; private wood: THREE.WebGLRenderTarget | null = null; /** the frame of the flat drawing in mm, or null in 3D and during a turn */ flat: Flat | null = null;
   private outM: THREE.ShaderMaterial;
   private raf = 0; private n = 0; private sum = 0; private need = true; private moved = 0; private batch = 2; private w = 1;
-  private level = 0; private best = 0; private strikes = 0; private calmFrames = 0; private cost = 0; private busy = false; private rest = 0; private poll = 0; private part = 0; private bands = 3; private dead = false; private heavy = false; /** the frame request came late: the processor was busy, so the measurement says nothing about the card */ private late = false; /** frames submitted since we started waiting for a measurement */ private ahead = 0; /** the clock of the card itself; without it the time seen by the page is used */ private clock: WebGLQuery | null = null; private timing = false; /** the model has changed, so the positions of parts must be computed again */ private stale = true; private simple = false; private held = new Set<unknown>(); private built = 0; readonly software: boolean; private h = 1;
+  private level = 0; private best = 0; private strikes = 0; private calmFrames = 0; private cost = 0; private busy = false; private rest = 0; private poll = 0; private part = 0; private bands = 3; private dead = false; private heavy = false; /** the frame request came late: the processor was busy, so the measurement says nothing about the card */ private late = false; /** frames submitted since we started waiting for a measurement */ private ahead = 0; /** the clock of the card itself; without it the time seen by the page is used */ private clock: WebGLQuery | null = null; private timing = false; /** the model has changed, so the positions of parts must be computed again */ private stale = true; private simple = false; private held = new Set<unknown>(); private built = 0; readonly software: boolean; private h = 1; /** the longest side the card accepts */ private max: number;
   constructor(canvas?: HTMLCanvasElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: !canvas, powerPreference: 'high-performance' });
     const info = this.gl.extensions.get('WEBGL_debug_renderer_info') as WEBGL_debug_renderer_info | null, ctx = this.gl.getContext(); this.software = /basic render|swiftshader|llvmpipe|software/i.test(String(ctx.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : ctx.RENDERER)));
     if (this.software) { this.total = 12; this.level = 3; this.best = 2; this.heavy = true; }
+    this.max = Math.min(...[ctx.MAX_TEXTURE_SIZE, ctx.MAX_RENDERBUFFER_SIZE].map(k => (ctx.getParameter(k) as number | null) || 2048));
     this.gl.toneMapping = THREE.NoToneMapping; this.gl.setPixelRatio(1); this.gl.debug.checkShaderErrors = import.meta.env.DEV;
     this.scene.add(this.sun, this.sun.target, this.sky); this.scene.matrixWorldAutoUpdate = false;
     if (!this.software && this.gl.extensions.has('EXT_disjoint_timer_query_webgl2')) this.clock = (ctx as WebGL2RenderingContext).createQuery();
@@ -65,7 +72,7 @@ export class Stage {
       bool inside(vec2 p){return p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.;}
       void main(){vec2 p=u*ra.xy+ra.zw,q=u*rb.xy+rb.zw;gl_FragColor=inside(p)?texture2D(a,p):inside(q)?texture2D(b,q):vec4(0.);}`, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
   }
-  size(w: number, h: number) { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); if (w === this.w && h === this.h) return; this.forget(); this.w = w; this.h = h; this.gl.setSize(w, h, false); this.fitLive(); for (const t of [this.one, this.acc]) t.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  size(w: number, h: number) { [w, h] = fitted(w, h, this.max); if (w === this.w && h === this.h) return; this.forget(); this.w = w; this.h = h; this.gl.setSize(w, h, false); this.fitLive(); for (const t of [this.one, this.acc]) t.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   private fitLive() { const q = LEVELS[this.level]; if (this.live.samples !== q.msaa) { this.live.samples = q.msaa; this.live.dispose(); } this.live.setSize(Math.max(1, Math.round(this.w * q.k)), Math.max(1, Math.round(this.h * q.k))); this.edge.setSize(this.live.width, this.live.height); }
   /** A request for a new frame. `changed` when the scene has changed, not just the frame. */
   draw(changed = false) { this.need = true; if (changed) { this.stale = true; this.forget(); } this.moved = performance.now(); clearTimeout(this.rest); if (!this.queued) this.kick(); }

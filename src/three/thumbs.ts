@@ -4,6 +4,7 @@ import type { SystemPack } from '../systems/types';
 import { projection } from '../ui/projection';
 import { CUT } from './materials';
 import { buildScene, disposeTree, thumbObject, type SceneOptions } from './model';
+import { scrambled } from './scrambled';
 import { Stage } from './stage';
 
 /** One shared renderer for pictures. Requests go one after another, and the result is an ordinary image that also works in print. */
@@ -15,7 +16,9 @@ const ready = () => { if (!stage && performance.now() - tried > 3000) { tried = 
 const checked = (s: Stage, url: string) => { if (url && !s.gl.getContext().isContextLost()) return url; if (url) URL.revokeObjectURL(url); if (s.gl.getContext().isContextLost()) { s.dispose(); stage = undefined; tried = -Infinity; } return null; };
 const cache = new Map<string, Promise<string | null>>();
 
+/** Null means there is no picture: no WebGL, or a browser that replaces pictures with noise. A plain drawing stands in for it. */
 export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
+  if (scrambled()) return Promise.resolve(null);
   /* a screw has the same key at every length */ const id = r.thumb.screw ? `${r.key}:${r.thumb.screw}` : r.key, hit = cache.get(id); if (hit) return hit;
   const p = queue(async () => {
     const s = ready(); if (!s) return null;
@@ -32,7 +35,7 @@ export function thumb(r: BomRow, pack: SystemPack): Promise<string | null> {
 }
 /** A picture of the desktop from below for printing. The frame is exactly the given rectangle of the drawing in mm. */
 export const deskPhoto = (pr: Project, sol: Solution, pack: SystemPack, o: SceneOptions, f: { x: number; y: number; w: number; h: number }, width = 1800, lids = false): Promise<string | null> => queue(async () => {
-  const s = ready(); if (!s) return null; const q = projection(pr, true), c = q.u(f.x + f.w / 2, f.y + f.h / 2), root = buildScene(pr, sol, pack, { gear: true, ...o }), D = pr.desk;
+  const s = scrambled() ? null : ready(); if (!s) return null; const q = projection(pr, true), c = q.u(f.x + f.w / 2, f.y + f.h / 2), root = buildScene(pr, sol, pack, { gear: true, ...o }), D = pr.desk;
   root.children.forEach(n => { const u = n.userData; if ((u.kind === 'lid' && !lids) || (u.kind === 'cap' && u.side === 'above') || u.zone === 'top' || u.zone === 'floor') n.visible = false; });
   const keep = [CUT.uTop.value, CUT.uBack.value, CUT.uLow.value]; s.scene.add(root); s.size(width, width * f.h / f.w); const fov = 0.6, d = f.h / 2 / Math.tan(fov * Math.PI / 360);
   s.cam.fov = fov; s.cam.up.set(0, 1, 0); s.cam.position.set(c[0], c[1], -d); s.cam.lookAt(c[0], c[1], 0); s.cam.near = d - 1500; s.cam.far = d + 1500; s.cam.updateProjectionMatrix(); s.cam.updateMatrixWorld();

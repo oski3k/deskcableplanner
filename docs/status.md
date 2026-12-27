@@ -129,7 +129,8 @@ Desktop, a 1024 px tablet, a 390 px phone, printing to PDF, millimetres and inch
 - On phones the three phases are in the bottom bar and the steps of the phase below the header. In steps with a form the drawing is at the top, and in Layout and Assembly the desktop stands vertically.
 - The picture first appears in a quick version and smooths its edges after a moment of stillness. There are no shadows, because they flickered and slowed the view down.
 - Animations are off when the system asks for reduced motion.
-- Without WebGL a flat drawing remains.
+- Without WebGL a flat drawing remains, and parts get plain drawings (`PartDraw.tsx`). The same drawings replace part pictures and print pictures when the browser scrambles what a page reads from a canvas (Firefox with `privacy.resistFingerprinting`; `scrambled.ts`).
+- The picture never exceeds the largest size the card reports. With that Firefox setting it is 2048 px, so on a wide window the desk is slightly less sharp.
 - The print of the example desk has 44 steps on 38 A4 pages: ordinary steps go two to a page, and a step with many numbers gets a full-width drawing. Without a graphics card preparing the pictures takes about 2 minutes; it has not been measured on an ordinary card since this change.
 
 ## Performance

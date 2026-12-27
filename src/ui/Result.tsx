@@ -14,6 +14,7 @@ import { useUnits } from './units';
 import { Icon } from './icons';
 import { Reveal } from './motion';
 import { AutoPlace, isBrick, LengthPick, PlaceBox, placeInfo } from './Place';
+import { PartDraw } from './PartDraw';
 import { PlateDraw } from './PlateDraw';
 import { cableNeed, cableType, plainNote, settingsOf, shopping, trial, type Want } from './shopping';
 import { Fact, Head, Issues, Item, SwapButton } from './Steps';
@@ -24,9 +25,9 @@ export const kg = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `$
 /** The part of the size that is not in the name yet. */
 export const rest = (r: BomRow, name: string) => r.info.size.split(' ').filter(q => q !== 'MU' && !name.replace(/ /g, '').includes(q)).join(' ');
 export function Thumb({ row, pack }: { row: BomRow; pack: SystemPack }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => { let on = true; void import('../three/thumbs').then(m => m.thumb(row, pack)).then(u => { if (on) setSrc(u); }); return () => { on = false; }; }, [row.key, pack]);
-  return <span className="thumb">{src && <img src={src} alt="" />}</span>;
+  const [src, setSrc] = useState</* undefined: still being made */ string | null | undefined>();
+  useEffect(() => { let on = true; void import('../three/thumbs').then(m => m.thumb(row, pack)).catch(() => null).then(u => { if (on) setSrc(u); }); return () => { on = false; }; }, [row.key, pack]);
+  return <span className="thumb">{src ? <img src={src} alt="" /> : src === null && <PartDraw row={row} pack={pack} />}</span>;
 }
 const uniq = (l: Issue[]) => l.filter((a, i) => l.findIndex(b => b.code === a.code && b.text === a.text) === i).sort((a, b) => ['error', 'warn', 'info'].indexOf(a.level) - ['error', 'warn', 'info'].indexOf(b.level));
 /** The state before a layout: a computation is running, there is no result or the result is from before the changes. Returns null when the layout is ready. */
