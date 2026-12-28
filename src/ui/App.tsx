@@ -32,7 +32,8 @@ function About({ close }: { close: () => void }) {
     <h3>Dimension sources and part licences</h3><ul>{Object.values(pack.sources).filter(s => s.url).map(s => <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>. {s.author}. {s.licence}.</li>)}</ul>
     <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the parts under “Print these first” in the part list before the rest, and check the fit.</li></ul>
     <p className="note">Made by oski3k. The code is open on <a href={BRAND.github} target="_blank" rel="noreferrer">GitHub</a>, you can say hi on <a href={BRAND.instagram} target="_blank" rel="noreferrer">Instagram</a>, and see more work in the <a href={BRAND.portfolio} target="_blank" rel="noreferrer">portfolio</a>.</p>
-    <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
+    <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p>
+    <p className="note">Google Analytics counts visits, clicks and how far people get. Names you type and your project are not sent.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
 const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
 function Menu({ print, about }: { print: () => void; about: () => void }) {

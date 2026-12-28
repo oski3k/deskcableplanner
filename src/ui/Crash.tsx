@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { track } from '../config/analytics';
 import { freshProject } from '../data/guide';
 import { dropResult, KEPT, useStore } from '../state/store';
 import { saveProject } from './App';
@@ -7,7 +8,7 @@ import { saveProject } from './App';
 export default class Crash extends Component<{ children: ReactNode }, { bad: boolean }> {
   state = { bad: false };
   static getDerivedStateFromError = () => ({ bad: true });
-  componentDidCatch() { void dropResult(); }
+  componentDidCatch(e: Error) { track('app_crash', { message: e.name }); void dropResult(); }
   private over = () => { const s = useStore.getState(); const kept = s.load(freshProject()); s.set({ step: 'devices', view: 'top', tool: 'select', mesh: false, msg: kept ? KEPT : null }); this.setState({ bad: false }); };
   render() {
     if (!this.state.bad) return this.props.children;

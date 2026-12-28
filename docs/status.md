@@ -165,6 +165,12 @@ Desktop, a 1024 px tablet, a 390 px phone, printing to PDF, millimetres and inch
 - A loose coil is drawn as a circle with a radius no smaller than the allowed bend of the cable. Its strap is indicative and not on the list of prints.
 - “Best layout found” is the best of many attempts, not proof that no better one exists.
 
+## Analytics
+
+- `src/state/tracking.ts` sends to Google Analytics: `reached_intro`, `reached_devices` … `reached_assembly` (once per visit, the funnel), `step_view`, `ui_click` (`label`, `area`, `step_name`, `link`), `device_added`, `cable_added`, `drawing_used`, `layout_computed`, `layout_failed`, `left_page` (`step_name`, `furthest`), `app_error`, `app_crash` and named actions such as `share_link_copied`, `csv_downloaded`, `print_clicked` and `assembly_finished`.
+- To see the parameters in reports, register them as event-scoped custom dimensions in GA (Admin, Custom definitions).
+- Names typed by the user are masked and field values are never read. There is no cookie consent banner.
+
 ## Not checked physically
 
 - Nothing has been printed. No dimension has been measured on a real part.

@@ -11,6 +11,18 @@ const firebaseConfig = {
   measurementId: 'G-QYXZ9JRJG7',
 };
 
+export type Params = Record<string, string | number>;
+let send: ((name: string, params: Params) => void) | null = null, off = false;
+/** Events from before analytics has loaded wait here. */
+const queue: [string, Params][] = [];
+
+/** Records an event. Never pass anything the user typed. */
+export function track(name: string, params: Params = {}): void {
+  if (off || !import.meta.env.PROD) return;
+  if (send) send(name, params);
+  else if (queue.length < 100) queue.push([name, params]);
+}
+
 export async function startAnalytics(): Promise<void> {
   if (!import.meta.env.PROD || typeof window === 'undefined') return;
   try {
@@ -18,7 +30,7 @@ export async function startAnalytics(): Promise<void> {
       import('firebase/app'),
       import('firebase/analytics'),
     ]);
-    if (!(await isSupported())) return;
+    if (!(await isSupported())) { off = true; return; }
     // A shared link holds the whole project in its fragment (#p=...), so the
     // page address sent to Google is cut to origin and path, and no automatic
     // page views are sent that could carry the full address.
@@ -28,8 +40,12 @@ export async function startAnalytics(): Promise<void> {
     const analytics = initializeAnalytics(initializeApp(firebaseConfig), {
       config: { send_page_view: false, page_location, page_referrer },
     });
+    send = (name, params) => logEvent(analytics, name as string, params);
     logEvent(analytics, 'page_view', { page_location, page_referrer });
+    for (const [name, params] of queue.splice(0)) send(name, params);
   } catch {
     // Blocked by an ad blocker or offline: the app works the same without it.
+    off = true;
+    queue.length = 0;
   }
 }
