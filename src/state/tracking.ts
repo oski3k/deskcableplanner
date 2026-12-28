@@ -23,18 +23,21 @@ function visit() {
 
 /** Names of our own presets, also numbered ("Monitor 2"), are safe to send. */
 const presets = new RegExp(`^(${DEVICES.map(d => d.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})( \\d+)?$`);
+const tidy = (t: string) => t.replace(/\s+/g, ' ').trim();
 function mask(text: string): string {
   const p = useStore.getState().project;
   const names = [p.name, ...p.devices.flatMap(d => [d.name, ...d.ports.map(o => o.name)]), ...p.cables.map(c => c.name), ...p.obstacles.map(o => o.name), ...p.desk.cutouts.map(o => o.name), ...p.avoid.map(o => o.name), p.printer.name]
+    // the same spacing on both sides, or a name with a double space would slip through
+    .map(tidy)
     .filter(n => n.length > 1 && !presets.test(n)).sort((a, b) => b.length - a.length);
-  return names.reduce((t, n) => t.split(n).join('[name]'), text).slice(0, 100);
+  return names.reduce((t, n) => t.split(n).join('[name]'), tidy(text)).slice(0, 100);
 }
 
 /** The visible text of a control, without the options of lists inside it. */
 function textOf(el: Element): string {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out: string[] = [];
   for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('select')) out.push(n.textContent ?? '');
-  return out.join(' ').replace(/\s+/g, ' ').trim();
+  return tidy(out.join(' '));
 }
 function labelOf(el: Element): string {
   // previous desks carry the name of a desk that is not open, which the mask does not know
