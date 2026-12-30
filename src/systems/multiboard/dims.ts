@@ -1,5 +1,5 @@
 import type { Certainty, Dim, Source } from '../types';
-
+import { both } from '../../i18n/both';
 const d = (v: number, c: Certainty, src: string, note?: string): Dim => ({ v, c, src, ...(note ? { note } : {}) });
 
 export const sources: Record<string, Source> = {
@@ -7,14 +7,14 @@ export const sources: Record<string, Source> = {
   'mb-docs': { id: 'mb-docs', title: 'Core Parts Documentation', url: 'https://docs.multibuild.io/beginner-section/core-parts-documentation', author: 'MultiBuild', licence: 'MultiBuild License' },
   'mb-mounting': { id: 'mb-mounting', title: 'Plate mounting', url: 'https://multibuild.io/knowledge-hub/plate-mounting-1007', author: 'MultiBuild', licence: 'MultiBuild License' },
   'mb-roadmap': { id: 'mb-roadmap', title: 'Roadmap', url: 'https://multibuild.io/knowledge-hub/roadmap-1012', author: 'MultiBuild', licence: 'MultiBuild License' },
-  'mb-parametric': { id: 'mb-parametric', title: 'multiboard-parametric-stacked', url: 'https://github.com/asciipip/multiboard-parametric-stacked', author: 'asciipip', licence: 'no licence file' },
+  'mb-parametric': { id: 'mb-parametric', title: 'multiboard-parametric-stacked', url: 'https://github.com/asciipip/multiboard-parametric-stacked', author: 'asciipip', licence: both('no licence file', 'brak pliku licencji') },
   'uw-code': { id: 'uw-code', title: 'Underware 2.0 (QuackWorks)', url: 'https://github.com/AndyLevesque/QuackWorks', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-makerworld': { id: 'uw-makerworld', title: 'Underware 2.0: Infinite Cable Management', url: 'https://makerworld.com/en/models/783010', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-docs': { id: 'uw-docs', title: 'Underware 2.0 User Documentation', url: 'https://docs.superhuman.com/@andylevesque/underware/underware-2-0-user-documentation-1', author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0' },
   'uw-spool': { id: 'uw-spool', title: 'Underware Cable Spool', url: 'https://makerworld.com/en/models/1419947-underware-cable-spool', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
   'uw-spool-36': { id: 'uw-spool-36', title: 'Underware Cable Spool [3x6]', url: 'https://makerworld.com/en/models/1539678-underware-cable-spool-3x6', author: 'JoshPrints', licence: 'MakerWorld Exclusive License' },
-  'nx-bend': { id: 'nx-bend', title: 'Radius of curvature for flexible cables (HD 516)', url: 'https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf', author: 'Nexans', licence: 'technical data' },
-  'iec-60228': { id: 'iec-60228', title: 'IEC 60228, class 5 conductors', url: 'https://www.bayka.de/en/service/technical-information/conductor-resistance', author: 'IEC', licence: 'technical data' },
+  'nx-bend': { id: 'nx-bend', title: 'Radius of curvature for flexible cables (HD 516)', url: 'https://nexans.fr/.rest/eservice/dam/v1/file/223982/RADIUS%20CURVES%20%20FOR%20%20FLEXIBLE%20%20RUBBER%20CABLES%20%20table%20HD516.pdf', author: 'Nexans', licence: both('technical data', 'dane techniczne') },
+  'iec-60228': { id: 'iec-60228', title: 'IEC 60228, class 5 conductors', url: 'https://www.bayka.de/en/service/technical-information/conductor-resistance', author: 'IEC', licence: both('technical data', 'dane techniczne') },
   own: { id: 'own', title: 'Desk Cable Planner', url: '', author: '', licence: '' },
 };
 

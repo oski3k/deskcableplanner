@@ -1,6 +1,7 @@
 import type { ChannelSpec, Screw, SystemPack } from '../systems/types';
 import { screwFor, screwNote } from './screws';
 import type { BomRow, BundleInst, ChannelInst, DropInst, HolderInst, PlateInst, Solution, SpoolInst } from './types';
+import { both } from '../i18n/both';
 
 const cutKey = (s: ChannelSpec) => s.cuts?.length ? JSON.stringify([s.cuts[s.cuts.length - 1] - s.cuts[0], s.cuts[0] + s.cuts[s.cuts.length - 1]]) : '';
 export const channelKey = (s: ChannelSpec) => `K:${s.kind}:${s.w}:${s.h}:${s.len ?? ''}:${s.lx ?? ''}x${s.ly ?? ''}:${s.r ?? ''}:${cutKey(s)}`;
@@ -19,7 +20,7 @@ export const straps = (s: Pick<Solution, 'routes' | 'bundles'>) => s.routes.filt
 export function makeBom(pack: SystemPack, plates: PlateInst[], channels: ChannelInst[], holders: HolderInst[], drops: DropInst[] = [], spools: SpoolInst[] = [], bundles: BundleInst[] = [], /** desktop thickness: the screw length depends on it */ thickness = Infinity): BomRow[] {
   const rows = new Map<string, BomRow>();
   const add = (key: string, id: string, mk: () => Omit<BomRow, 'key' | 'qty' | 'ids'>) => { const r = rows.get(key); if (r) { r.qty++; r.ids.push(id); } else rows.set(key, { key, qty: 1, ids: [id], ...mk() }); };
-  const one = 'Part', drill = (q: Screw) => { const { length, safe } = screwFor(q, thickness), info = q.info(length), more = screwNote(q, thickness); return { group: 'buy' as const, info: !safe ? { ...info, print: `Do not buy these for this desk. ${more}` } : more ? { ...info, print: `${info.print} ${more}` } : info, mass: 0, prints: [], thumb: { screw: length }, ...(safe ? {} : { avoid: true as const }) }; };
+  const one = 'Part', drill = (q: Screw) => { const { length, safe } = screwFor(q, thickness), info = q.info(length), more = screwNote(q, thickness); return { group: 'buy' as const, info: !safe ? { ...info, print: both(`Do not buy these for this desk. ${more}`, `Nie kupuj ich do tego biurka. ${more}`) } : more ? { ...info, print: `${info.print} ${more}` } : info, mass: 0, prints: [], thumb: { screw: length }, ...(safe ? {} : { avoid: true as const }) }; };
   for (const p of plates) add(plateKey(p), p.id, () => ({ group: 'plates', info: pack.plate.info(p.spec), mass: p.mass, prints: [{ label: one, size: pack.plate.size(p.spec) }], thumb: { plate: p.spec } }));
   for (const c of channels) add(channelKey(c.spec), c.id, () => { const q = pack.channel.prints(c.spec); return { group: c.spec.kind === 'I' ? 'straight' : 'joints', info: pack.channel.info(c.spec), mass: c.mass, prints: [{ label: 'Base', size: q.base }, { label: 'Lid', size: q.lid }], thumb: { channel: c.spec } }; });
   for (const h of holders) add(holderKey(h), h.id, () => ({ group: 'holders', info: pack.holder.info(h.spec, h.pair), mass: h.mass, prints: [{ label: one, size: pack.holder.size(h.spec) }], thumb: { holder: h.spec } }));

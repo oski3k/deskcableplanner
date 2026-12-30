@@ -41,7 +41,7 @@ The random suites are slow. While working, run only what your change affects, fo
 
 ## Conventions
 
-- Everything in the repository is in English: names, comments, documentation and commit messages. `src/data/names.ts` is the one exception, because it translates the Polish names in projects saved as version 1.
+- Everything in the repository is in English: names, comments, documentation and commit messages. The exceptions are the Polish texts of the app, which stand next to the English ones (`tr` and `both`, see `src/i18n/`), and `src/data/names.ts`, which translates the Polish names in projects saved as version 1. A new text needs both languages.
 - Files are named in `kebab-case` in `docs`, `scripts` and `tests`, `camelCase` in `src`, and `PascalCase` for React components.
 - Comments explain why, not what.
 - Commits are small and described in one sentence.

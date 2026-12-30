@@ -20,7 +20,7 @@ Desk Cable Planner is **unofficial**. It is not made or endorsed by MultiBuild o
 - Winds spare cable onto spools and leads cables down to the floor together.
 - Splits parts to fit your printer.
 - Shows the result from above, from below and in 3D, and prints it or saves it as a PDF.
-- Runs in the browser, with no account or server. Interface in English, in millimetres or inches.
+- Runs in the browser, with no account or server. Interface in English and Polish, in millimetres or inches.
 
 The result is the best layout found in many attempts, not proof that no better one exists.
 

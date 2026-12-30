@@ -1,4 +1,5 @@
 /** Draws the example layout from below as SVG and prints its routes: vite-node scripts/layout-preview.ts <file.svg> [seeds] [no-files] */
+import { inLang } from '../src/i18n/lang';
 import { writeFileSync } from 'node:fs';
 import { creatorProject } from '../src/data/sample';
 import { buildGrid, clamps } from '../src/engine/grid';
@@ -27,7 +28,7 @@ const p = creatorProject(), t = Date.now(), r = solve(p, undefined, n ? Number(n
 r.solutions.forEach((s, k) => {
   if (!process.argv.includes('no-files')) writeFileSync(file.replace(/\.svg$/, `-${k + 1}.svg`), sketch(p, s));
   const l = mouths(g, s.routes, s.channels, s.width);
-  console.log(`== ${s.id} ${s.title} W${s.width}, ok=${s.ok}, check ${validate(p, s, pack).join('; ') || 'clean'}, channel ${s.channels.reduce((q, c) => q + c.cells.length, 0)} cells, parts ${s.channels.length}, cables ${R(s.metrics.cableLength)} mm, ${Date.now() - t} ms`);
+  console.log(`== ${s.id} ${inLang(s.title)} W${s.width}, ok=${s.ok}, check ${validate(p, s, pack).join('; ') || 'clean'}, channel ${s.channels.reduce((q, c) => q + c.cells.length, 0)} cells, parts ${s.channels.length}, cables ${R(s.metrics.cableLength)} mm, ${Date.now() - t} ms`);
   for (const q of s.routes) { const c = p.cables.find(o => o.id === q.id)!, m = l.filter(o => o.cable === q.id).map(o => `${o.end}: ${o.turn === null ? '-' : R(o.turn) + '°'}${o.over ? ` over ${o.over}` : ''}`).join(', '); console.log(`  ${q.id.padEnd(4)}${c.name.padEnd(27)} ${q.direct ? `outside channels (${q.why})` : `channel ${R(q.channelLength)}, bends ${q.bends}`}, total ${R(q.length)}${c.owned ? ` of ${c.owned}` : ''}; ${m}`); }
-  for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'behind-edge', 'hanging', 'side-exit', 'cut', 'bundle-left', 'length-unknown'].includes(i.code)) console.log(`  [${i.level}] ${i.code} ${i.refs?.join(',') ?? ''}: ${i.text.slice(0, 140)}`);
+  for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'behind-edge', 'hanging', 'side-exit', 'cut', 'bundle-left', 'length-unknown'].includes(i.code)) console.log(`  [${i.level}] ${i.code} ${i.refs?.join(',') ?? ''}: ${inLang(i.text).slice(0, 140)}`);
 });

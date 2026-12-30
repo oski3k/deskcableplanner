@@ -8,7 +8,10 @@ import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
 import { forget, recall, remember } from './cache';
 import { decodeProject, readProject } from './io';
+import { firstLang, setLang } from '../i18n/lang';
+import type { Lang } from '../i18n/both';
 import { keyOf, mark as newMark, read, relabel, seal, setAside, shelf, shelve, stampOf, unshelve, write, type From, type Kept } from './shelf';
+import { both, nom } from '../i18n/both';
 
 export type StepId = 'desk' | 'devices' | 'cables' | 'layout' | 'parts' | 'assembly';
 export type View = 'top' | 'bottom' | '3d';
@@ -23,7 +26,7 @@ interface State {
   step: StepId; view: View; sel: Sel; tool: Tool; stepId: string | null;
   /** whether the grid is shown for editing in the Desk underside step */ mesh: boolean;
   /** the welcome screen: only for someone who does not have their own project yet */ intro: boolean;
-  unit: Unit; lids: boolean; msg: string | null; warn: Warn | null;
+  unit: Unit; /** the language on the screen; the project does not depend on it */ lang: Lang; lids: boolean; msg: string | null; warn: Warn | null;
   result: SolveResult | null; solvedFor: string | null; variant: number; running: boolean; progress: number;
   edit(f: (p: Project) => Project, tag?: string): void; undo(): void; redo(): void; /** Opens another desk. true: the previous one is now on the shelf. */ load(p: Project, line?: string, from?: From | null): boolean;
   set(q: Partial<State>): void; solve(): void; cancel(): void; /** the choice of variant, remembered in the project */ choose(i: number): void; mark(key: string, field: 'printed' | 'mounted', n: number): void;
@@ -31,6 +34,7 @@ interface State {
   /** Enters the owned lengths of cables and lays out again at once. One Undo step, also when two cables are swapped. */ own(q: Record<string, number | null>, msg?: string): void;
   addLock(l: Omit<Lock, 'id'>): void; clearLocks(cable?: string): void;
 }
+const lang0 = firstLang(read('lang')); setLang(lang0);
 const raw0 = read('project'), lost0: string[] = [], saved = (() => { if (!raw0) return null; try { return readProject(JSON.parse(raw0), lost0); } catch { return null; } })();
 if (raw0 && !saved) setAside(raw0);
 
@@ -65,7 +69,7 @@ const project0 = saved ?? freshProject(); opened = signature(project0); if (save
 export const useStore = create<State>((set, get) => ({
   project: project0, past: [], future: [], tag: '', tagAt: 0,
   step: step0, view: step0 === 'devices' || step0 === 'cables' ? 'top' : 'bottom', sel: null, tool: 'select', stepId: null, mesh: false, intro: !read('intro') && !(saved && (saved.cables.length || ownGear(saved).length)),
-  unit: (read('unit') as Unit) || 'mm', lids: false, msg: null, warn: raw0 && !saved ? 'unreadable' : null,
+  unit: (read('unit') as Unit) || 'mm', lang: lang0, lids: false, msg: null, warn: raw0 && !saved ? 'unreadable' : null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
     const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), moved = q.desk !== s.project.desk; if (q === s.project) return;
@@ -76,7 +80,7 @@ export const useStore = create<State>((set, get) => ({
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null, ...home(p, s.step) }); },
   redo() { const s = get(), p = s.future[0]; if (p) set({ project: across(s.project, p), past: [...s.past, s.project], future: s.future.slice(1), tag: '', sel: null, msg: null, ...home(p, s.step) }); },
   load(p, line = newMark(), from = 'file') { const s = get(); s.cancel(); left = false; tag(p, from); lines.set(p, line); opened = signature(p); set({ project: p, past: [...s.past.slice(-99), s.project], future: [], tag: '', sel: null, result: null, solvedFor: null, variant: 0, stepId: null, ...home(p, s.step) }); s.set({ intro: false }); return left; },
-  set(q) { set(q); if (q.unit) write('unit', q.unit); if (q.intro === false) write('intro', '1'); },
+  set(q) { if (q.lang) { setLang(q.lang); write('lang', q.lang); } set(q); if (q.unit) write('unit', q.unit); if (q.intro === false) write('intro', '1'); },
   solve() {
     get().cancel(); const p = get().project, sig = signature(p), job = turn;
     const { step, view } = get(), stay = step === 'layout' || step === 'parts' || step === 'assembly';
@@ -95,9 +99,9 @@ export const useStore = create<State>((set, get) => ({
       worker.onmessage = (e: MessageEvent<WorkerOut>) => {
         if (e.data.type === 'progress') set({ progress: e.data.value });
         else if (e.data.type === 'done') { stop(); done(e.data.result); void remember(savedAs(p), e.data.result); }
-        else { stop(); set({ running: false, msg: `The calculation hit an error: ${e.data.message}. Undo the last change and try again.` }); }
+        else { stop(); set({ running: false, msg: both(`The calculation hit an error: ${e.data.message}. Undo the last change and try again.`, `Obliczenia przerwał błąd: ${e.data.message}. Cofnij ostatnią zmianę i spróbuj ponownie.`) }); }
       };
-      worker.onerror = () => { stop(); set({ running: false, msg: 'The calculation could not start. Reload the page.' }); };
+      worker.onerror = () => { stop(); set({ running: false, msg: both('The calculation could not start. Reload the page.', 'Nie udało się uruchomić obliczeń. Odśwież stronę.') }); };
       worker.postMessage(p);
     };
     const old = recall(savedAs(p)); if (!old) count(); else void old.then(r => { if (job === turn) { if (r) done(r); else count(); } });
@@ -167,7 +171,7 @@ function adopt(raw: string) {
   // the other tab shelves the desk it leaves by itself and has its newer version
   if (s.line !== line && !shelf().some(k => k.id === line)) keepOld(line, last);
   const same = signature(p) === signature(last), was = last; lines.set(p, s.line); rev = s.rev; touched = false; last = p; if (!same) st.cancel();
-  useStore.setState({ project: p, past: [...st.past.slice(-99), was], future: [], tag: '', sel: null, stepId: null, intro: st.intro && !p.cables.length && !ownGear(p).length, ...(s.line !== line ? { result: null, solvedFor: null, variant: 0 } : {}), ...(same && st.result && st.solvedFor === signature(p) ? { variant: pick(st.result, p) } : {}), ...(!p.cables.length && st.step !== 'devices' ? { step: 'devices', view: 'top' } as const : home(p, st.step)), msg: 'Updated with the changes from your other tab.' });
+  useStore.setState({ project: p, past: [...st.past.slice(-99), was], future: [], tag: '', sel: null, stepId: null, intro: st.intro && !p.cables.length && !ownGear(p).length, ...(s.line !== line ? { result: null, solvedFor: null, variant: 0 } : {}), ...(same && st.result && st.solvedFor === signature(p) ? { variant: pick(st.result, p) } : {}), ...(!p.cables.length && st.step !== 'devices' ? { step: 'devices', view: 'top' } as const : home(p, st.step)), msg: both('Updated with the changes from your other tab.', 'Wczytano zmiany z drugiej karty.') });
   return true;
 }
 /** Another tab saved something. Its version comes from ours, because every tab checks the storage before saving, so without unsaved changes of our own it can simply be taken. Replacing the whole desk with another is asked about when someone was working in this tab. */
@@ -219,9 +223,9 @@ export const openSample = () => { write('sample', SAMPLE); return useStore.getSt
 /** Opens the creator's desk. */
 export const openCreator = () => useStore.getState().load(creatorProject());
 
-export const KEPT = 'Your previous desk is in the Project menu.';
+export const KEPT = both('Your previous desk is in the Project menu.', 'Poprzednie biurko znajdziesz w menu Projekt.');
 /** What to say about the cables that `readProject` rejected. */
-export const leftOut = (lost: string[]) => (lost.length ? `Left out ${lost.length === 1 ? 'a cable' : `${lost.length} cables`} with a missing device or port: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? '…' : ''}.` : '');
+export const leftOut = (lost: string[]) => (lost.length ? both(`Left out ${lost.length === 1 ? 'a cable' : `${lost.length} cables`} with a missing device or port: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? '…' : ''}.`, `Pominięto kable bez urządzenia lub portu (${lost.length}): ${lost.slice(0, 3).map(nom).join(', ')}${lost.length > 3 ? '…' : ''}.`) : '');
 
 /** A project from a link, at start and after a link is pasted in an open tab. true: another desk was opened. */
 async function openLink() {
@@ -230,9 +234,9 @@ async function openLink() {
   try {
     const lost: string[] = [], p = await decodeProject(m[1], lost), bare = (q: Project) => print({ ...q, progress: {}, chosen: undefined, built: undefined });
     // the same link opened a second time: the ticked parts stay
-    if (bare(p) === bare(useStore.getState().project)) { s.set({ intro: false, msg: 'This link holds the desk you already have open.' }); return false; }
-    const kept = s.load(p, undefined, 'link'); s.set({ step: routable(p) ? 'layout' : 'devices', view: routable(p) ? 'bottom' : 'top', msg: ['Opened the project from the link.', leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
-  } catch { s.set({ msg: 'The link is damaged or incomplete. Showing your last project.' }); return false; }
+    if (bare(p) === bare(useStore.getState().project)) { s.set({ intro: false, msg: both('This link holds the desk you already have open.', 'Ten link prowadzi do biurka, które masz już otwarte.') }); return false; }
+    const kept = s.load(p, undefined, 'link'); s.set({ step: routable(p) ? 'layout' : 'devices', view: routable(p) ? 'bottom' : 'top', msg: [both('Opened the project from the link.', 'Otwarto projekt z linku.'), leftOut(lost), kept ? KEPT : ''].filter(Boolean).join(' ') }); return true;
+  } catch { s.set({ msg: both('The link is damaged or incomplete. Showing your last project.', 'Link jest uszkodzony lub niepełny. Oto Twój ostatni projekt.') }); return false; }
 }
 const solveLate = () => { const s = useStore.getState(); if (LATE.includes(s.step) && routable(s.project)) s.solve(); };
 export async function start() {
@@ -244,7 +248,7 @@ export async function start() {
   else if (isOldSample(s.project) && read('sample') !== SAMPLE) {
     // once: whoever prefers the old example will find it on the shelf
     const kept = openSample();
-    s.set({ msg: `The example desk has a new version.${kept ? ' Your previous one is in the Project menu.' : ''}` });
+    s.set({ msg: `${both('The example desk has a new version.', 'Przykładowe biurko ma nową wersję.')}${kept ? both(' Your previous one is in the Project menu.', ' Poprzednią znajdziesz w menu Projekt.') : ''}` });
   }
   // in the steps with a form nothing is computed until someone asks for a layout
   solveLate();

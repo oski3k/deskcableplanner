@@ -2,6 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { screwFor, STICK, tooLong } from './screws';
 import type { Cell, Device, Issue, Project, Rect } from './types';
 import { grow, overlap } from './util';
+import { both } from '../i18n/both';
 
 export const OFF = 0, OK = 1, REMOVED = 2, OBSTACLE = 3, CUT = 4;
 export interface Grid { nx: number; ny: number; ox: number; oy: number; p: number; s: Uint8Array; rest: { left: number; right: number; front: number; back: number } }
@@ -70,12 +71,12 @@ export function islands(g: Grid, has: (k: number) => boolean): number[][] {
 export function gridIssues(pr: Project, g: Grid, pack: SystemPack): Issue[] {
   const out: Issue[] = [];
   const isl = islands(g, k => g.s[k] === OK);
-  if (!isl.length) out.push({ level: 'error', code: 'grid-empty', text: 'There is not a single grid cell on the desk.', fix: 'Enlarge the desk or restore removed cells.' });
+  if (!isl.length) out.push({ level: 'error', code: 'grid-empty', text: both('There is not a single grid cell on the desk.', 'Na biurku nie ma ani jednego pola siatki.'), fix: both('Enlarge the desk or restore removed cells.', 'Powiększ biurko albo przywróć usunięte pola.') });
   if (isl.length > 1) {
     const small = isl.slice(1).reduce((s, c) => s + c.length, 0);
-    out.push({ level: 'warn', code: 'grid-islands', text: `The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`, fix: 'Restore connecting cells or remove the detached part.' });
+    out.push({ level: 'warn', code: 'grid-islands', text: both(`The grid is split into ${isl.length} parts (${small} cells outside the largest). Cables cannot cross between them in a channel.`, `Siatka jest w kawałkach, a kable nie przejdą między nimi w kanale. Osobne części: ${isl.length}, pola poza największą: ${small}.`), fix: both('Restore connecting cells or remove the detached part.', 'Przywróć pola łączące albo usuń oderwaną część.') });
   }
   const q = screwFor(pack.screw, pr.desk.thickness);
-  if (!q.safe) out.push({ level: 'warn', code: 'screw-long', text: `Do not screw plates to this ${pr.desk.thickness} mm desktop: ${tooLong(pack.screw, pr.desk.thickness)}.`, fix: STICK });
+  if (!q.safe) out.push({ level: 'warn', code: 'screw-long', text: both(`Do not screw plates to this ${pr.desk.thickness} mm desktop: ${tooLong(pack.screw, pr.desk.thickness)}.`, `Nie przykręcaj płytek do tego blatu o grubości ${pr.desk.thickness} mm: ${tooLong(pack.screw, pr.desk.thickness)}.`), fix: STICK });
   return out;
 }

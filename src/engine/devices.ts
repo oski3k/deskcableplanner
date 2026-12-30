@@ -6,6 +6,7 @@ import { assign, openOutlets, wired } from './outlets';
 import type { Area, BundleInst, Cable, Device, DropInst, HolderPlan, Issue, P3, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
 import { cosSin, monitorParts, outline, polyHit, quarter, rectPoly, rotOf, segPoly, toDesk, type Pt } from './shape';
 import { DX, DY, fits, grow, overlap, polyLen, rng, segHits, SIDES } from './util';
+import { both, quo } from '../i18n/both';
 
 /** Rotation by a multiple of 90°, computed without rounding. */
 type Rot = number;
@@ -259,15 +260,15 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
   };
 
   /** The chosen area did not work out: this must always be reported. */
-  const areaNote = (d: Device, p: PlacedDevice) => { if (d.area && !inArea(pr, p.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: `“${d.name}” does not fit in the chosen area, so it sits in the nearest free place.`, fix: 'Clear that area, reduce an obstacle margin, or place the device by hand.' }); };
+  const areaNote = (d: Device, p: PlacedDevice) => { if (d.area && !inArea(pr, p.outer, d.area)) issues.push({ level: 'warn', code: 'area-far', refs: [d.id], text: both(`${quo(d.name)} does not fit in the chosen area, so it sits in the nearest free place.`, `${quo(d.name)} nie mieści się w wybranym obszarze, więc trafia w najbliższe wolne miejsce.`), fix: both('Clear that area, reduce an obstacle margin, or place the device by hand.', 'Zwolnij miejsce w tym obszarze, zmniejsz margines przeszkody albo ustaw urządzenie ręcznie.') }); };
   for (const d of under.filter(q => q.pinned)) {
     const p = at(d, rotOf(d), d.x, d.y), bad = problem(d, p);
     if (d.mount === 'holder' && !planOf(d)) issues.push(noHolder(d));
-    if (bad) issues.push({ level: 'error', code: 'device-pinned', refs: [d.id], text: bad === 'grid' ? `“${d.name}” sits on missing grid cells or outside the grid.` : `“${d.name}” overlaps another device or its plug space.`, fix: 'Move the device, or unpin it and let the app find a place.' });
+    if (bad) issues.push({ level: 'error', code: 'device-pinned', refs: [d.id], text: bad === 'grid' ? both(`${quo(d.name)} sits on missing grid cells or outside the grid.`, `${quo(d.name)} stoi poza siatką albo tam, gdzie brakuje jej pól.`) : both(`${quo(d.name)} overlaps another device or its plug space.`, `${quo(d.name)} nachodzi na inne urządzenie albo na miejsce na jego wtyczki.`), fix: both('Move the device, or unpin it and let the app find a place.', 'Przesuń urządzenie albo pozwól aplikacji samej znaleźć dla niego miejsce.') });
     commit(d, p);
   }
   // whatever has a place of its own is put down before the search, so that nothing lands on it
-  for (const d of under) { const p = d.pinned ? undefined : keep?.get(d.id); if (!p) continue; if (problem(d, p)) issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: `“${d.name}” does not fit here.` }); commit(d, p); areaNote(d, p); }
+  for (const d of under) { const p = d.pinned ? undefined : keep?.get(d.id); if (!p) continue; if (problem(d, p)) issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: both(`${quo(d.name)} does not fit here.`, `${quo(d.name)} nie mieści się w tym miejscu.`) }); commit(d, p); areaNote(d, p); }
   const auto = under.filter(q => !q.pinned && !keep?.has(q.id)).sort((a, b) => Number(!!b.area) - Number(!!a.area) || b.w * b.d - a.w * a.d || (a.id < b.id ? -1 : 1));
   /** How many drops over the back edge a device in this place would block for cables that do not belong to it. */
   const doors = pr.desk.wallGap > 0 ? pr.cables.flatMap(c => [c.from, c.to].flatMap(e => { const o = byId.get(e.device), port = o?.ports.find(q => q.id === e.port), p = placed.get(e.device); if (o?.zone !== 'top' || !port || !p) return []; const l = topLead(pr, o, portWorld(o, port, p.rect, p.rot)), [x, y] = l[l.length - 1]; return y > pr.desk.depth * 0.5 ? [x] : []; })) : [];
@@ -307,8 +308,8 @@ export function placeDevices(pr: Project, g: Grid, pack: SystemPack, seed: numbe
       }
     }
     if (best) { commit(d, best); areaNote(d, best); }
-    else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: `There is no free space under the desk for “${d.name}” (${d.w}×${d.d} mm plus holder and plug space).`, fix: 'Restore some grid, reduce obstacle margins, or put the device on the floor.' });
+    else issues.push({ level: 'error', code: 'device-place', refs: [d.id], text: both(`There is no free space under the desk for ${quo(d.name)} (${d.w}×${d.d} mm plus holder and plug space).`, `Pod biurkiem brakuje miejsca na ${quo(d.name)} (${d.w}×${d.d} mm oraz miejsce na uchwyt i wtyczki).`), fix: both('Restore some grid, reduce obstacle margins, or put the device on the floor.', 'Przywróć część siatki, zmniejsz marginesy przeszkód albo postaw urządzenie na podłodze.') });
   }
   return { placed, issues, used, plug, stick, ports: stick ? undefined : outlets() };
 }
-const noHolder = (d: Device): Issue => ({ level: 'error', code: 'holder-size', refs: [d.id], text: `The holder for “${d.name}” does not fit the selected printer.`, fix: 'Choose “my own mounting” in the device settings or a larger printer.' });
+const noHolder = (d: Device): Issue => ({ level: 'error', code: 'holder-size', refs: [d.id], text: both(`The holder for ${quo(d.name)} does not fit the selected printer.`, `Uchwyt na ${quo(d.name)} nie zmieści się na wybranej drukarce.`), fix: both('Choose “my own mounting” in the device settings or a larger printer.', 'W ustawieniach urządzenia wybierz „Własne mocowanie” albo wybierz większą drukarkę.') });

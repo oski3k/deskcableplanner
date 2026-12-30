@@ -50,6 +50,11 @@ h3 { font-size: 14px; font-weight: 600; }
 h1:focus { outline: none; } nav.sub { flex: none; display: flex; gap: 6px; } .sub button { flex: 1; min-height: 44px; display: grid; align-content: center; gap: 7px; text-align: left; font-size: 14px; color: var(--soft); white-space: nowrap; transition: color var(--t1); } .sub button::before { content: ''; height: 3px; background: var(--rail); transition: background var(--t2); } .sub .ok::before { background: var(--ink); } .sub button:hover, .sub [aria-current] { color: var(--ink); } .sub [aria-current] { font-weight: 600; }
 .scrolls > .sub { margin-top: -8px; } .scroll > .sub { width: 300px; margin: 16px 40px 0; }
 .intro { display: grid; gap: 18px; } .intro li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; } .intro i { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--edge); font: 400 13px var(--mono); } .intro b { font-weight: 600; line-height: 28px; } .intro p { color: var(--soft); text-wrap: pretty; }
+/* the language: two codes, and a line that slides under the chosen one: its front edge leads, its end catches up */
+.lang { --w: 36px; position: relative; flex: none; display: flex; margin: 0 -8px 0 4px; font-size: 14px; } .phone .lang { --w: 44px; margin-left: -10px; }
+.lang button { width: var(--w); min-height: 44px; color: var(--soft); transition: color var(--t1); } .lang button:hover, .lang [aria-pressed=true] { color: var(--ink); } .lang [aria-pressed=true] { font-weight: 600; } .lang button:focus-visible { outline-offset: -3px; }
+.lang i { --in: calc(var(--w) / 2 - 10px); position: absolute; bottom: 9px; left: var(--in); right: var(--in); height: 2px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.lang.pl i { right: calc(var(--w) + var(--in)); transition: left .2s var(--ease), right .3s var(--ease) .09s; } .lang.en i { left: calc(var(--w) + var(--in)); transition: right .2s var(--ease), left .3s var(--ease) .09s; }
 .acts { display: flex; justify-content: flex-end; align-items: center; gap: 4px; } .acts .primary { margin-left: 4px; }
 .work { flex: 1; min-height: 0; display: grid; grid-template-columns: 352px minmax(0, 1fr); position: relative; }
 .work aside { min-height: 0; display: flex; flex-direction: column; transition: opacity var(--t2) var(--ease), transform var(--t3) var(--ease); }

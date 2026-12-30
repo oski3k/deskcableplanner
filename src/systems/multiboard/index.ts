@@ -1,6 +1,7 @@
 import type { ChannelSpec, HolderSpec, PartInfo, PlateSpec, Size3, SpoolSpec, SystemPack } from '../types';
 import { catalog } from './catalog';
 import { D, sources } from './dims';
+import { both } from '../../i18n/both';
 
 const P = D.pitch.v;
 const DENSITY = D.density.v / 1000; // g/mm³
@@ -8,8 +9,8 @@ const area = {
   base: (w: number) => D.baseArea.v + (w - 1) * P * D.floor.v,
   lid: (w: number, h: number) => D.lidArea12.v + (h - 12) * D.lidAreaPerMm.v + (w - 1) * P * D.ceiling.v,
 };
-const uwPrint = 'Flat, no supports. PLA or PETG, 0.2 mm layers. Print base and lid in the same material.';
-const uwWhere = 'Underware 2.0 on MakerWorld (customizer) or the OpenSCAD file in the QuackWorks repository';
+const uwPrint = both('Flat, no supports. PLA or PETG, 0.2 mm layers. Print base and lid in the same material.', 'Na płasko, bez podpór. PLA lub PETG, warstwa 0,2 mm. Podstawę i pokrywę drukuj z tego samego materiału.');
+const uwWhere = both('Underware 2.0 on MakerWorld (customizer) or the OpenSCAD file in the QuackWorks repository', 'Underware 2.0 na MakerWorld (kreator) albo plik OpenSCAD w repozytorium QuackWorks');
 const uw = { author: 'Hands on Katie, BlackjackDuck', licence: 'CC BY-NC-SA 4.0', source: 'uw-code', where: uwWhere, get: 'uw-makerworld', print: uwPrint, certainty: 'documented' as const };
 const n1 = (v: number) => String(Math.round(v * 10) / 10);
 
@@ -55,20 +56,20 @@ export const multiboard: SystemPack = {
     }),
     info: (s): PartInfo => {
       const count = Object.values(s.borders).filter(Boolean).length;
-      const type = count === 0 ? 'center' : count === 1 ? 'edge'
-        : count === 2 ? 'corner' : 'bordered';
+      const type = count === 0 ? both('center', 'środkowa') : count === 1 ? both('edge', 'brzegowa')
+        : count === 2 ? both('corner', 'narożna') : both('bordered', 'z obramowaniem');
       return {
         name: `MultiBoard Octagon Plate ${s.nx}×${s.ny}, ${type}`,
         size: `${s.nx}×${s.ny} MU${count ? ' ' + (s.borders.top ? '↑' : '') + (s.borders.right ? '→' : '') + (s.borders.bottom ? '↓' : '') + (s.borders.left ? '←' : '') : ''}`,
         author: 'Jonathan Kobylanski, MultiBuild', licence: 'MultiBuild License', source: 'mb-generator', certainty: 'documented',
-        where: '“Original Octagon Plate Generator” on multibuild.io (free account required)', get: 'mb-generator',
+        where: both('“Original Octagon Plate Generator” on multibuild.io (free account required)', '„Original Octagon Plate Generator” na multibuild.io (potrzebne darmowe konto)'), get: 'mb-generator',
         settings: [
           ['X', String(s.nx)], ['Y', String(s.ny)],
           ['Borders', borderText(s.borders)],
           ['Clip Points', 'off'], ['Stack Type', 'None'],
-          ...(s.custom ? [['Edit Tiles', 'remove the crossed-out edge diamonds'] as [string, string]] : []),
+          ...(s.custom ? [['Edit Tiles', both('remove the crossed-out edge diamonds', 'usuń przekreślone romby na krawędziach')] as [string, string]] : []),
         ],
-        print: 'Flat, no supports. PLA (MultiBuild suggests matte), 0.4 mm nozzle, 0.2 mm layers, 3 walls, 15% infill.',
+        print: both('Flat, no supports. PLA (MultiBuild suggests matte), 0.4 mm nozzle, 0.2 mm layers, 3 walls, 15% infill.', 'Na płasko, bez podpór. PLA (MultiBuild poleca matowe), dysza 0,4 mm, warstwa 0,2 mm, 3 ścianki, wypełnienie 15%.'),
       };
     },
   },
@@ -100,7 +101,7 @@ export const multiboard: SystemPack = {
             ['Distance_Between_Cutouts', n1(cuts.length > 1 ? (cuts[1] - cuts[0]) * P : P)],
             ['Shift_Cutouts_Forward_or_Back', n1(((cuts[0] + cuts[cuts.length - 1]) / 2 + 0.5 - s.len! / 2) * P)],
           ] : [];
-          return { ...uw, name: `Underware Straight Channel ${s.w}×${s.len}${cuts.length ? ' with cutout' : ''}`, size: `${s.w}×${s.len} ${hx}`, settings: [...common, w, h, ['Channel_Length_Units', String(s.len)], mount, ...c] };
+          return { ...uw, name: `Underware Straight Channel ${s.w}×${s.len}${cuts.length ? both(' with cutout', ' z wycięciem') : ''}`, size: `${s.w}×${s.len} ${hx}`, settings: [...common, w, h, ['Channel_Length_Units', String(s.len)], mount, ...c] };
         }
         case 'L': return { ...uw, name: `Underware L Channel ${s.lx}×${s.ly}`, size: `w${s.w} ${s.lx}×${s.ly} ${hx}`, settings: [...common, w, h, ['L_Channel_Length_in_Units_X_Axis', String(s.lx)], ['L_Channel_Length_in_Units_Y_Axis', String(s.ly)], mount] };
         case 'T': return { ...uw, name: 'Underware T Intersection', size: `w${s.w} ${hx}`, settings: [...common, w, h, mount, ['Corner_Style', 'Sharp']] };
@@ -112,18 +113,18 @@ export const multiboard: SystemPack = {
   snap: {
     mass: D.snapMass.v, maxSpacing: D.snapSpacing.v, size: { x: 23, y: 23, z: 12.8 },
     info: {
-      ...uw, name: 'Underware Threaded Snap Connector', size: '3 mm offset',
-      where: 'Underware 2.0: “Connectors” part (Snap Connector for Multiboard)',
+      ...uw, name: 'Underware Threaded Snap Connector', size: both('3 mm offset', 'odsunięcie 3 mm'),
+      where: both('Underware 2.0: “Connectors” part (Snap Connector for Multiboard)', 'Underware 2.0: część „Connectors” (Snap Connector for Multiboard)'),
       settings: [['Show_Part', 'Snap Connector'], ['Snap_Connector_Height', '3'], ['Snap_Thread_Height', '3.6'], ['Snap_Holding_Tolerance', '1'], ['Split_Printing', 'true']],
-      print: 'Orientation from the file (split, on its side), no supports. Print 2 first and check the fit.',
+      print: both('Orientation from the file (split, on its side), no supports. Print 2 first and check the fit.', 'Ułożenie z pliku (podzielony, na boku), bez podpór. Najpierw wydrukuj 2 i sprawdź pasowanie.'),
     },
   },
   screw: {
     length: D.screwLength.v, seat: D.screwSeat.v, margin: D.screwMargin.v, lengths: [D.screwShort.v, D.screwLength.v],
     info: l => ({
-      name: l === D.screwLength.v ? 'Wood screw 4.0 × 15 mm (#8 × 5/8")' : `Wood screw 4.0 × ${l} mm`, size: `4×${l}`, author: '', licence: '', source: l === D.screwLength.v ? 'mb-mounting' : 'own', certainty: l === D.screwLength.v ? 'documented' : 'assumed',
-      where: 'Hardware store', settings: [],
-      print: 'Drill a shallow pilot hole.',
+      name: l === D.screwLength.v ? both('Wood screw 4.0 × 15 mm (#8 × 5/8")', 'Wkręt do drewna 4,0 × 15 mm (#8 × 5/8")') : both(`Wood screw 4.0 × ${l} mm`, `Wkręt do drewna 4,0 × ${l} mm`), size: `4×${l}`, author: '', licence: '', source: l === D.screwLength.v ? 'mb-mounting' : 'own', certainty: l === D.screwLength.v ? 'documented' : 'assumed',
+      where: both('Hardware store', 'Sklep budowlany'), settings: [],
+      print: both('Drill a shallow pilot hole.', 'Nawierć płytki otwór prowadzący.'),
     }),
   },
   holder: {
@@ -134,24 +135,24 @@ export const multiboard: SystemPack = {
       return (plate + sides + floor + front) * DENSITY * D.solidity.v;
     },
     info: (s: HolderSpec, pair: boolean): PartInfo => ({
-      ...uw, name: pair ? 'Underware Item Holder, half' : 'Underware Item Holder',
+      ...uw, name: pair ? both('Underware Item Holder, half', 'Underware Item Holder, połówka') : 'Underware Item Holder',
       size: `${n1(s.iw)}×${n1(s.id)}×${n1(s.ih)} mm`,
-      where: 'Underware 2.0: “Item Holder” part',
+      where: both('Underware 2.0: “Item Holder” part', 'Underware 2.0: część „Item Holder”'),
       settings: [
         ['Mounting_Style', 'Threaded Snap'], ['Mounting_Surface', 'Multiboard'], ['Internal_Width', n1(s.iw)], ['Internal_Depth', n1(s.id)], ['Internal_Height', n1(s.ih)],
         ['frontCutout', 'true'], ['bottomCutout', String(s.openEnd)], ['leftCutout', String(s.openLeft)], ['rightCutout', String(s.openRight)],
       ],
-      print: 'Upright, closed end on the bed. PETG, 3–4 walls. Use a brim on tall parts.',
+      print: both('Upright, closed end on the bed. PETG, 3–4 walls. Use a brim on tall parts.', 'Pionowo, zamkniętym końcem na stole. PETG, 3–4 ścianki. Przy wysokich częściach włącz brim.'),
     }),
   },
   drop: {
     sleeve: (d, length): PartInfo => ({
-      name: 'Hook-and-loop cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
-      where: 'Electronics or hardware store', print: 'It opens lengthwise, so no plug has to be threaded.',
+      name: both('Hook-and-loop cable sleeve', 'Rzepowa osłona na kable'), size: both(`⌀${d} × ${n1(length / 10)} cm`, `⌀${d} × ${n1(length / 10).replace('.', ',')} cm`), author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
+      where: both('Electronics or hardware store', 'Sklep z elektroniką lub budowlany'), print: both('It opens lengthwise, so no plug has to be threaded.', 'Otwiera się wzdłuż, więc nie trzeba przeciągać wtyczek.'),
     }),
     braid: (d, length): PartInfo => ({
-      name: 'Split braided cable sleeve', size: `⌀${d} × ${n1(length / 10)} cm`, author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
-      where: 'Electronics or hardware store', print: 'Choose a split, self-closing sleeve: it goes on from the side, so no plug has to be threaded. The diameter includes some room to spare.',
+      name: both('Split braided cable sleeve', 'Rozcięty oplot na kable'), size: both(`⌀${d} × ${n1(length / 10)} cm`, `⌀${d} × ${n1(length / 10).replace('.', ',')} cm`), author: '', licence: '', source: 'own', certainty: 'assumed', settings: [],
+      where: both('Electronics or hardware store', 'Sklep z elektroniką lub budowlany'), print: both('Choose a split, self-closing sleeve: it goes on from the side, so no plug has to be threaded. The diameter includes some room to spare.', 'Wybierz oplot rozcięty, samozamykający się: zakłada się go z boku, więc nie trzeba przeciągać wtyczek. Średnica uwzględnia niewielki zapas.'),
     }),
   },
   spool: {
@@ -166,14 +167,14 @@ export const multiboard: SystemPack = {
     info: (s: SpoolSpec): PartInfo => ({
       name: s.n === 3 ? 'Underware Cable Spool' : 'Underware Cable Spool [3x6]',
       size: `3×${s.n}`, author: 'JoshPrints', licence: 'MakerWorld Exclusive License', source: s.n === 3 ? 'uw-spool' : 'uw-spool-36', certainty: 'assumed', settings: [], get: s.n === 3 ? 'uw-spool' : 'uw-spool-36',
-      where: `MakerWorld, by JoshPrints: “Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”`,
-      print: s.n === 3 ? 'Author’s profile: 0.2 mm layers, 2 walls, 9% infill, supports from the file. If the lid will not go on, the author suggests breaking off the 3 pins on the straight side.'
-        : 'Author’s profile: 0.2 mm layers, 2 walls, 15% infill. Reviews say this version’s lid can be loose, so check it before mounting it under the desk.',
+      where: both(`MakerWorld, by JoshPrints: “Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”`, `MakerWorld, autor JoshPrints: „Underware Cable Spool${s.n === 3 ? '' : ' [3x6]'}”`),
+      print: s.n === 3 ? both('Author’s profile: 0.2 mm layers, 2 walls, 9% infill, supports from the file. If the lid will not go on, the author suggests breaking off the 3 pins on the straight side.', 'Profil autora: warstwa 0,2 mm, 2 ścianki, wypełnienie 9%, podpory z pliku. Jeśli pokrywa nie chce wejść, autor radzi odłamać 3 kołki na prostym boku.')
+        : both('Author’s profile: 0.2 mm layers, 2 walls, 15% infill. Reviews say this version’s lid can be loose, so check it before mounting it under the desk.', 'Profil autora: warstwa 0,2 mm, 2 ścianki, wypełnienie 15%. Według opinii pokrywa tej wersji bywa luźna, więc sprawdź ją przed montażem pod biurkiem.'),
     }),
   },
   plannerNotes: [
-    'Channel dimensions come from the public Underware 2.0 source. The fit has not been checked on a print.',
-    'The authors publish no load rating for downward-facing mounts.',
+    both('Channel dimensions come from the public Underware 2.0 source. The fit has not been checked on a print.', 'Wymiary kanałów pochodzą z publicznego kodu Underware 2.0. Pasowania nie sprawdzono na wydruku.'),
+    both('The authors publish no load rating for downward-facing mounts.', 'Autorzy nie podają nośności dla mocowań skierowanych w dół.'),
   ],
   catalog,
 };

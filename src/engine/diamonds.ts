@@ -1,4 +1,5 @@
 import type { PlateInst } from './types';
+import { both } from '../i18n/both';
 
 /** Diamonds on the right and top edges of a plate, counted from the bottom left corner in the generator view (the plate looks the same from under the desk, with the front of the desk at the bottom). */
 export interface Diamonds { keep: [number, number][]; cut: [number, number][] }
@@ -15,5 +16,5 @@ export function diamonds(p: Pick<PlateInst, 'i' | 'j' | 'spec' | 'teeth'>): Diam
 /** The same in words, for example for the CSV file, which has no drawing. */
 export function cutText(p: Pick<PlateInst, 'i' | 'j' | 'spec' | 'teeth'>): string {
   const { nx, ny } = p.spec, { cut } = diamonds(p), corner = cut.some(q => q[0] === nx && q[1] === ny), right = cut.filter(q => q[0] === nx && q[1] < ny).map(q => q[1]), top = cut.filter(q => q[1] === ny && q[0] < nx).map(q => q[0]);
-  return [right.length ? `right edge no. ${right.join(', ')} from the bottom` : '', top.length ? `top edge no. ${top.join(', ')} from the left` : '', corner ? 'the top right corner' : ''].filter(Boolean).join('; ');
+  return [right.length ? both(`right edge no. ${right.join(', ')} from the bottom`, `prawa krawędź: nr ${right.join(', ')} od dołu`) : '', top.length ? both(`top edge no. ${top.join(', ')} from the left`, `górna krawędź: nr ${top.join(', ')} od lewej`) : '', corner ? both('the top right corner', 'prawy górny róg') : ''].filter(Boolean).join('; ');
 }

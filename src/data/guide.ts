@@ -4,6 +4,7 @@ import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable
 import { autowire, SOUND, USB } from './autowire';
 import { CABLES } from './presets';
 import { emptyProject } from './sample';
+import { both, quo } from '../i18n/both';
 
 
 const supplies = (d: Device) => d.ports.some(o => o.kind === 'power' && o.dir === 'out');
@@ -24,13 +25,13 @@ export function addWired(p0: Project, template: string): Added {
   const first = addDevice(p0, template), ids = [first.id], notes: string[] = []; let p = first.project;
   if (template === 'laptop' && !spare('dock', dockFree) && !spare('psu', idle) && !spare('charger', idle)) {
     const r = addDevice(p, 'psu'), base = 'Laptop charger', same = p.devices.filter(d => d.name.startsWith(base)).length; ids.push(r.id); p = { ...r.project, devices: r.project.devices.map(d => (d.id === r.id ? { ...d, name: base + (same ? ` ${same + 1}` : '') } : d)) };
-    notes.push('A laptop charger was added too. Delete it from the list if you do not have one.');
+    notes.push(both('A laptop charger was added too. Delete it from the list if you do not have one.', 'Dodano też zasilacz laptopa. Usuń go z listy, jeśli go nie masz.'));
   }
-  if (template === 'tablet' && !spare('charger', d => freeOutlets(p0, d).length > 0)) { const r = addDevice(p, 'charger'); ids.push(r.id); p = r.project; notes.push('A charger for the tablet was added too. Delete it from the list if you do not have one.'); }
+  if (template === 'tablet' && !spare('charger', d => freeOutlets(p0, d).length > 0)) { const r = addDevice(p, 'charger'); ids.push(r.id); p = r.project; notes.push(both('A charger for the tablet was added too. Delete it from the list if you do not have one.', 'Dodano też ładowarkę do tabletu. Usuń ją z listy, jeśli jej nie masz.')); }
   // the dock charges the laptop, so a power brick added earlier by the app is redundant, unless someone entered the length of its cables
   if (template === 'dock') {
     const psu = p.devices.find(d => d.template === 'psu' && d.name === 'Laptop charger'), own = p.cables.filter(c => psu && [c.from.device, c.to.device].includes(psu.id));
-    if (psu && p.devices.some(d => d.template === 'laptop') && own.every(c => c.owned === null)) { const off = new Set(own.map(c => c.id)); p = { ...p, devices: p.devices.filter(d => d.id !== psu.id), cables: p.cables.filter(c => !off.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => off.has(c))) }; notes.push('The dock charges the laptop, so its charger was taken off the list. If you have a separate one, add “Power brick”.'); }
+    if (psu && p.devices.some(d => d.template === 'laptop') && own.every(c => c.owned === null)) { const off = new Set(own.map(c => c.id)); p = { ...p, devices: p.devices.filter(d => d.id !== psu.id), cables: p.cables.filter(c => !off.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => off.has(c))) }; notes.push(both('The dock charges the laptop, so its charger was taken off the list. If you have a separate one, add “Power brick”.', 'Stacja ładuje laptop, więc jego zasilacz zniknął z listy. Jeśli masz osobny, dodaj „Zasilacz”.')); }
   }
   // a new dock takes over monitors, audio and USB from the laptop, but only cables nobody has described yet
   let moved: string[] = [];
@@ -40,7 +41,7 @@ export function addWired(p0: Project, template: string): Added {
     moved = gone.map(c => c.to.device); p = { ...p, cables: p.cables.filter(c => !off.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => off.has(c))) };
   }
   // a strip takes power only from the wall, everything else from a strip first
-  if (template === 'strip' && !p.devices.some(d => isMains(d) && !d.strip)) { p = addDevice(p, 'wall-power').project; notes.push('A wall outlet was added. Enter its real position.'); }
+  if (template === 'strip' && !p.devices.some(d => isMains(d) && !d.strip)) { p = addDevice(p, 'wall-power').project; notes.push(both('A wall outlet was added. Enter its real position.', 'Dodano gniazdko w ścianie. Podaj jego prawdziwe położenie.')); }
   // the dock was waiting for a laptop: now it gets power and the monitors, before they go straight to the laptop
   if (template === 'laptop') ids.unshift(...p.devices.filter(d => d.template === 'dock').map(d => d.id));
   for (const id of ids) p = autowire(p, id).project;
@@ -48,7 +49,7 @@ export function addWired(p0: Project, template: string): Added {
   if (template === 'dock') for (const m of [...p.devices.filter(d => d.template === 'monitor').map(d => d.id), ...moved]) p = autowire(p, m).project;
   // an enlarged strip is mentioned once, with the final number of sockets
   const sockets = (d: Device) => d.ports.filter(o => o.kind === 'power' && o.dir === 'out').length;
-  for (const d of p.devices.filter(isMains)) { const was = first.project.devices.find(o => o.id === d.id); if (was && sockets(d) > sockets(was)) notes.push(`Sockets ran out, so “${d.name}” now has ${sockets(d)}. Correct this if yours differs.`); }
+  for (const d of p.devices.filter(isMains)) { const was = first.project.devices.find(o => o.id === d.id); if (was && sockets(d) > sockets(was)) notes.push(both(`Sockets ran out, so ${quo(d.name)} now has ${sockets(d)}. Correct this if yours differs.`, `Zabrakło gniazd, więc ${quo(d.name)} ma ich teraz ${sockets(d)}. Popraw to, jeśli u Ciebie jest inaczej.`)); }
   return { project: p, id: first.id, notes };
 }
 

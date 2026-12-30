@@ -5,6 +5,9 @@ import { track, type Params } from '../config/analytics';
 import { DEVICES } from '../data/presets';
 import type { Project } from '../engine/types';
 import { useStore } from './store';
+import { pick } from '../i18n/both';
+import { inEnglish } from '../i18n/lang';
+import { plName } from '../i18n/names';
 
 /** Screens in the order of the way through the app. */
 const SCREENS = ['intro', 'devices', 'cables', 'desk', 'layout', 'parts', 'assembly'];
@@ -22,11 +25,14 @@ function visit() {
 }
 
 /** Names of our own presets, also numbered ("Monitor 2"), are safe to send. */
-const presets = new RegExp(`^(${DEVICES.map(d => d.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})( \\d+)?$`);
+const presets = new RegExp(`^(${DEVICES.flatMap(d => [d.name, plName(d.name)]).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})( \\d+)?$`);
 const tidy = (t: string) => t.replace(/\s+/g, ' ').trim();
+/** One button has one label in the statistics, whatever the language on the screen. */
+const english = (t: string) => { const s = tidy(t); return s ? ` ${inEnglish(s)} ` : t; };
 function mask(text: string): string {
   const p = useStore.getState().project;
-  const names = [p.name, ...p.devices.flatMap(d => [d.name, ...d.ports.map(o => o.name)]), ...p.cables.map(c => c.name), ...p.obstacles.map(o => o.name), ...p.desk.cutouts.map(o => o.name), ...p.avoid.map(o => o.name), p.printer.name]
+  // a name is masked as typed and as shown in the other language
+  const names = [p.name, ...p.devices.flatMap(d => [d.name, ...d.ports.map(o => o.name)]), ...p.cables.map(c => c.name), ...p.obstacles.map(o => o.name), ...p.desk.cutouts.map(o => o.name), ...p.avoid.map(o => o.name), p.printer.name].flatMap(n => [n, plName(n)])
     // the same spacing on both sides, or a name with a double space would slip through
     .map(tidy)
     .filter(n => n.length > 1 && !presets.test(n)).sort((a, b) => b.length - a.length);
@@ -36,16 +42,16 @@ function mask(text: string): string {
 /** The visible text of a control, without the options of lists inside it. */
 function textOf(el: Element): string {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out: string[] = [];
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('select')) out.push(n.textContent ?? '');
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement?.closest('select')) out.push(english(n.textContent ?? ''));
   return tidy(out.join(' '));
 }
 function labelOf(el: Element): string {
   // previous desks carry the name of a desk that is not open, which the mask does not know
   if (el.matches('.kept')) return 'Previous desk';
   const aria = el.getAttribute('aria-label');
-  if (aria) return mask(aria);
+  if (aria) return mask(english(aria));
   if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) { const l = el.labels?.[0]; return l ? mask(textOf(l)) : el.tagName.toLowerCase(); }
-  return mask(textOf(el) || el.getAttribute('title') || el.tagName.toLowerCase());
+  return mask(textOf(el) || english(el.getAttribute('title') ?? '') || el.tagName.toLowerCase());
 }
 const AREAS: [string, string][] = [['dialog', 'dialog'], ['.pop', 'project menu'], ['.toast', 'message'], ['header', 'header'], ['.tabbar', 'stages'], ['.foot', 'bottom buttons'], ['aside', 'side panel'], ['.ph-panel', 'side panel'], ['main', 'main view']];
 
@@ -88,7 +94,7 @@ export function startTracking(): void {
       if (sol) track('layout_computed', { ...size, parts: sol.metrics.parts, unrouted: sol.failed.length, errors: sol.issues.filter(i => i.level === 'error').length });
       else track('layout_failed', size);
     }
-    if (s.msg !== o.msg && s.msg?.startsWith('The calculation')) track('app_error', { message: mask(s.msg) });
+    if (s.msg !== o.msg && s.msg && pick(s.msg, 'en').startsWith('The calculation')) track('app_error', { message: mask(pick(s.msg, 'en')) });
   });
   let errors = 0;
   const failed = (m: unknown) => { if (errors++ < 5) track('app_error', { message: mask(String(m)) }); };

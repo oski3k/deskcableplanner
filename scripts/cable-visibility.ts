@@ -1,5 +1,6 @@
 /** How much cable is visible: vite-node scripts/cable-visibility.ts [from] [to] [strict|mixed|tied]. Without numbers it checks the example, and tidy, shortest, bends, filament or easy selects a single goal.
  * Computed from route geometry alone: sideways runs over the desktop, loose stretches under it, cables outside channels and anything that sticks out past the desk outline. */
+import { inLang } from '../src/i18n/lang';
 import { creatorProject } from '../src/data/sample';
 import { buildGrid, notchRect } from '../src/engine/grid';
 import { cableShapes } from '../src/engine/paths';
@@ -29,7 +30,7 @@ if (full) for (const preference of goals.length ? goals : GOALS) {
   for (const s of res.solutions) {
     const l = look(pr, s); console.log(`\n== ${preference} ${s.id} W${s.width} ok=${s.ok} ${Date.now() - t0} ms, cables ${s.routes.length}/${pr.cables.length}, check: ${validate(pr, s, multiboard).length}, channel ${sum(l, 'chan')}, on the desktop ${sum(l, 'top')}, loose ${sum(l, 'open')}, length ${sum(l, 'len')}`);
     for (const r of l) console.log(`  ${r.id.padEnd(4)}${r.name.padEnd(28)}${r.why.padEnd(8)} desktop ${String(R(r.top)).padStart(5)}  loose ${String(R(r.open)).padStart(5)}  channel ${String(R(r.chan)).padStart(5)}  total ${String(R(r.len)).padStart(5)}${r.out > 1 ? `  STICKS OUT ${R(r.out)}` : ''}`);
-    for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'side-exit', 'cut'].includes(i.code)) console.log(`  [${i.level}] ${i.code}: ${i.text}`);
+    for (const i of s.issues) if (i.level !== 'info' || ['on-desk', 'side-exit', 'cut'].includes(i.code)) console.log(`  [${i.level}] ${i.code}: ${inLang(i.text)}`);
   }
 } else {
   const make = args.includes('tied') ? tiedProject : args.includes('mixed') ? mixedProject : args.includes('strict') ? strictProject : randomProject, why: Record<string, number> = {}, bad: string[] = []; let all: Row[] = [], want = 0, wrong = 0;

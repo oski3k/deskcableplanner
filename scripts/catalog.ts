@@ -1,4 +1,5 @@
 /** Generates docs/part-catalog.md from the system pack, so that the document never drifts from the app. */
+import { inLang } from '../src/i18n/lang';
 import { writeFileSync } from 'node:fs';
 import { DEFAULT_SYSTEM, getSystem } from '../src/systems';
 
@@ -8,9 +9,9 @@ for (const g of [...new Set(p.catalog.map(e => e.group))]) {
   o.push(`## ${g}`, '');
   for (const e of p.catalog.filter(x => x.group === g)) {
     const s = p.sources[e.source];
-    o.push(`### ${e.name}`, '', `- Status: ${U[e.use]}`, `- Author and licence: ${s.author}, ${s.licence}`, `- Source: ${s.title}`, `- Lengths and sizes: ${e.lengths}`, `- Capacity: ${e.capacity}`, `- Mounting: ${e.mounting}`, `- Printing: ${e.printing}`, ...(e.note ? [`- Note: ${e.note}`] : []), '');
+    o.push(`### ${e.name}`, '', `- Status: ${U[e.use]}`, `- Author and licence: ${inLang(s.author)}, ${inLang(s.licence)}`, `- Source: ${s.title}`, `- Lengths and sizes: ${e.lengths}`, `- Capacity: ${e.capacity}`, `- Mounting: ${e.mounting}`, `- Printing: ${e.printing}`, ...(e.note ? [`- Note: ${e.note}`] : []), '');
     if (e.dims.length) o.push('| Dimension | Value | Certainty | Source | Note |', '|---|---|---|---|---|', ...e.dims.map(({ label, dim }) => `| ${label} | ${dim.v} | ${C[dim.c]} | ${dim.src === 'own' ? 'Desk Cable Planner' : p.sources[dim.src]?.title ?? dim.src} | ${dim.note ?? ''} |`), '');
   }
 }
-o.push('## Sources', '', ...Object.values(p.sources).filter(s => s.url).map(s => `- [${s.title}](${s.url}): ${s.author}, ${s.licence}`), '');
+o.push('## Sources', '', ...Object.values(p.sources).filter(s => s.url).map(s => `- [${s.title}](${s.url}): ${inLang(s.author)}, ${inLang(s.licence)}`), '');
 writeFileSync('docs/part-catalog.md', o.join('\n')); console.log(`docs/part-catalog.md: ${p.catalog.length} parts`);

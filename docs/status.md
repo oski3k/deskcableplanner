@@ -1,6 +1,6 @@
 # Project status
 
-As of 2026-12-26. What works, what is assumed and what is left.
+As of 2026-12-30. What works, what is assumed and what is left.
 
 ## Name and addresses
 
@@ -12,6 +12,14 @@ As of 2026-12-26. What works, what is assumed and what is left.
 
 After improvement series 2 (2025-12-25) all tests pass, including the random, mixed, strict and tied suites. On a busy computer `mixed-0` and `mixed-2` exceed their 240 s limit.
 The run and the deferred items are in the [improvement log](improvement-log/series-2.md).
+
+## Languages
+
+- The app is in English and Polish. The switch is in the top right corner: two codes, PL and EN, with a line that slides under the chosen one. On a phone the working header has no room for it, so the choice is in the Project menu.
+- A Polish browser starts in Polish, any other in English. The choice is remembered on the device.
+- Names are stored in English, so a project or link opens in the language of whoever reads it. Names the user typed stay as typed.
+- The print and the CSV file are in the language on the screen. Exact part names and generator settings stay English, as on the pages they come from.
+- `index.html` and the metadata for search engines are in English only; there is no separate Polish address.
 
 ## Step-by-step guidance
 
