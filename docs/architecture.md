@@ -46,7 +46,7 @@ This is a heuristic, so the app says “best layout found”.
 
 - **Our own algorithm.** Off-the-shelf routing libraries know nothing about bend radius, channel fill or real parts. The same data always gives the same result.
 - **A separate validator.** It checks the finished result from scratch: cells, joints, mounts and fill. It shares only the formulas for bend, fill limit and cable compatibility with the engine, so it cannot detect a mistake in a formula itself.
-- **No server.** There is no account and no cost, and a project never leaves the computer unless the user shares it.
+- **No server.** There is no account and no cost, and a project never leaves the computer unless the user shares it. Messages from “Share an idea” (`src/state/feedback.ts`, `src/ui/Feedback.tsx`) go straight from the browser to Web3Forms, which emails them to the author; the desk is attached only when the user ticks it.
 
 ## Risks
 

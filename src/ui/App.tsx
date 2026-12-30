@@ -5,6 +5,7 @@ import { grab, paste, type Clip } from '../data/copy';
 import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
 import { encodeProject, LIMIT, readProject } from '../state/io';
+import { useFeedback } from '../state/feedback';
 import { unreadable, type Kept } from '../state/shelf';
 import { earlier, KEPT, leftOut, openSample, reopen, settle, signature, openCreator, useSolution, useStale, useStore, type StepId, type Warn } from '../state/store';
 import { getSystem } from '../systems';
@@ -12,6 +13,7 @@ import { CablesStep as CablesPanel } from './Cables';
 import { Pills } from './fields';
 import { useUnits } from './units';
 import { Credit } from './Credit';
+import { Feedback } from './Feedback';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
@@ -33,7 +35,8 @@ function About({ close }: { close: () => void }) {
     <h3>Before you trust the result</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{n}</li>)}<li>Print the parts under “Print these first” in the part list before the rest, and check the fit.</li></ul>
     <p className="note">Made by oski3k. The code is open on <a href={BRAND.github} target="_blank" rel="noreferrer">GitHub</a>, you can say hi on <a href={BRAND.instagram} target="_blank" rel="noreferrer">Instagram</a>, and see more work in the <a href={BRAND.portfolio} target="_blank" rel="noreferrer">portfolio</a>.</p>
     <p className="note">Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.</p>
-    <p className="note">Google Analytics counts visits, clicks and how far people get. Names you type and your project are not sent.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
+    <p className="note">Google Analytics counts visits, clicks and how far people get. Names you type and your project are not sent.</p>
+    <p className="note">“Share an idea” sends what you write to the author by email through Web3Forms. Your desk goes with it only if you attach it.</p><button className="primary" onClick={() => ref.current?.close()}>Close</button></div></dialog>;
 }
 const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
 function Menu({ print, about }: { print: () => void; about: () => void }) {
@@ -52,7 +55,7 @@ function Menu({ print, about }: { print: () => void; about: () => void }) {
     <button onClick={act(() => saveProject(pr))}>Save project</button><button onClick={act(() => file.current?.click())}>Load project</button><button onClick={act(() => void share())}>Copy link</button><hr />
     <button disabled={!ready} onClick={act(() => csv(sol!))}>Download part list (CSV)</button><button disabled={!ready} onClick={act(print)}>Print list and instructions</button><hr />
     <div className="opts"><Pills label="Units" value={unit} set={v => set({ unit: v })} options={[['mm', 'mm'], ['in', 'inches']]} /></div>
-    <button onClick={act(about)}>About and licences</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
+    <button onClick={act(() => useFeedback.getState().open())}>Share an idea</button><button onClick={act(about)}>About and licences</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
 }
 /** Three phases with steps inside them. The header shows only the phases, and the steps of the current phase are above the content. */
 const PHASES: { name: string; steps: [StepId, string][] }[] = [
@@ -178,6 +181,6 @@ export default function App() {
     </>}
     {s.msg ? <div className="toast" role="status">{s.msg}<button className="icon" aria-label="Close" onClick={() => set({ msg: null })}><Icon n="close" /></button></div>
       : paper ? <div className="toast" role="status">Preparing pictures for print<span className="mono">{Math.round(paper.k * 100)}%</span><button className="act" onClick={() => setJob(null)}>Cancel</button></div> : s.warn && <Warning warn={s.warn} />}
-    {about && <About close={() => setAbout(false)} />}
+    {about && <About close={() => setAbout(false)} />}<Feedback />
   </div>{paper && createPortal(<PrintSheet sol={paper.sol} step={k => setJob(j => j && { ...j, k })} fail={() => { setJob(null); set({ msg: 'The print could not be prepared. Please try again.' }); }} />, document.body)}</>;
 }

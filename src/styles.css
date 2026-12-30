@@ -25,7 +25,6 @@ h3 { font-size: 14px; font-weight: 600; }
 .ico { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .logo { flex: none; } .logo path { fill: none; stroke: var(--ink); stroke-width: 3.8; stroke-linecap: round; stroke-linejoin: round; } .logo .pin { stroke: #d8381c; stroke-width: 2; } .logo .cord { stroke: #d8381c; stroke-width: 2.6; } .logo .plug { fill: #d8381c; stroke: none; }
 .note { font-size: 14px; color: var(--soft); }
-.legal { font-size: 13px; color: var(--soft); }
 
 /* buttons */
 .primary, .second { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: var(--r); font-weight: 500; white-space: nowrap; transition: background var(--t1), border-color var(--t1), transform var(--t1) var(--ease); }
@@ -64,8 +63,8 @@ h1:focus { outline: none; } nav.sub { flex: none; display: flex; gap: 6px; } .su
 /* fields */
 .grid2, .grid3 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; } .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 .field { display: grid; gap: 4px; min-width: 0; } .field label, .lab { font-size: 14px; color: var(--soft); }
-.field input:is(:not([type]), [type=search]), .field select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; transition: border-color var(--t1); }
-.field input:is(:not([type]), [type=search]):hover, .field select:hover { border-color: var(--off); } .field input:is(:not([type]), [type=search]):focus, .field select:focus { border-color: var(--ink); outline: 1px solid var(--ink); }
+.field :is(input:is(:not([type]), [type=search], [type=email]), textarea), .field select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r); background: #fff; transition: border-color var(--t1); }
+.field :is(input:is(:not([type]), [type=search], [type=email]), textarea):hover, .field select:hover { border-color: var(--off); } .field :is(input:is(:not([type]), [type=search], [type=email]), textarea):focus, .field select:focus { border-color: var(--ink); outline: 1px solid var(--ink); }
 .field-note { font-size: 13px; line-height: 1.3; color: var(--red); } .field-note:empty { position: absolute; } :is(.grid2, .grid3):has(.field-note:not(:empty)) { align-items: start; }
 .inp, .sel { position: relative; display: block; min-width: 0; } .num input { font-family: var(--mono); font-variant-numeric: tabular-nums; padding-right: 38px !important; } .inp i { position: absolute; right: 12px; top: 0; line-height: 44px; font-style: normal; font-size: 14px; color: var(--soft); pointer-events: none; }
 .grid3 .num input { padding: 0 32px 0 9px !important; } .grid3 .inp i { right: 8px; font-size: 13px; }
@@ -191,9 +190,8 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: min(86dvh, 820px); p
 }
 
 /* stopka z autorem: dwa gniazda i kabel między nimi */
-.credit { display: flex; flex-direction: column; gap: 8px; }
+.credit { display: flex; flex-direction: column; gap: 12px; } .credit > .second { width: 100%; min-height: 48px; }
 .credit-row { display: grid; grid-template-columns: auto minmax(8px, 1fr) auto minmax(8px, 1fr) auto; align-items: center; gap: 2px; font-size: 13px; color: var(--soft); }
-.credit .legal b { color: var(--ink); font-weight: 500; }
 .plug { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; white-space: nowrap; color: var(--soft); text-decoration: none; transition: color var(--t1), border-color var(--t1), transform var(--t2) var(--ease); }
 .plug:hover, .plug:focus-visible { color: var(--ink); border-color: var(--ink); transform: translateY(-1px); }
 .brandmark { width: 16px; height: 16px; flex: none; fill: currentColor; } .brandmark.ig { fill: none; stroke: currentColor; stroke-width: 1.9; } .brandmark.ig .dot { fill: currentColor; stroke: none; }
@@ -201,4 +199,8 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: min(86dvh, 820px); p
 .credit-row:has(.plug:hover) .cord path, .credit-row:has(.plug:focus-visible) .cord path { stroke: #d8381c; animation: flow .6s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -6; } }
 @media (prefers-reduced-motion: reduce) { .credit-row .cord path { animation: none !important; } .plug:hover { transform: none; } }
-@media (max-width: 759px) { .plug { min-height: 44px; } }
+@media (max-width: 759px) { .plug { min-height: 44px; } } @media (min-width: 760px) and (max-width: 1240px) { .plug { gap: 5px; padding: 0 7px 0 6px; } .credit-row { gap: 1px; } }
+
+/* sharing an idea */
+.feedback, .feedback fieldset { justify-items: stretch; } .feedback fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; } .feedback .field textarea { display: block; min-height: 120px; padding: 10px 12px; font: inherit; color: inherit; resize: vertical; } .feedback-end { display: flex; gap: 8px; }
+@media (max-width: 759px) { .feedback { padding: 24px 20px; } .feedback .seg button, .feedback .check { min-height: 44px; } }

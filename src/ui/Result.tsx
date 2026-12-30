@@ -17,6 +17,7 @@ import { AutoPlace, isBrick, LengthPick, PlaceBox, placeInfo } from './Place';
 import { PartDraw } from './PartDraw';
 import { PlateDraw } from './PlateDraw';
 import { cableNeed, cableType, plainNote, settingsOf, shopping, trial, type Want } from './shopping';
+import { useFeedback } from '../state/feedback';
 import { Fact, Head, Issues, Item, SwapButton } from './Steps';
 import { GetLink, partLinks } from './GetLink';
 import { BundleBox, ChannelChoice } from './Wire';
@@ -88,7 +89,7 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   // a device under the desktop or a cable picked in the drawing opens its list
   useEffect(() => { if (sel?.t === 'device') setPlace(true); if (sel?.t === 'cable') setCables(true); }, [sel]);
   if (running || !result || stale) return <Waiting title="Layout" />;
-  if (!sol) return <><Head title="No layout found" /><Issues list={result.issues} /></>;
+  if (!sol) return <><Head title="No layout found" /><Issues list={result.issues} /><div><button className="second" onClick={() => useFeedback.getState().open('problem')}>Report this problem</button></div></>;
   const m = sol.metrics, issues = issuesOf(sol), warns = issues.filter(i => i.level === 'warn'), infos = issues.filter(i => i.level === 'info'), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (n === 1 ? 'The cable has a route.' : `All ${n} ${gaps(pr).length ? 'cables you added' : 'cables'} have a route.`) : sol.failed.length ? `Cables without a route: ${sol.failed.length} of ${pr.cables.length}.` : 'This layout needs the fixes described below.';
   const shown = part && <div className="picked"><b>{part.info.name}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><GetLink row={part} pack={getSystem(pr.system)} sol={sol} copyable={false} /><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>See in the part list</button></div>;
