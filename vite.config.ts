@@ -12,7 +12,7 @@ const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebA
 const head = { name: 'brand-head', transformIndexHtml: (h: string) => h.replaceAll('%JSONLD%', jsonLd).replaceAll('%TITLE%', BRAND.title).replaceAll('%DESCRIPTION%', BRAND.description).replaceAll('%URL%', BRAND.url).replaceAll('%NAME%', BRAND.name) };
 
 export default defineConfig(({ command }) => ({
-  define: command === 'build' ? { __ENGINE__: JSON.stringify(engine()) } : {},
+  define: { __VERSION__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local'), ...(command === 'build' ? { __ENGINE__: JSON.stringify(engine()) } : {}) },
   base: './',
   plugins: [react(), head],
   worker: { format: 'es' },

@@ -21,6 +21,10 @@ The run and the deferred items are in the [improvement log](improvement-log/seri
 - The print and the CSV file are in the language on the screen. Exact part names and generator settings stay English, as on the pages they come from.
 - `index.html` and the metadata for search engines are in English only; there is no separate Polish address.
 
+## Feedback
+
+- “Share an idea” is in the Project menu and the footer; “Report this problem” is on the “No layout found” and crash screens. Messages go through Web3Forms (public access key in `src/state/feedback.ts`) to the author's inbox. There is no captcha, so spam relies on the filter of Web3Forms.
+
 ## Step-by-step guidance
 
 - The header has three phases (a bottom bar on phones): Your desk (Devices, Cables, Underside), Layout, and Print and build (Parts, Assembly). The steps of the current phase form a bar above the content, and returning to a phase opens the step viewed last. Layout and Print and build stay disabled until there is a cable. The panel ends with “Back” and a single “Next” button, with a reason next to it when it is disabled.

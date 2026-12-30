@@ -5,6 +5,7 @@ import { grab, paste, type Clip } from '../data/copy';
 import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
 import { encodeProject, LIMIT, readProject } from '../state/io';
+import { useFeedback } from '../state/feedback';
 import { unreadable, type Kept } from '../state/shelf';
 import { earlier, KEPT, leftOut, openSample, reopen, settle, signature, openCreator, useSolution, useStale, useStore, type StepId, type Warn } from '../state/store';
 import { getSystem } from '../systems';
@@ -13,6 +14,7 @@ import { Pills, useName } from './fields';
 import { LangPills, LangSwitch } from './LangSwitch';
 import { useUnits } from './units';
 import { Credit } from './Credit';
+import { Feedback } from './Feedback';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
 import PrintSheet from './PrintSheet';
@@ -38,7 +40,8 @@ function About({ close }: { close: () => void }) {
     <h3>{tr('Before you trust the result', 'Zanim zaufasz wynikowi')}</h3><ul>{pack.plannerNotes.map((n, i) => <li key={i}>{inLang(n)}</li>)}<li>{tr('Print the parts under “Print these first” in the part list before the rest, and check the fit.', 'Zacznij od części z listy „Wydrukuj najpierw” i sprawdź, czy do siebie pasują.')}</li></ul>
     <p className="note">{tr('Made by oski3k. The code is open on ', 'Autor: oski3k. Kod jest otwarty na ')}<a href={BRAND.github} target="_blank" rel="noreferrer">{tr('GitHub', 'GitHubie')}</a>{tr(', you can say hi on ', ', przywitać się możesz na ')}<a href={BRAND.instagram} target="_blank" rel="noreferrer">{tr('Instagram', 'Instagramie')}</a>{tr(', and see more work in the ', ', a więcej prac znajdziesz w ')}<a href={BRAND.portfolio} target="_blank" rel="noreferrer">portfolio</a>.</p>
     <p className="note">{tr('Your project stays in this browser. A share link holds the whole project in its address and does not send it to a server.', 'Projekt zostaje w tej przeglądarce. Link do udostępnienia zawiera cały projekt w adresie i nie wysyła go na serwer.')}</p>
-    <p className="note">{tr('Google Analytics counts visits, clicks and how far people get. Names you type and your project are not sent.', 'Google Analytics zlicza wizyty, kliknięcia i to, do którego kroku dochodzą użytkownicy. Wpisane nazwy i projekt nie są wysyłane.')}</p><button className="primary" onClick={() => ref.current?.close()}>{tr('Close', 'Zamknij')}</button></div></dialog>;
+    <p className="note">{tr('Google Analytics counts visits, clicks and how far people get. Names you type and your project are not sent.', 'Google Analytics zlicza wizyty, kliknięcia i to, do którego kroku dochodzą użytkownicy. Wpisane nazwy i projekt nie są wysyłane.')}</p>
+    <p className="note">{tr('“Share an idea” sends what you write to the author by email through Web3Forms. Your desk goes with it only if you attach it.', '„Podziel się pomysłem” wysyła to, co napiszesz, e-mailem do autora przez Web3Forms. Biurko trafia do wiadomości tylko wtedy, gdy je dołączysz.')}</p><button className="primary" onClick={() => ref.current?.close()}>{tr('Close', 'Zamknij')}</button></div></dialog>;
 }
 const saveBroken = () => save(`damaged.${BRAND.fileExt}`, unreadable() ?? '', 'application/json');
 function Menu({ print, about, lang }: { print: () => void; about: () => void; /** the header has no room for the language */ lang: boolean }) {
@@ -57,7 +60,7 @@ function Menu({ print, about, lang }: { print: () => void; about: () => void; /*
     <button onClick={act(() => saveProject(pr))}>{tr('Save project', 'Zapisz projekt')}</button><button onClick={act(() => file.current?.click())}>{tr('Load project', 'Wczytaj projekt')}</button><button onClick={act(() => void share())}>{tr('Copy link', 'Kopiuj link')}</button><hr />
     <button disabled={!ready} onClick={act(() => csv(sol!))}>{tr('Download part list (CSV)', 'Pobierz listę części (CSV)')}</button><button disabled={!ready} onClick={act(print)}>{tr('Print list and instructions', 'Drukuj listę i instrukcję')}</button><hr />
     <div className="opts"><Pills label={tr('Units', 'Jednostki')} value={unit} set={v => set({ unit: v })} options={[['mm', 'mm'], ['in', tr('inches', 'cale')]]} />{lang && <LangPills />}</div>
-    <button onClick={act(about)}>{tr('About and licences', 'O programie i licencje')}</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
+    <button onClick={act(() => useFeedback.getState().open())}>{tr('Share an idea', 'Podziel się pomysłem')}</button><button onClick={act(about)}>{tr('About and licences', 'O programie i licencje')}</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
 }
 /** Three phases with steps inside them. The header shows only the phases, and the steps of the current phase are above the content. */
 const PHASES: { name: string; steps: [StepId, string][] }[] = [
@@ -184,6 +187,6 @@ export default function App() {
     </>}
     {s.msg ? <div className="toast" role="status">{inLang(s.msg)}<button className="icon" aria-label={tr('Close', 'Zamknij')} onClick={() => set({ msg: null })}><Icon n="close" /></button></div>
       : paper ? <div className="toast" role="status">{tr('Preparing pictures for print', 'Przygotowuję rysunki do druku')}<span className="mono">{Math.round(paper.k * 100)}%</span><button className="act" onClick={() => setJob(null)}>{tr('Cancel', 'Anuluj')}</button></div> : s.warn && <Warning warn={s.warn} />}
-    {about && <About close={() => setAbout(false)} />}
+    {about && <About close={() => setAbout(false)} />}<Feedback />
   </div>{paper && createPortal(<PrintSheet sol={paper.sol} step={k => setJob(j => j && { ...j, k })} fail={() => { setJob(null); set({ msg: both('The print could not be prepared. Please try again.', 'Nie udało się przygotować wydruku. Spróbuj ponownie.') }); }} />, document.body)}</>;
 }

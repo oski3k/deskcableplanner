@@ -17,6 +17,7 @@ import { AutoPlace, isBrick, LengthPick, PlaceBox, placeInfo } from './Place';
 import { PartDraw } from './PartDraw';
 import { PlateDraw } from './PlateDraw';
 import { cableNeed, cableType, plainNote, settingsOf, shopping, trial, type Want } from './shopping';
+import { useFeedback } from '../state/feedback';
 import { Fact, Head, Issues, Item, SwapButton } from './Steps';
 import { GetLink, partLinks } from './GetLink';
 import { pick } from '../i18n/both';
@@ -91,7 +92,7 @@ export function LayoutPanel({ narrow = false }: { narrow?: boolean }) {
   // a device under the desktop or a cable picked in the drawing opens its list
   useEffect(() => { if (sel?.t === 'device') setPlace(true); if (sel?.t === 'cable') setCables(true); }, [sel]);
   if (running || !result || stale) return <Waiting title={tr('Layout', 'Układ')} />;
-  if (!sol) return <><Head title={tr('No layout found', 'Nie znaleziono układu')} /><Issues list={result.issues} /></>;
+  if (!sol) return <><Head title={tr('No layout found', 'Nie znaleziono układu')} /><Issues list={result.issues} /><div><button className="second" onClick={() => useFeedback.getState().open('problem')}>{tr('Report this problem', 'Zgłoś ten problem')}</button></div></>;
   const m = sol.metrics, issues = issuesOf(sol), warns = issues.filter(i => i.level === 'warn'), infos = issues.filter(i => i.level === 'info'), n = sol.routes.length, part = sel?.t === 'parts' ? sol.bom.find(r => (sel.key ? r.key === sel.key : sel.ids.some(i => r.ids.includes(i)))) : null;
   const said = sol.ok ? (n === 1 ? tr('The cable has a route.', 'Kabel ma trasę.') : tr(`All ${n} ${gaps(pr).length ? 'cables you added' : 'cables'} have a route.`, `Wszystkie ${gaps(pr).length ? 'dodane kable' : 'kable'} mają trasę (${n}).`)) : sol.failed.length ? tr(`Cables without a route: ${sol.failed.length} of ${pr.cables.length}.`, `Kable bez trasy: ${sol.failed.length} z ${pr.cables.length}.`) : tr('This layout needs the fixes described below.', 'Ten układ wymaga poprawek opisanych poniżej.');
   const shown = part && <div className="picked"><b>{inLang(part.info.name)}</b><span>{sel?.t === 'parts' && sel.ids.length === 1 ? sel.ids[0] : `${part.qty}×`}</span><GetLink row={part} pack={getSystem(pr.system)} sol={sol} copyable={false} /><button className="link" onClick={() => set({ step: 'parts', sel: { t: 'parts', ids: part.ids, key: part.key } })}>{tr('See in the part list', 'Pokaż na liście części')}</button></div>;
