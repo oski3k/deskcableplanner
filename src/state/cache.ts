@@ -29,6 +29,11 @@ async function find(sig: string) {
 export function recall(sig: string): Promise<SolveResult | null> | null {
   if (!on()) return null; return Promise.race([find(sig).catch(() => null), new Promise<null>(ok => setTimeout(() => ok(null), WAIT))]);
 }
+/** The example, computed while the app was being built, so it opens at once. null: a dev build, where a change in the algorithm should be visible. */
+export function readyExample(): Promise<SolveResult | null> | null {
+  if (!engine()) return null;
+  return Promise.race([import('virtual:example').then(m => m.default as SolveResult | null).catch(() => null), new Promise<null>(ok => setTimeout(() => ok(null), 5000))]);
+}
 /** Removes a remembered layout, for example one that could not be drawn. */
 export async function forget(sig: string): Promise<void> {
   if (!on()) return; try { const db = await open(); try { await ask(db.transaction(STORE, 'readwrite').objectStore(STORE).delete(idOf(sig))); } finally { db.close(); } } catch { /* nothing to remove */ }

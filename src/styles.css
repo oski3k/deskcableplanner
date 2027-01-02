@@ -211,3 +211,30 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: min(86dvh, 820px); p
 /* sharing an idea */
 .feedback, .feedback fieldset { justify-items: stretch; } .feedback fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; } .feedback .field textarea { display: block; min-height: 120px; padding: 10px 12px; font: inherit; color: inherit; resize: vertical; } .feedback-end { display: flex; gap: 8px; }
 @media (max-width: 759px) { .feedback { padding: 24px 20px; } .feedback .seg button, .feedback .check { min-height: 44px; } }
+
+/* the finished example on the welcome screen */
+.hero { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 4px; padding: 8px 40px 32px 8px; text-align: center; }
+.hero img { width: 100%; height: 100%; min-height: 0; object-fit: contain; animation: hero 1.1s var(--ease) both; transition: transform .6s var(--ease); } .hero:hover img { transform: scale(1.012); }
+.hero span { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--soft); transition: color var(--t1); animation: fade .5s .7s both; } .hero:hover span { color: var(--ink); } .hero .ico { transition: transform var(--t2) var(--ease); } .hero:hover .ico { transform: translateX(3px); }
+@keyframes hero { from { opacity: 0; transform: translateY(18px) scale(.97); clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.phone .hero { position: relative; inset: auto; flex: 0 0 38%; padding: 0; gap: 0; overflow: hidden; } .phone .hero img { object-fit: cover; object-position: 12% 22%; } .phone .hero span { position: absolute; right: 12px; bottom: 8px; min-height: 36px; padding: 0 8px 0 12px; border-radius: 18px; background: var(--bg); color: var(--ink); font-size: 14px; }
+
+/* guided tour: a light over the real interface, a card, and a cable that plugs the card into what it talks about */
+.tour { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
+.tour-veil { position: absolute; inset: 0; background: rgba(28, 26, 22, .56); pointer-events: auto; animation: fade var(--t3); }
+.tour-ring { position: absolute; left: 0; top: 0; border-radius: 12px; box-shadow: 0 0 0 2px #fff, 0 0 44px rgba(255, 255, 255, .28); }
+.tour-cord { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; } .tour-cord > path { stroke: #d8381c; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; } .tour-cord g { fill: #d8381c; } .tour-cord .pins { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+.tour-card { position: absolute; left: 0; top: 0; width: 372px; max-width: calc(100vw - 32px); padding: 14px 24px 22px; border-radius: 14px; background: #fff; box-shadow: 0 30px 80px -20px rgba(20, 16, 10, .6); pointer-events: auto; animation: fade var(--t3); will-change: transform; }
+.tour-top { display: flex; align-items: center; gap: 20px; margin-right: -12px; } .tour-top .icon { flex: none; }
+.tour-way { --c: #d8381c; position: relative; flex: 1; display: flex; justify-content: space-between; align-items: center; height: 14px; } .tour-way::before, .tour-way b { content: ''; position: absolute; left: 5px; right: 5px; top: 5.5px; height: 3px; border-radius: 2px; background: var(--line); } .tour-way b { background: var(--c); transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .6s var(--ease); }
+.tour-way i { position: relative; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px var(--edge); transition: box-shadow .3s .25s, transform .4s var(--ease) .25s; } .tour-way .ok { box-shadow: inset 0 0 0 5px var(--c); } .tour-way .now { box-shadow: inset 0 0 0 3px var(--c); transform: scale(1.4); }
+.tour-body { display: grid; gap: 8px; margin: 10px 0 20px; } .tour-body > * { animation: rise .45s var(--ease) both; } .tour-body > p { animation-delay: .07s; color: var(--soft); text-wrap: pretty; } .tour-body h2 { display: flex; align-items: center; gap: 8px; font-size: 22px; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; outline: none; }
+.tour-body .ico-ok { stroke: #d8381c; stroke-width: 2.5; stroke-dasharray: 1; animation: tick .5s .15s var(--ease) both; } @keyframes tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.tour-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; } .tour-foot .second { align-self: auto; } .tour-foot .quiet { margin-left: -10px; } .tour-foot .primary, .tour-foot .second { padding: 0 16px; }
+.tour-hand { position: absolute; left: 0; top: 0; } .tour-hand > div { position: relative; width: 0; height: 0; animation: fade .3s .9s both; } .tour-hand svg { position: absolute; left: -6px; top: -4px; fill: var(--ink); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .3)); } .tour-hand i { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: rgba(216, 56, 28, .28); border: 2px solid #d8381c; }
+.tour-hand .drag { animation: fade .3s .9s both, drag 2.8s 1s var(--ease) infinite; } .tour-hand .drag i { animation: hold 2.8s 1s infinite both; } .tour-hand .click svg { animation: press 1.9s 1s var(--ease) infinite; } .tour-hand .click i { animation: ping 1.9s 1s infinite both; }
+@keyframes drag { 0%, 12% { transform: translateX(-70px); } 62%, 78% { transform: translateX(70px); } 100% { transform: translateX(-70px); } } @keyframes hold { 0%, 4%, 74%, 100% { opacity: 0; transform: scale(.4); } 12%, 66% { opacity: 1; transform: scale(.8); } }
+@keyframes press { 0%, 20%, 55%, 100% { transform: translate(7px, 8px); } 36%, 42% { transform: none; } } @keyframes ping { 0%, 36% { opacity: 0; transform: scale(.25); } 42% { opacity: 1; } 85%, 100% { opacity: 0; transform: scale(1.5); } }
+@media (max-width: 759px) { .tour-card { width: calc(100vw - 32px); padding: 8px 18px 16px; } .tour-body { margin: 4px 0 14px; } .tour-body h2 { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .tour-hand { display: none; } }
+@media print { .tour { display: none; } }

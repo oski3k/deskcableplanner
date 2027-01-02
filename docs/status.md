@@ -183,9 +183,17 @@ Desktop, a 1024 px tablet, a 390 px phone, printing to PDF, millimetres and inch
 - A loose coil is drawn as a circle with a radius no smaller than the allowed bend of the cable. Its strap is indicative and not on the list of prints.
 - “Best layout found” is the best of many attempts, not proof that no better one exists.
 
+## First visit
+
+- The welcome screen shows `src/assets/example.webp`, a picture of the example, and links show `public/preview.jpg` (1200 × 630). Both are screenshots of the app's own 3D view of the example. After a visible change of the example or of the models make new ones: open the example, choose 3D, and capture the drawing at double density on the page background.
+- The layout of the example is computed during the build (`scripts/ready-example.ts`, the plugin in `vite.config.ts`) and loaded as its own file, so it opens at once. It adds about 7 s to the build. In dev mode the example is computed as usual.
+- The guided tour (`src/ui/Tour.tsx`, `src/state/tour.ts`, geometry in `src/ui/tourPlace.ts`) starts once, over the first finished layout, unless parts are already ticked. “Show the tour” in the Project menu repeats it. It lights up real controls, which work during the tour.
+
 ## Analytics
 
 - `src/state/tracking.ts` sends to Google Analytics: `reached_intro`, `reached_devices` … `reached_assembly` (once per visit, the funnel), `step_view`, `ui_click` (`label`, `area`, `step_name`, `link`), `device_added`, `cable_added`, `drawing_used`, `layout_computed`, `layout_failed`, `left_page` (`step_name`, `furthest`), `app_error`, `app_crash` and named actions such as `share_link_copied`, `csv_downloaded`, `print_clicked` and `assembly_finished`.
+- The tour adds `tour_started` (`asked`: yes or no), `tour_finished` and `tour_skipped` (`tour_step`: the stop it ended on).
+- `device_added` is sent once per click; `came_with` counts the devices added along with it, such as a laptop's charger. Before 2 January 2027 such clicks were not counted at all.
 - To see the parameters in reports, register them as event-scoped custom dimensions in GA (Admin, Custom definitions).
 - Names typed by the user are masked and field values are never read. There is no cookie consent banner.
 

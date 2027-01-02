@@ -6,7 +6,7 @@ import { isOldTick, isStep, layoutPrint } from '../engine/imprint';
 import { wired } from '../engine/outlets';
 import type { WorkerOut } from '../engine/worker';
 import type { Device, Lock, Project, Solution, SolveResult } from '../engine/types';
-import { forget, recall, remember } from './cache';
+import { forget, readyExample, recall, remember } from './cache';
 import { decodeProject, readProject } from './io';
 import { firstLang, setLang } from '../i18n/lang';
 import type { Lang } from '../i18n/both';
@@ -104,7 +104,7 @@ export const useStore = create<State>((set, get) => ({
       worker.onerror = () => { stop(); set({ running: false, msg: both('The calculation could not start. Reload the page.', 'Nie udało się uruchomić obliczeń. Odśwież stronę.') }); };
       worker.postMessage(p);
     };
-    const old = recall(savedAs(p)); if (!old) count(); else void old.then(r => { if (job === turn) { if (r) done(r); else count(); } });
+    const key = savedAs(p), old = (key === savedAs(sampleProject()) && readyExample()) || recall(key); if (!old) count(); else void old.then(r => { if (job === turn) { if (r) done(r); else count(); } });
   },
   cancel() { turn++; worker?.terminate(); worker = null; if (get().running) set({ running: false }); },
   choose(i) {

@@ -15,6 +15,9 @@ import { Pills, useName } from './fields';
 import { LangPills, LangSwitch } from './LangSwitch';
 import { useUnits } from './units';
 import { Credit } from './Credit';
+import { TourGate } from './Tour';
+import { useTour } from '../state/tour';
+import example from '../assets/example.webp';
 import { Feedback } from './Feedback';
 import { Icon, Mark } from './icons';
 import PlanBody from './Plan';
@@ -61,7 +64,7 @@ function Menu({ print, about, lang }: { print: () => void; about: () => void; /*
     <button onClick={act(() => saveProject(pr))}>{tr('Save project', 'Zapisz projekt')}</button><button onClick={act(() => file.current?.click())}>{tr('Load project', 'Wczytaj projekt')}</button><button onClick={act(() => void share())}>{tr('Copy link', 'Kopiuj link')}</button><hr />
     <button disabled={!ready} onClick={act(() => csv(sol!))}>{tr('Download part list (CSV)', 'Pobierz listę części (CSV)')}</button><button disabled={!ready} onClick={act(print)}>{tr('Print list and instructions', 'Drukuj listę i instrukcję')}</button><hr />
     <div className="opts"><Pills label={tr('Units', 'Jednostki')} value={unit} set={v => set({ unit: v })} options={[['mm', 'mm'], ['in', tr('inches', 'cale')]]} />{lang && <LangPills />}</div>
-    <button onClick={act(() => useFeedback.getState().open())}>{tr('Share an idea', 'Podziel się pomysłem')}</button><button onClick={act(about)}>{tr('About and licences', 'O programie i licencje')}</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
+    <button onClick={act(() => { if (!routable(pr)) openSample(); useTour.getState().want(); })}>{tr('Show the tour', 'Pokaż samouczek')}</button><button onClick={act(() => useFeedback.getState().open())}>{tr('Share an idea', 'Podziel się pomysłem')}</button><button onClick={act(about)}>{tr('About and licences', 'O programie i licencje')}</button></div><input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { void open(e.target.files?.[0]); e.target.value = ''; }} /></details>;
 }
 /** Three phases with steps inside them. The header shows only the phases, and the steps of the current phase are above the content. */
 const PHASES: { name: string; steps: [StepId, string][] }[] = [
@@ -89,6 +92,8 @@ function Intro() {
     <ol className="intro">{rows.map(([a, b], i) => <li key={a}><i aria-hidden="true">{i + 1}</i><div><b>{a}</b><p>{b}</p></div></li>)}</ol></>;
 }
 const IntroFoot = () => { return <div className="foot tall"><div><button className="primary" onClick={() => { useStore.getState().set({ intro: false }); goTo('devices'); }}>{tr('Plan your desk', 'Zaplanuj swoje biurko')}</button></div><div><button className="second" onClick={() => { openSample(); goTo('layout'); }}>{tr('See an example', 'Zobacz przykład')}</button></div></div>; };
+/** The welcome screen shows what comes out at the end, not an empty desktop. A picture, so it is there before the 3D model could load; how to make a new one is in docs/status.md. */
+const Hero = () => <button className="hero" onClick={() => { openSample(); goTo('layout'); }}><img src={example} width={2300} height={1360} alt={tr('The example desk from below: cables in white channels on a dark grid, next to a power strip', 'Przykładowe biurko od spodu: kable w białych kanałach na ciemnej siatce, obok listwa zasilająca')} /><span>{tr('Open this example', 'Otwórz ten przykład')}<Icon n="next" size={16} /></span></button>;
 const LATE: StepId[] = ['layout', 'parts', 'assembly'];
 /** Moving between steps together with the view in which a step is seen best. Entering the layout, parts or assembly computes whatever is out of date by itself, and without the user's own devices leads to the Devices step. */
 const goTo = (to: StepId) => { const k = LATE.includes(to) && !routable(useStore.getState().project) ? 'devices' : to; if (!LATE.includes(k)) useStore.getState().cancel(); const s = useStore.getState(); s.set({ step: k, msg: null, tool: 'select', mesh: false, stepId: null, sel: k === 'parts' ? s.sel : null, view: k === 'devices' || k === 'cables' ? 'top' : 'bottom' }); if (LATE.includes(k) && !s.running && (!s.result || isStale())) s.solve(); };
@@ -118,7 +123,7 @@ function History() {
 }
 function Phone({ menu }: { menu: React.ReactNode }) {
   const s = useStore(), step = s.step, form = step === 'devices' || step === 'cables' || step === 'desk';
-  if (s.intro) return <div className="phone"><header className="top"><Mark /><strong>{BRAND.name}</strong>{menu}<LangSwitch /></header><main className="ph-form"><div className="ph-body"><Plan bar={false} /><div className="ph-panel"><Intro /><Credit /></div></div><IntroFoot /></main></div>;
+  if (s.intro) return <div className="phone"><header className="top"><Mark /><strong>{BRAND.name}</strong>{menu}<LangSwitch /></header><main className="ph-form"><div className="ph-body"><Hero /><div className="ph-panel"><Intro /><Credit /></div></div><IntroFoot /></main></div>;
   return <div className="phone">
     <header className="top"><Mark /><ProjectName /><History />{menu}</header>
     <SubSteps />
@@ -183,11 +188,11 @@ export default function App() {
       <header className="top"><div className="brand"><Mark /><strong>{BRAND.name}</strong>{!s.intro && <ProjectName />}</div>
         {s.intro ? <span /> : <PhaseNav />}
         <div className="acts"><History />{menu}{(s.step === 'assembly' || s.step === 'parts') && !s.running && !old && sol && <button className="quiet strong" onClick={print}>{tr('Print', 'Drukuj')}</button>}{next && (full || s.step === 'parts') && <button className="primary" disabled={!!next.why} onClick={next.go}>{next.label}</button>}<LangSwitch /></div></header>
-      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><Credit /></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main><Plan bar={!s.intro} /></main></div>
+      <div className={`work${full ? ' full' : ''}`} hidden={s.step === 'parts'}><aside inert={full}><div className="scrolls">{!s.intro && <SubSteps />}<div className="panel" key={s.intro ? 'intro' : s.step}>{s.intro ? <Intro /> : panel}</div><Credit /></div>{s.intro ? <IntroFoot /> : <Foot />}</aside><main>{s.intro ? <Hero /> : <Plan />}</main></div>
       {s.step === 'parts' && <main className="scroll"><SubSteps /><PartsPage /></main>}
     </>}
     {s.msg ? <div className="toast" role="status">{inLang(s.msg)}<button className="icon" aria-label={tr('Close', 'Zamknij')} onClick={() => set({ msg: null })}><Icon n="close" /></button></div>
       : paper ? <div className="toast" role="status">{tr('Preparing pictures for print', 'Przygotowuję rysunki do druku')}<span className="mono">{Math.round(paper.k * 100)}%</span><button className="act" onClick={() => setJob(null)}>{tr('Cancel', 'Anuluj')}</button></div> : s.warn && <Warning warn={s.warn} />}
-    {about && <About close={() => setAbout(false)} />}<Feedback />
+    {about && <About close={() => setAbout(false)} />}<Feedback /><TourGate goTo={goTo} ready={!old && !s.running && !!sol} narrow={narrow} />
   </div>{paper && createPortal(<PrintSheet sol={paper.sol} step={k => setJob(j => j && { ...j, k })} fail={() => { setJob(null); set({ msg: both('The print could not be prepared. Please try again.', 'Nie udało się przygotować wydruku. Spróbuj ponownie.') }); }} />, document.body)}</>;
 }
