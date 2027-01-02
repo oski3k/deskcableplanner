@@ -1,4 +1,4 @@
-import type { Device, Rect } from './types';
+import type { Device, Port, Rect } from './types';
 
 /** The real outlines of devices: polygons at any rotation and solids at different heights. */
 export type Pt = [number, number];
@@ -53,14 +53,25 @@ export function monitorParts(d: Pick<Device, 'w' | 'd' | 'h' | 'curve'>) {
   const { w, d: D, h } = d, zs = h * 0.23, y0 = D * 0.41, R = d.curve > w / 2 ? d.curve : 0, sag = (x: number) => (R ? R - Math.sqrt(R * R - (x - w / 2) ** 2) : 0);
   return { zs, front: y0 - 14, back: y0 + 2, housing: y0 + Math.min(34, D * 0.2), /** how far the rim of the screen comes forward */ sag, foot: { w: Math.min(230, w * 0.5), d: Math.min(170, D * 0.86) } };
 }
+/** A closed laptop standing in a vertical stand. */
+export const isUpright = (d: Pick<Device, 'template' | 'zone' | 'upright'>) => d.template === 'laptop' && d.zone === 'top' && d.upright === true;
+/** The parts of such a laptop: the body, how high it starts, and the stand under it. The 3D model uses the same numbers. The stand is typical, not measured. */
+export function uprightParts(d: Pick<Device, 'w' | 'd' | 'h'>) { const base = Math.min(d.d, 130); return { body: Math.min(16, d.w), z0: 8, cheeks: Math.min(34, d.w), grip: Math.min(70, d.h * 0.4), base, y: (d.d - base) / 2 }; }
+/** A port of such a laptop in device coordinates: the ports of a narrow edge lie one above another, in the order of their offsets. */
+export function uprightPort(d: Pick<Device, 'w' | 'd' | 'h'>, p: Pick<Port, 'side' | 'offset'>): [number, number, number] {
+  const b = uprightParts(d).body, k = Math.min(1, Math.max(0, p.offset / (p.side === 'left' || p.side === 'right' ? d.d : d.w)));
+  if (p.side === 'left' || p.side === 'right') return [d.w / 2 + (p.side === 'left' ? -b / 2 : b / 2), k * d.d, d.h / 2];
+  return [d.w / 2 + (k - 0.5) * b * 0.7, p.side === 'front' ? 0 : p.side === 'back' ? d.d : d.d / 2, p.side === 'bottom' ? 0 : d.h * (0.2 + 0.6 * k)];
+}
 /** The solids of a device in its own coordinates. Heights are measured from the surface it stands on, including the riser. */
 export function solids(d: Device): Solid[] {
   const { w, d: D, h } = d, up = d.zone === 'top' ? d.lift : 0, box = (x: number, y: number, a: number, b: number, z0: number, z1: number): Solid => ({ p: rectPoly({ x, y, w: a, d: b }), z0: up + z0, z1: up + z1 });
-  if (d.zone === 'top') {
+  if (d.zone === 'top' || (d.zone === 'wall' && d.template === 'monitor')) {
     if (d.template === 'monitor') {
       const m = monitorParts(d), n = d.curve ? 6 : 1, panel = Array.from({ length: n }, (_, i): Solid => { const a = w * i / n, b = w * (i + 1) / n, A = m.sag(a), B = m.sag(b); return { p: [[a, m.front - A], [b, m.front - B], [b, m.back - B], [a, m.back - A]], z0: up + m.zs, z1: up + h }; });
-      return [...panel, box(w * 0.15, m.back, w * 0.7, m.housing - m.back, h * 0.33, h * 0.89), ...(d.arm ? [] : [box((w - m.foot.w) / 2, (D - m.foot.d) / 2, m.foot.w, m.foot.d, 0, 8), box(w / 2 - 27, D / 2 + 4, 54, 30, 7, h * 0.73)])];
+      return [...panel, box(w * 0.15, m.back, w * 0.7, m.housing - m.back, h * 0.33, h * 0.89), ...(d.arm || d.zone === 'wall' ? [] : [box((w - m.foot.w) / 2, (D - m.foot.d) / 2, m.foot.w, m.foot.d, 0, 8), box(w / 2 - 27, D / 2 + 4, 54, 30, 7, h * 0.73)])];
     }
+    if (isUpright(d)) { const u = uprightParts(d); return [box(0, u.y, w, u.base, 0, u.z0), box((w - u.cheeks) / 2, u.y, u.cheeks, u.base, u.z0, u.grip), box((w - u.body) / 2, 0, u.body, D, u.z0, h)]; }
     if (d.template === 'laptop') return [box(0, 0, w, D, 0, 18), box(0, D - 2, w, D * 0.26, 14, D * 1.04)];
     if (d.template === 'lamp') return [{ p: ellipse(w / 2, D / 2, Math.min(w, D) / 2 - 6, Math.min(w, D) / 2 - 6), z0: up, z1: up + 16 }];
   }

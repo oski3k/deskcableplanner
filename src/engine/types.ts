@@ -43,6 +43,9 @@ export interface Device {
   /** the user locked the place against accidental moves */ fixed: boolean;
   /** a round case instead of a rectangular one */ round: boolean;
   /** radius of the screen curvature, 0: flat */ curve: number;
+  /** a closed laptop on its edge in a vertical stand: w is the width of the stand, d the length of the laptop */ upright?: true;
+  /** a monitor that shows two computers or two pictures side by side, each through its own video cable */ feeds?: 2;
+  /** free space between the back of a device on the wall and the wall itself; missing: the usual one, see `standoff` */ out?: number;
   /** monitor arm: the middle of the clamp on the back edge of the desktop and the space the clamp takes underneath */ arm: { x: number; w: number; d: number } | null;
 }
 export interface Plug { w: number; h: number; l: number }

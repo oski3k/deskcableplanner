@@ -72,9 +72,9 @@ export const useStore = create<State>((set, get) => ({
   unit: (read('unit') as Unit) || 'mm', lang: lang0, lids: false, msg: null, warn: raw0 && !saved ? 'unreadable' : null,
   result: null, solvedFor: null, variant: 0, running: false, progress: 0,
   edit(f, tag = '') {
-    const s = get(), q = dropRefs(s.project, followNames(s.project, f(s.project))), moved = q.desk !== s.project.desk; if (q === s.project) return;
+    const s = get(), q = onWall(dropRefs(s.project, followNames(s.project, f(s.project)))), moved = q.desk !== s.project.desk; if (q === s.project) return;
     // dragging and typing in one field are a single undo step
-    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200, fit = moved ? fitDesk(onWall(q), merge ? s.past[s.past.length - 1] : undefined) : null, n = fit?.project ?? q;
+    const merge = tag !== '' && tag === s.tag && Date.now() - s.tagAt < 1200, fit = moved ? fitDesk(q, merge ? s.past[s.past.length - 1] : undefined) : null, n = fit?.project ?? q;
     keep(s.project, n); set({ project: n, past: merge ? s.past : [...s.past.slice(-99), s.project], future: [], tag, tagAt: Date.now(), ...(fit && (fit.note || merge) ? { msg: fit.note || null } : {}) });
   },
   undo() { const s = get(), p = s.past[s.past.length - 1]; if (p) set({ project: across(s.project, p), past: s.past.slice(0, -1), future: [s.project, ...s.future], tag: '', sel: null, msg: null, ...home(p, s.step) }); },

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isMains } from '../data/connect';
 import { paste } from '../data/copy';
-import { addWired, ownGear } from '../data/guide';
-import { ARM, DEVICES, GROUPS, OBSTACLES, PRINTERS } from '../data/presets';
-import { arrangeIssues, clampAt, keepCentre, settle } from '../engine/arrange';
+import { addWired, moveTo, ownGear, setFeeds, stood } from '../data/guide';
+import { ARM, DEVICES, GROUPS, OFFERED, placesOf, OBSTACLES, PRINTERS } from '../data/presets';
+import { arrangeIssues, clampAt, keepCentre } from '../engine/arrange';
 import { maxStraight } from '../engine/channels';
 import { footprint } from '../engine/devices';
 import { buildGrid, gridIssues, gridKey } from '../engine/grid';
+import { flush, isHigh, standoff } from '../engine/heights';
 import { projectSafety } from '../engine/safety';
 import { cableSwaps } from '../engine/swap';
 import type { Cable, CableKind, Device, Issue, Port, Project, Side, Zone } from '../engine/types';
@@ -105,11 +106,11 @@ export function DeskStep() {
 }
 export const KINDS: [CableKind, string][] = [['power', both('Power', 'Zasilanie')], ['data', both('Data', 'Dane')], ['video', both('Video', 'Obraz')], ['audio', both('Audio', 'Dźwięk')]];
 /** A device is viewed from the side of the desktop it is on. */
-const side = (d: { zone: Zone }): { view?: View } => (d.zone === 'top' ? { view: 'top' } : d.zone === 'under' ? { view: 'bottom' } : {});
+const side = (pr: Project, d: Device): { view?: View } => (d.zone === 'top' || isHigh(pr, d) ? { view: 'top' } : d.zone === 'under' ? { view: 'bottom' } : {});
 /** The most common devices at hand, the whole list after expanding. Further clicks add further pieces. */
-const COMMON = ['monitor', 'laptop', 'pc-floor', 'pc-desk', 'dock', 'keyboard', 'mouse', 'speaker', 'lamp'];
+const COMMON = ['monitor', 'laptop', 'pc-floor', 'dock', 'keyboard', 'mouse', 'speaker', 'lamp'];
 function AddDevice({ add }: { add: (id: string) => void }) {
-  const [open, setOpen] = useState(false), [q, setQ] = useState(''), plain = (v: string) => v.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), ask = plain(q.trim()), hit = DEVICES.filter(x => (ask ? plain(`${x.name} ${plName(x.name)} ${x.find ?? ''}`).includes(ask) : !COMMON.includes(x.id))), tile = (x: (typeof DEVICES)[number]) => <button key={x.id} onClick={() => add(x.id)}>+ {nm(x.name)}</button>;
+  const [open, setOpen] = useState(false), [q, setQ] = useState(''), plain = (v: string) => v.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), ask = plain(q.trim()), hit = OFFERED.filter(x => (ask ? plain(`${x.name} ${plName(x.name)} ${x.find ?? ''}`).includes(ask) : !COMMON.includes(x.id))), tile = (x: (typeof DEVICES)[number]) => <button key={x.id} onClick={() => add(x.id)}>+ {nm(x.name)}</button>;
   return <div className="pickdev"><div className="kinds" role="group" aria-label={tr('Common devices', 'Popularne urządzenia')}>{COMMON.map(k => tile(DEVICES.find(x => x.id === k)!))}<button aria-expanded={open} className="other" onClick={() => setOpen(!open)}>{open ? tr('Fewer', 'Mniej') : tr('Something else', 'Coś innego')}</button></div>
     <Reveal open={open}>{() => <div className="pickdev">
       <div className="field"><input type="search" aria-label={tr('Search devices', 'Szukaj urządzeń')} placeholder={tr('Search, e.g. router', 'Szukaj, np. router')} value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ask && hit.length) { add(hit[0].id); setQ(''); } }} /></div>
@@ -124,15 +125,16 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
   const dv = (id: string, q: Partial<Device>, tag: string) => edit(p => ({ ...p, devices: upd(p.devices, id, q) }), id + tag), zones: [Zone, string][] = [['top', tr('On the desk', 'Na biurku')], ['under', tr('Under the desk', 'Pod biurkiem')], ['floor', tr('On the floor', 'Na podłodze')], ['wall', tr('On the wall', 'Na ścianie')]], sides: [Side, string][] = [['front', tr('front', 'przód')], ['back', tr('back', 'tył')], ['left', tr('left', 'lewa')], ['right', tr('right', 'prawa')], ['bottom', tr('bottom', 'spód')]];
   const copy = (d: Device) => { const r = paste(pr, { t: 'device', o: d }); edit(() => r.project); set({ sel: { t: 'device', id: r.id } }); };
   /** A change of zone: the device goes where it can be put, and a holder under the desktop or a wall straightens the angle. */
-  const move = (d: Device, zone: Zone) => { edit(p => { const q: Device = { ...d, zone, pinned: zone !== 'under' || d.pinned, z: zone === 'wall' ? 300 : 0, lift: 0, arm: null }; return { ...p, devices: upd(p.devices, d.id, zone === 'wall' ? { ...q, rot: 0, y: p.desk.depth + p.desk.wallGap } : d.zone === 'wall' ? settle(p, q) : { ...q, ...keepCentre(d, { zone }) }) }; }, d.id + 'z'); set(side({ zone })); };
+  const move = (d: Device, zone: Zone) => { const r = moveTo(pr, d, zone); edit(() => r.project, d.id + 'z'); set({ ...side(r.project, r.project.devices.find(o => o.id === d.id)!), msg: r.notes.length ? r.notes.join(' ') : null }); }, places = placesOf(d.template), fits = places.includes(d.zone), hung = d.zone === 'wall' && !flush(d);
   /** A screen turned on its side: the panel swaps width and height, the foot stays, and the ports keep to the middle. */
   const pivot = (d: Device) => { const r = (v: number) => Math.round(v * 10) / 10, w = r(d.h * 0.77), h = r(d.w / 0.77); dv(d.id, { ...keepCentre(d, { w }), h, ports: d.ports.map(o => ({ ...o, offset: r(w / 2 + (o.offset - d.w / 2) * w / d.w) })) }, 'pv'); };
   const whole = (d: Device, v: number) => (d.rot % 90 ? Math.round(v) : v);
   const port = (d: Device, id: string, q: Partial<Port>, tag: string) => dv(d.id, { ports: upd(d.ports, id, q) }, 'p' + id + tag);
   const on = sel?.t === 'device' && sel.id === d.id;
-  return <Item name={nm(d.name)} info={hit ? tr('clash', 'kolizja') : isMains(d) ? sockets(d) : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
+  return <Item name={nm(d.name)} info={hit ? tr('clash', 'kolizja') : isMains(d) ? sockets(d) : d.zone === 'top' ? '' : zones.find(z => z[0] === d.zone)![1].toLowerCase()} bad={hit} on={on} pick={() => set(on ? { sel: null } : { sel: { t: 'device', id: d.id }, ...side(pr, d) })} del={() => { edit(p => ({ ...p, devices: p.devices.filter(x => x.id !== d.id), cables: p.cables.filter(c => c.from.device !== d.id && c.to.device !== d.id) })); set({ sel: null }); }}>{() => <>
       {d.template === 'custom' && <Txt label={tr('Name', 'Nazwa')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
-      <Pick label={tr('Where it is', 'Gdzie stoi')} value={d.zone} set={v => move(d, v)} options={zones} />
+      {(places.length > 1 || !fits) && <Pick label={tr('Where it is', 'Gdzie stoi')} value={d.zone} set={v => move(d, v)} options={zones.filter(z => places.includes(z[0]) || z[0] === d.zone)} />}
+      {!fits && <p className="note">{tr('This is an unusual place for this device. You can change it above.', 'To nietypowe miejsce dla tego urządzenia. Możesz je zmienić powyżej.')}</p>}
       {d.zone === 'under' && <><AutoPlace d={d} />{d.pinned && <PlaceBox d={d} />}</>}
       <BrickCables d={d} />
       {d.zone === 'wall' && <Row><Num label={tr('From left', 'Od lewej')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={tr('Above floor', 'Nad podłogą')} value={d.z} set={v => dv(d.id, { z: v }, 'zz')} /></Row>}
@@ -141,10 +143,13 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
       {d.template === 'custom' && <Seg label={tr('Shape', 'Kształt')} value={d.round ? 1 : 0} set={v => dv(d.id, { round: v === 1 }, 'ro')} options={[[0, tr('Rectangular', 'Prostokątny')], [1, tr('Round', 'Okrągły')]]} />}
       <More title={tr('More', 'Więcej')}>
         {d.template !== 'custom' && <Txt label={tr('Name', 'Nazwa')} value={d.name} set={v => dv(d.id, { name: v }, 'n')} />}
+        {d.template === 'laptop' && d.zone === 'top' && <Seg label={tr('Laptop', 'Laptop')} value={d.upright ? 1 : 0} set={v => edit(p => ({ ...p, devices: p.devices.map(x => (x.id === d.id ? stood(x, v === 1) : x)) }))} options={[[0, tr('Open', 'Otwarty')], [1, tr('Closed, in a stand', 'Zamknięty, w stojaku')]]} />}
+        {d.template === 'monitor' && <Seg label={tr('Video cables', 'Kable wideo')} value={d.feeds ?? 1} set={v => { if (v === (d.feeds ?? 1)) return; const r = setFeeds(pr, d.id, v === 2 ? 2 : 1); edit(() => r.project); set({ msg: r.notes.length ? r.notes.join(' ') : null }); }} options={[[1, tr('One', 'Jeden')], [2, tr('Two, side by side', 'Dwa, obraz obok obrazu')]]} />}
         {d.template === 'monitor' && d.zone === 'top' && <><Seg label={tr('Screen', 'Ekran')} value={d.w < d.h * 0.77 ? 1 : 0} set={v => { if (v !== (d.w < d.h * 0.77 ? 1 : 0)) pivot(d); }} options={[[0, tr('Landscape', 'Poziomo')], [1, tr('Portrait', 'Pionowo')]]} />
         <Seg label={tr('Mount', 'Mocowanie')} value={d.arm ? 1 : 0} set={v => dv(d.id, v ? clampAt(pr, { ...d, arm: d.arm ?? { x: 0, ...ARM } }, d.x + footprint(d).w / 2) : { arm: null }, 'arm')} options={[[0, tr('On a foot', 'Na stopce')], [1, tr('On an arm', 'Na ramieniu')]]} /></>}
         {d.zone === 'under' ? !d.pinned && <PlaceBox d={d} /> : <>{d.zone !== 'wall' && <Row><Num label={tr('From left', 'Od lewej')} value={whole(d, d.x)} min={-3000} set={v => dv(d.id, { x: v }, 'x')} /><Num label={tr('From front', 'Od przodu')} value={whole(d, d.y)} min={-3000} set={v => dv(d.id, { y: v }, 'y')} /></Row>}
-      <Turn d={d} now={d.rot} put={(q, tag) => dv(d.id, q, tag)} />
+      {hung && <Num label={tr('Gap behind it, to the wall', 'Odstęp z tyłu, do ściany')} value={standoff(d)} max={1000} set={v => dv(d.id, { out: v }, 'out')} />}
+      {(!hung || d.template === 'monitor') && <Turn d={d} now={d.rot} put={(q, tag) => dv(d.id, q, tag)} />}
       {d.arm && <><span className="lab">{tr('Arm clamp', 'Zacisk ramienia')}</span><Row n={3}><Num label={tr('From left', 'Od lewej')} value={d.arm.x} max={pr.desk.width} set={v => dv(d.id, { arm: { ...d.arm!, x: v } }, 'ax')} /><Num label={tr('Width', 'Szerokość')} value={d.arm.w} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, w: v } }, 'aw')} /><Num label={tr('Depth', 'Głębokość')} value={d.arm.d} min={10} max={400} set={v => dv(d.id, { arm: { ...d.arm!, d: v } }, 'ad')} /></Row><p className="note">{tr('The clamp grips the rear edge and also takes space under the desk, so channels avoid it. The size is typical; measure yours.', 'Zacisk obejmuje tylną krawędź i zajmuje też miejsce pod blatem, więc kanały go omijają. To typowe wymiary, zmierz swój.')}</p></>}</>}
         {d.zone === 'top' && <Row><Num label={tr('Raised above desk', 'Wysokość nad blatem')} value={d.lift} max={2000} set={v => dv(d.id, { lift: v }, 'li')} />{d.template === 'monitor' && <Num label={tr('Curve, 0 is flat', 'Krzywizna (0 to płaski)')} value={d.curve} max={10000} set={v => dv(d.id, { curve: v }, 'cu')} />}</Row>}
         <Row><Num label={tr('Weight', 'Waga')} unit="g" value={d.weight} set={v => dv(d.id, { weight: v }, 'g')} />{d.strip ? <Num label={tr('Strip limit', 'Limit listwy')} unit="W" value={d.stripMax} set={v => dv(d.id, { stripMax: v }, 'sm')} /> : <Num label={tr('Power draw', 'Pobór mocy')} unit="W" value={d.watts} set={v => dv(d.id, { watts: v }, 'wt')} />}</Row>
@@ -156,8 +161,8 @@ function DeviceItem({ d, hit }: { d: Device; hit: boolean }) {
     </>}</Item>;
 }
 export function DevicesStep() {
-  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), hit = new Set(arrangeIssues(pr).filter(i => i.code === tr('clash', 'kolizja')).flatMap(i => i.refs ?? []));
-  const add = (id: string) => { const r = addWired(useStore.getState().project, id); const d = r.project.devices.find(q => q.id === r.id)!; edit(() => r.project); /* a strip and an outlet open at once, because the number of sockets has to be entered */ set({ sel: isMains(d) ? { t: 'device', id: d.id } : null, ...side(d), msg: r.notes.length ? r.notes.join(' ') : null }); };
+  const pr = useStore(s => s.project), { edit, set } = useStore.getState(), pack = getSystem(pr.system), own = ownGear(pr), mains = pr.devices.filter(isMains), strip = mains.some(d => d.strip), hit = new Set(arrangeIssues(pr).filter(i => i.code === 'clash').flatMap(i => i.refs ?? []));
+  const add = (id: string) => { const r = addWired(useStore.getState().project, id); const d = r.project.devices.find(q => q.id === r.id)!; edit(() => r.project); /* a strip and an outlet open at once, because the number of sockets has to be entered */ set({ sel: isMains(d) ? { t: 'device', id: d.id } : null, ...side(r.project, d), msg: r.notes.length ? r.notes.join(' ') : null }); };
   return <>
     <Head title={tr('What is on your desk?', 'Co masz na biurku?')}>{tr('Click what you have. Then drag things on the drawing to where they stand.', 'Kliknij to, co masz. Potem przeciągnij rzeczy na rysunku tam, gdzie stoją.')}</Head>
     <DeskSize />

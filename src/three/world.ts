@@ -5,6 +5,8 @@ import type { SystemPack } from '../systems/types';
 import { chase, inOut, out, tween } from '../ui/motion';
 import type { Proj } from '../ui/projection';
 import { CUT } from './materials';
+import { seenFrom } from '../engine/heights';
+import { baseZ } from '../engine/plugs';
 import { buildScene, disposeTree, type SceneOptions } from './model';
 import { Stage } from './stage';
 
@@ -96,7 +98,7 @@ export class World {
   /** Replaces the model. `join`: 'all' assembles everything, a set assembles only the given parts, null shows it at once. */
   build(pr: Project, sol: Solution | null, pack: SystemPack, o: SceneOptions, join: 'all' | Set<string> | null) {
     this.halt('join'); if (this.root) { this.stage.scene.remove(this.root); disposeTree(this.root); }
-    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => d.zone === 'top').map(d => d.lift + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0);
+    const D = pr.desk, root = this.root = buildScene(pr, sol, pack, o); this.stage.scene.add(root); this.desk = { w: D.width, d: D.depth, t: D.thickness }; this.tall = Math.max(0, ...pr.devices.filter(d => seenFrom(pr, d) === 'top').map(d => (d.zone === 'wall' ? baseZ(pr, d) - D.thickness : d.lift) + d.h)); this.stage.focus.set(D.width / 2, D.depth / 2, 0);
     const moving: { o: THREE.Object3D; z: number; at: number; by: number; n: number }[] = [];
     root.children.forEach(q => { const u = q.userData, j = JOIN[u.kind as string]; u.z = q.position.z; u.x = q.position.x; u.y = q.position.y; if (!j || !join || (u.kind === 'device' && u.zone !== 'under')) return; const id = (u.id ?? u.device ?? u.cable) as string | undefined; if (join !== 'all' && !(id && join.has(id))) return; if (!j[1] && u.kind !== 'cable') return; moving.push({ o: q, z: q.position.z, at: j[0], by: j[1], n: u.kind === 'cable' ? (q as THREE.Mesh).geometry.index!.count : 0 }); });
     this.veil(0); this.showLids(); this.showCables(); this.apply(this.pose); this.stage.draw(true); if (!moving.length) return;

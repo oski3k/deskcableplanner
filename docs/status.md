@@ -110,12 +110,17 @@ The run and the deferred items are in the [improvement log](improvement-log/seri
 - Power from a strip or straight from an outlet. The change moves cables both ways and says how many sockets are needed.
 - Adding a cable: from what, to what, which one and how long. The app suggests the template and ports, and adds a missing port and says so.
 - Typical cables (`src/data/autowire.ts`), added with a device or with a button in the Cables step: power, monitors, a dock with a laptop, audio, USB devices, network and a tablet on a charger. Keyboards and mice are skipped because they are often wireless. Cables of a dock without a laptop move to the computer.
+- A monitor can take two video cables (`feeds`, `setFeeds` in `guide.ts`) when it shows two pictures side by side. It gets the second one only after every monitor has its first. The 49-inch preset starts with one and says where to choose two.
 
 ### Arranging devices
 
 - A device on the desktop or with a mount of its own rotates by any angle about its centre. Ports, plugs and collisions use its real outline. Collisions take height into account: a keyboard under a screen is fine.
 - A new device finds a free place by itself, and a second monitor stands beside the first, facing the person at the desk.
 - When two monitors do not fit, the app moves the first one, unless the user has already moved it.
+- A laptop can stand closed in a vertical stand (`upright`, `stood` in `guide.ts`). Its ports lie one above another on the edge that faces the back, and cable length includes their height.
+- Every device offers only the places where it can reasonably be (`PLACES` in `presets.ts`): a laptop or a keyboard only on the desktop, a monitor on the desktop or the wall, a computer anywhere. With one place the question is not shown. A device saved somewhere else stays there, with a hint. One preset serves all places: the separate “Desktop PC on the desk” is read from old saves but no longer offered, and a dock starts under the desktop.
+- `moveTo` in `guide.ts` moves a device to another place. On the wall it hangs above the desk in a free spot (`hang` in `arrange.ts`), a monitor takes its camera along, and under the desktop a device of 3 kg or more gets its own mounting instead of a printed holder.
+- Devices on the wall (`heights.ts`): outlets sit in the wall (`flush`), everything else hangs in front of it. A monitor gets a wall arm by itself, other devices a shelf on brackets (`wallMount` in `gear.ts`), a strip and a lamp are screwed to the wall. Cables go down behind the rear edge, or through a grommet when the desk touches the wall. On a standing desk they have slack for the lowest position, and a device in the way of the moving desktop gives a warning.
 - A monitor arm clamp also takes up space under the desktop, and channels avoid it.
 - Cable length includes the height of the monitor above the desktop and the path behind the screen to the arm clamp.
 - Wall outlets and wall devices follow the wall when the desktop depth or gap changes, also in older saves (`onWall` in `connect.ts`).
@@ -160,7 +165,8 @@ Desktop, a 1024 px tablet, a 390 px phone, printing to PDF, millimetres and inch
 
 - Parts: Original Octagon plates and Underware 2.0 channels. The new MultiBuild plates have no thread and are not supported.
 - A device in a printed holder rotates only by 90°, because the holder has to fit the grid. Outlets are on the wall behind the desk.
-- The monitor arm clamp (60 × 90 mm) and the new device templates have typical, not measured, dimensions.
+- The monitor arm clamp (60 × 90 mm) and the new device templates have typical, not measured, dimensions. So do the vertical laptop stand (110 mm wide) and the 49-inch monitor (1200 × 350 × 525 mm, 1800 mm curve). Some such monitors have a 1000 mm curve and a deeper foot.
+- Heights on the wall are typical values for the user to correct: a monitor 120 mm and other devices 300 mm above the desktop, a strip 450 mm and an outlet 300 mm above the floor, with 90 mm behind a device for plugs. The wall arm and shelf are drawings, not parts to print, and the app gives no load rating for them. The 3 kg threshold for your own mounting is our caution, not a measurement.
 - By default the person sits in the middle, 250 mm in front of the desktop. The marker can be moved.
 - At most 3 cells between snaps. This is our caution, because the authors do not give a spacing.
 - The largest plate is 12 cells. The generator limit has not been checked.

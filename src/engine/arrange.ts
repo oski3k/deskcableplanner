@@ -1,6 +1,7 @@
 import { bodyPoly, footprint, placedNow } from './devices';
 import { clamps, notchRect } from './grid';
-import { bounds, depth, frontEnds, inside, norm, outline, placedSolids, rectPoly, rotOf, toDesk, type Pt } from './shape';
+import { flush, standoff } from './heights';
+import { bounds, depth, frontEnds, inside, isUpright, monitorParts, norm, outline, placedSolids, rectPoly, rotOf, toDesk, type Pt, type Solid } from './shape';
 import type { Device, Issue, Project, Rect } from './types';
 import { both, quo } from '../i18n/both';
 
@@ -34,13 +35,33 @@ export const onMonitor = (pr: Project, d: Device) => d.zone === 'top' && pr.devi
 
 /** Pairs that occupy the same place at the same height. */
 export function clash(a: Device, b: Device): boolean {
-  if (a.zone !== b.zone || a.zone === 'under' || a.zone === 'wall') return false; if (a.zone === 'top' && (a.h <= FLAT || b.h <= FLAT)) return false;
-  const B = placedSolids(b, rectOf(b), rotOf(b)); return placedSolids(a, rectOf(a), rotOf(a)).some(p => B.some(q => Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH));
+  if (a.zone !== b.zone || a.zone === 'under' || flush(a) || flush(b)) return false; if (a.zone === 'top' && (a.h <= FLAT || b.h <= FLAT)) return false;
+  return meet(above(a), above(b));
+}
+/** Solids with the height of a device on the wall, measured from the floor, or from the desktop or floor it stands on. */
+const above = (d: Device, by = d.zone === 'wall' ? d.z : 0): Solid[] => placedSolids(d, rectOf(d), rotOf(d)).map(s => ({ ...s, z0: s.z0 + by, z1: s.z1 + by }));
+const meet = (A: Solid[], B: Solid[]) => A.some(p => B.some(q => Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH));
+/** Height of the top of the desktop above the floor; a standing desk is drawn in its highest position. */
+const deskTop = (pr: Project) => (pr.desk.sitStand ? pr.desk.heightMax : pr.desk.heightMin);
+/** Solids measured from the floor, so that a device on the wall can be compared with what stands on the desk. */
+const fromFloor = (pr: Project, d: Device) => above(d, d.zone === 'wall' ? d.z : d.zone === 'top' ? deskTop(pr) : 0);
+/** Collisions within one zone and between the wall and the desktop. */
+const hits = (pr: Project, a: Device, b: Device) => clash(a, b) || ([a, b].some(d => d.zone === 'wall' && !flush(d)) && [a, b].some(d => d.zone === 'top') && meet(fromFloor(pr, a), fromFloor(pr, b)));
+/** Where a device on the wall belongs: an outlet in the wall, anything else in front of it. */
+export const wallY = (pr: Project, d: Device) => r2(pr.desk.depth + pr.desk.wallGap - (flush(d) ? 0 : footprint(d).d + standoff(d)));
+/** Typical heights above the floor: outlets and a power strip below the desktop, a screen just above the desk, a shelf higher. Assumptions for the user to correct. */
+const wallZ = (pr: Project, d: Device) => (flush(d) ? 300 : d.strip ? 450 : deskTop(pr) + (d.template === 'monitor' ? 120 : 300));
+/** Hangs a device on the wall: straight, at a typical height, in the nearest place where it covers nothing. A power strip goes beside an outlet, not above it, to leave room for the plugs. */
+export function hang(pr: Project, d0: Device): Device {
+  const d: Device = { ...d0, zone: 'wall', pinned: true, rot: 0, lift: 0, arm: null }, q: Device = { ...d, z: wallZ(pr, d), y: wallY(pr, d) }, W = pr.desk.width, l = pr.devices.filter(o => o.id !== d.id);
+  const ok = (v: Device) => !l.some(o => (o.zone === 'wall' && v.x < o.x + footprint(o).w + 10 && o.x < v.x + v.w + 10 && ((v.strip && flush(o)) || (v.z < o.z + o.h + 10 && o.z < v.z + v.h + 10))) || hits(pr, v, o));
+  for (let up = 0; up <= 600; up += 50) for (let k = 0; k <= W; k += 10) for (const x of [q.x - k, q.x + k]) { const v = { ...q, x, z: q.z + up }; if (x >= 0 && x + d.w <= Math.max(W, d.w) && ok(v)) return v; }
+  return q;
 }
 /** Outlines of the parts that overlap, for every device in a collision. */
 export function clashParts(pr: Project): Map<string, Pt[][]> {
-  const out = new Map<string, Pt[][]>(), add = (id: string, p: Pt[]) => { const l = out.get(id) ?? []; if (!l.includes(p)) l.push(p); out.set(id, l); }, S = new Map(pr.devices.map(d => [d.id, placedSolids(d, rectOf(d), rotOf(d))]));
-  pr.devices.forEach((a, i) => pr.devices.slice(i + 1).forEach(b => { if (clash(a, b)) for (const p of S.get(a.id)!) for (const q of S.get(b.id)!) if (Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH) { add(a.id, p.p); add(b.id, q.p); } }));
+  const out = new Map<string, Pt[][]>(), add = (id: string, p: Pt[]) => { const l = out.get(id) ?? []; if (!l.includes(p)) l.push(p); out.set(id, l); }, S = new Map(pr.devices.map(d => [d.id, fromFloor(pr, d)]));
+  pr.devices.forEach((a, i) => pr.devices.slice(i + 1).forEach(b => { if (hits(pr, a, b)) for (const p of S.get(a.id)!) for (const q of S.get(b.id)!) if (Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0) > 1 && depth(p.p, q.p) > TOUCH) { add(a.id, p.p); add(b.id, q.p); } }));
   return out;
 }
 /** The parts a device stands on. */
@@ -50,9 +71,14 @@ const covers = (pr: Project, d: Device) => pr.desk.cutouts.filter(q => q.kind ==
 
 export function arrangeIssues(pr: Project): Issue[] {
   const out: Issue[] = [], l = pr.devices, W = pr.desk.width, D = pr.desk.depth, wall = D + pr.desk.wallGap, n = notchRect(pr);
-  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (clash(l[i], l[j])) out.push({ level: 'warn', code: 'clash', refs: [l[i].id, l[j].id], text: both(`${quo(l[i].name)} and ${quo(l[j].name)} take up the same space.`, `${quo(l[i].name)} i ${quo(l[j].name)} zajmują to samo miejsce.`), fix: both('Move one of them, rotate it, or change its height above the desk.', 'Przesuń lub obróć jedno z nich albo zmień jego wysokość nad blatem.') });
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (hits(pr, l[i], l[j])) out.push({ level: 'warn', code: 'clash', refs: [l[i].id, l[j].id], text: both(`${quo(l[i].name)} and ${quo(l[j].name)} take up the same space.`, `${quo(l[i].name)} i ${quo(l[j].name)} zajmują to samo miejsce.`), fix: both('Move one of them, rotate it, or change its height above the desk.', 'Przesuń lub obróć jedno z nich albo zmień jego wysokość nad blatem.') });
   for (const d of l) {
     if (d.zone === 'floor') { const own = placedSolids(d, rectOf(d), rotOf(d))[0], o = pr.obstacles.find(q => q.kind === 'leg' && depth(own.p, rectPoly(q)) > TOUCH); if (o) out.push({ level: 'warn', code: 'clash', refs: [d.id, o.id], text: both(`${quo(d.name)} and ${quo(o.name)} take up the same space.`, `${quo(d.name)} i ${quo(o.name)} zajmują to samo miejsce.`), fix: both('Move the device away from the desk leg.', 'Odsuń urządzenie od nogi biurka.') }); continue; }
+    if (d.zone === 'wall' && !flush(d)) {
+      // a standing desk sweeps the whole range of its heights
+      const lo = pr.desk.heightMin - pr.desk.thickness, hi = deskTop(pr), slab: Solid[] = [{ p: rectPoly({ x: 0, y: 0, w: W, d: D }), z0: lo, z1: hi }];
+      if (meet(fromFloor(pr, d), slab)) out.push({ level: 'warn', code: 'clash', refs: [d.id], text: pr.desk.sitStand ? both(`${quo(d.name)} on the wall is in the way of the desk as it moves up and down.`, `${quo(d.name)} na ścianie przeszkadza biurku w ruchu góra–dół.`) : both(`${quo(d.name)} on the wall runs into the desktop.`, `${quo(d.name)} na ścianie wchodzi w blat.`), fix: both('Hang it higher, or move it past the side of the desk.', 'Powieś wyżej albo przesuń poza bok biurka.') });
+    }
     if (d.zone !== 'top') continue; const [x, y] = centre(d), away = x < 0 || y < 0 || x > W || y > D || !!n && x > n.x && x < n.x + n.w && y > n.y && y < n.y + n.d;
     if (d.arm) {
       const c = clamps(pr).find(q => q.id === d.id)!, hit = c.x < 0 || c.x + c.w > W, o = [...pr.obstacles, ...pr.desk.cutouts].find(q => depth(rectPoly(c), rectPoly(q)) > TOUCH);
@@ -69,7 +95,7 @@ export function arrangeIssues(pr: Project): Issue[] {
 /** The nearest free place for a device. If there is none, it stays where it was meant to go. */
 /** Penalty for a bad place: a device on the keyboard mat or something tall in front of a screen. */
 function awkward(pr: Project, d: Device): number {
-  if (d.zone !== 'top' || d.h <= FLAT || d.lift > 0) return 0; const f = footprint(d), [cx, cy] = centre(d), low = ['keyboard', 'mouse', 'laptop', 'tablet'].includes(d.template);
+  if (d.zone !== 'top' || d.h <= FLAT || d.lift > 0) return 0; const f = footprint(d), [cx, cy] = centre(d), low = ['keyboard', 'mouse', 'laptop', 'tablet'].includes(d.template) && !isUpright(d);
   return pr.devices.reduce((s, o) => { if (o.id === d.id || o.zone !== 'top') return s; const r = rectOf(o); if (o.h <= FLAT) return s + (!low && depth(rectPoly({ x: d.x, y: d.y, ...f }), rectPoly(r)) > TOUCH ? 400 : 0); return s + (o.template === 'monitor' && !low && d.template !== 'monitor' && d.h > 90 && cy < r.y + r.d / 2 && cx > r.x - f.w / 2 && cx < r.x + r.w + f.w / 2 ? 400 : 0); }, 0);
 }
 export function freeSpot(pr: Project, d: Device): Device {
@@ -95,15 +121,22 @@ export function clampAt(pr: Project, d: Device, x: number): Device {
   for (let k = 0; k <= pr.desk.width; k += 5) for (const v of [at - k, at + k]) if (ok(v)) return { ...d, arm: { ...d.arm, x: v } };
   return { ...d, arm: { ...d.arm, x: Math.min(pr.desk.width - w / 2, Math.max(w / 2, at)) } };
 }
+/** A camera on the top edge of a monitor that hangs on the wall. */
+function onScreen(pr: Project, d: Device, m: Device): Device {
+  const p = monitorParts(m), q: Device = { ...d, rot: 0, z: r2(m.z + m.h), x: r2(m.x + (footprint(m).w - d.w) / 2), out: r2(Math.max(0, standoff(m) + m.d - p.back - d.d * 0.6)) }; return { ...q, y: wallY(pr, q) };
+}
 /** A place for a device just added: where such things usually stand, without overlapping others. */
 export function settle(pr: Project, d: Device): Device {
   const W = pr.desk.width, D = pr.desk.depth, f = footprint(d), mid = r2((W - f.w) / 2), five = (v: number) => Math.round(v / 5) * 5, back = Math.max(0, five(D - f.d - 30));
+  if (d.zone === 'wall' && !flush(d)) return hang(pr, { ...d, x: d.x || five(mid) });
   if (d.zone === 'wall') { let x = five(mid); const l = pr.devices.filter(o => o.zone === 'wall'); while (x + f.w < W && l.some(o => x < o.x + o.w + 10 && o.x < x + f.w + 10)) x += 10; return { ...d, x, y: D + pr.desk.wallGap }; }
   if (d.zone === 'under') return { ...d, x: five(mid), y: back };
   if (d.zone === 'floor') return freeSpot(pr, { ...d, x: five(W * 0.75), y: five(D * 0.3) });
   if (d.template === 'monitor') { const q = besideMonitor(pr, d) ?? freeSpot(pr, { ...d, x: five(mid), y: back }); return clampAt(pr, q, centre(q)[0]); }
   if (d.template === 'webcam') { const m = pr.devices.find(o => o.zone === 'top' && o.template === 'monitor'); if (m) { const q = { ...d, rot: rotOf(m), lift: r2(m.lift + m.h) }, g = footprint(q), [cx, cy] = centre(m); return { ...q, x: r2(cx - g.w / 2), y: r2(cy - g.d / 2) }; } }
-  const at: Record<string, [number, number]> = { keyboard: [mid, 70], mat: [mid, 20], mouse: [W / 2 + 270, 90], tablet: [W * 0.12, 90], laptop: [mid, 60], mic: [W * 0.25, D * 0.4], 'pc-desk': [W - f.w - 30, back], headphones: [W * 0.86, D * 0.45], lamp: [W - f.w - 20, back], printer: [W - f.w - 30, back] }, p = at[d.template];
+  // a camera without a monitor on the desk goes onto the one on the wall
+  if (d.template === 'webcam') { const m = pr.devices.find(o => o.zone === 'wall' && o.template === 'monitor'); if (m) return onScreen(pr, { ...d, zone: 'wall', pinned: true }, m); }
+  const at: Record<string, [number, number]> = { keyboard: [mid, 70], mat: [mid, 20], mouse: [W / 2 + 270, 90], tablet: [W * 0.12, 90], laptop: isUpright(d) ? /* room for the plugs behind it */ [30, D - f.d - 70] : [mid, 60], mic: [W * 0.25, D * 0.4], 'pc-desk': [W - f.w - 30, back], 'pc-floor': [W - f.w - 30, back], headphones: [W * 0.86, D * 0.45], lamp: [W - f.w - 20, back], printer: [W - f.w - 30, back] }, p = at[d.template];
   const twin = d.template === 'speaker' ? pr.devices.filter(o => o.template === 'speaker' && o.zone === 'top') : [];
   const want = p ?? (d.template === 'speaker' ? (twin.length % 2 ? [W - twin[twin.length - 1].x - footprint(twin[twin.length - 1]).w, twin[twin.length - 1].y] : [20, back]) : [mid, back]);
   const q = { ...d, x: five(Math.max(0, want[0])), y: five(Math.max(0, Math.min(want[1], D - f.d))) }; return d.h <= FLAT ? q : freeSpot(pr, q);

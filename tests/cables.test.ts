@@ -85,7 +85,7 @@ describe('adding a cable', () => {
   it('a full strip refuses instead of plugging two cables into one socket', () => { let p = desk(); while (freeOutlets(p, strip(p)).length) { const l = addDevice(p, 'lamp'), r = connect(l.project, { from: strip(p).id, to: l.id, cable: 'flat', owned: null }); if (!r.ok) throw new Error(); p = r.project; } const l = addDevice(p, 'lamp'), r = connect(l.project, { from: strip(p).id, to: l.id, cable: 'flat', owned: null }); expect(r.ok).toBe(false); if (!r.ok) expect(r.text).toContain('no free socket'); });
   it('two monitors stand side by side, not on top of each other', () => { const [a, b] = desk().devices.filter(d => d.template === 'monitor'); expect(clash(a, b)).toBe(false); for (const d of [a, b]) { expect(d.x).toBeGreaterThanOrEqual(0); expect(d.x + footprint(d).w).toBeLessThanOrEqual(1400); } });
   it('cable names follow the devices, custom ones stay', () => {
-    const p = desk(); p.cables[1].name = 'My cable'; const m = p.devices.filter(d => d.template === 'monitor'), q = followNames(p, { ...p, devices: p.devices.map(d => (m.includes(d) ? { ...d, name: 'Screen' } : d)) }); expect(q.cables[0].name).toBe('Desktop PC on the floor → Screen'); expect(q.cables[1].name).toBe('My cable');
+    const p = desk(); p.cables[1].name = 'My cable'; const m = p.devices.filter(d => d.template === 'monitor'), q = followNames(p, { ...p, devices: p.devices.map(d => (m.includes(d) ? { ...d, name: 'Screen' } : d)) }); expect(q.cables[0].name).toBe('Desktop PC → Screen'); expect(q.cables[1].name).toBe('My cable');
     const w = followNames(p, withoutStrip(p).project); expect(w.cables.some(c => c.name.includes('strip'))).toBe(false);
   });
 });

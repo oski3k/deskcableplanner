@@ -4,6 +4,7 @@ import { BRAND } from '../config/brand';
 import { grab, paste, type Clip } from '../data/copy';
 import { freshProject, ownGear, routable } from '../data/guide';
 import type { Project, Solution } from '../engine/types';
+import { seenFrom } from '../engine/heights';
 import { encodeProject, LIMIT, readProject } from '../state/io';
 import { useFeedback } from '../state/feedback';
 import { unreadable, type Kept } from '../state/shelf';
@@ -150,7 +151,7 @@ function clipboard(key: string): boolean {
   const s = useStore.getState(); if (s.intro) return false;
   if (key === 'c') { const c = String(getSelection() ?? '') ? null : grab(s.project, s.sel); if (c) clip = c; return !!c; }
   if (!clip || s.step === 'parts' || s.step === 'assembly') return false;
-  const t = clip.t, r = paste(s.project, clip), sel = { t, id: r.id }; s.edit(() => r.project); const zone = clip.t === 'device' ? clip.o.zone : 'under'; clip = grab(useStore.getState().project, sel);
+  const t = clip.t, r = paste(s.project, clip), sel = { t, id: r.id }; s.edit(() => r.project); const zone = clip.t === 'device' ? seenFrom(s.project, clip.o) : 'under'; clip = grab(useStore.getState().project, sel);
   s.set({ sel, tool: 'select', ...(s.view === '3d' || zone === 'floor' || zone === 'wall' ? {} : { view: zone === 'top' ? 'top' : 'bottom' }) }); return true;
 }
 export default function App() {

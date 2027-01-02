@@ -2,6 +2,7 @@ import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { placedNow, portWorld } from '../engine/devices';
 import { buildGrid, gridKey, notchRect, OBSTACLE, OK, REMOVED, type Grid } from '../engine/grid';
 import { bundleShape, cableShapes } from '../engine/paths';
+import { seenFrom } from '../engine/heights';
 import { drawnAt } from '../engine/plugs';
 import { bounds, outline, toDesk, type Pt } from '../engine/shape';
 import { useStore } from '../state/store';
@@ -96,13 +97,13 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
   const wires = useMemo(() => (sol ? [...cableShapes(pr, sol, g, pack)].filter(([id]) => !p.only || p.only.has(id)).map(([id, l]) => ({ id, l, c: pr.cables.find(c => c.id === id)! })) : []), [sol, g, pr.cables, pr.desk, kit, pack, p.only]);
   const chans = useMemo(() => sol?.channels.map(c => { const n = c.cells.length, s = c.cells.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]), near = c.spec.kind === 'I' ? [s[0] / n, s[1] / n] : [c.at[0] + (c.spec.w - 1) / 2, c.at[1] + (c.spec.w - 1) / 2]; return { c, fill: blob(c.cells, g, q), line: edges(c.cells, g, q), at: q.p(g.ox + (near[0] + 0.5) * g.p, g.oy + (near[1] + 0.5) * g.p) }; }) ?? [], [sol, g, q]);
   const reels = useMemo(() => sol?.spools.map(c => { const l = blob(c.cells, g, q), x = c.cells.map(v => v[0]), y = c.cells.map(v => v[1]); return { c, fill: l, line: edges(c.cells, g, q), at: q.p(g.ox + (Math.min(...x) + Math.max(...x) + 1) / 2 * g.p, g.oy + (Math.min(...y) + Math.max(...y) + 1) / 2 * g.p) }; }) ?? [], [sol, g, q]);
-  const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = sol && !p.loose ? drawnAt(d, sol, g.p) : placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q, sol, p.loose, g.p]), seen = (z: string) => (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall');
+  const spots = sol ?? p.at ?? null, devs = useMemo(() => pr.devices.flatMap(d => { const a = sol && !p.loose ? drawnAt(d, sol, g.p) : placedNow(d, spots); return a ? [{ d, a, r: q.r(a.rect) }] : []; }), [pr.devices, spots, q, sol, p.loose, g.p]), seen = (d: Device) => { const z = seenFrom(pr, d); return (q.bottom ? z === 'under' || z === 'wall' : z === 'top' || z === 'wall'); };
   // A cable is visible from below until it passes through the desktop; from above the other way round.
   const show = (a: P3) => { const over = a[2] > D.thickness, out = a[1] > H || a[1] < 0 || a[0] < 0 || a[0] > W; return out || over !== q.bottom; };
   const parts = (l: P3[]) => { const s: { on: boolean; p: P3[] }[] = []; for (const a of l) { const on = show(a), z = s[s.length - 1]; if (z?.on === on) z.p.push(a); else s.push({ on, p: z ? [z.p[z.p.length - 1], a] : [a] }); } return s; };
   const paths = useMemo(() => new Map(wires.map(w => [w.id, parts(w.l).filter(x => x.on).map(x => line(x.p, q)).join('')])), [wires, q, D]);
   const braids = useMemo(() => (photo ? [] : sol?.bundles ?? []).filter(b => !p.only || b.cables.some(id => p.only!.has(id))).map(b => ({ b, l: parts(bundleShape(pr, sol!, b)).filter(x => x.on).map(x => line(x.p, q)).join('') })), [sol, photo, q, D, p.only, pr]);
-  const pickd = p.other ? [...D.cutouts, ...pr.obstacles, ...pr.avoid].find(o => o.id === p.other) : null, dev = p.device ? devs.find(x => x.d.id === p.device) : null, target = dev && seen(dev.d.zone) ? dev.a.rect : pickd, isObstacle = !!pickd && pr.obstacles.some(o => o.id === pickd.id);
+  const pickd = p.other ? [...D.cutouts, ...pr.obstacles, ...pr.avoid].find(o => o.id === p.other) : null, dev = p.device ? devs.find(x => x.d.id === p.device) : null, target = dev && seen(dev.d) ? dev.a.rect : pickd, isObstacle = !!pickd && pr.obstacles.some(o => o.id === pickd.id);
   const legs = pr.obstacles.filter(o => o.kind === 'leg').sort((a, b) => a.x - b.x), L = legs[0], R = legs[legs.length - 1], hole = [...D.cutouts].filter(c => c.round).sort((a, b) => a.x - b.x), yMid = H * 0.25, clearX = W * (q.bottom ? 0.36 : 0.64);
   const wire = p.cable ? wires.find(w => w.id === p.cable) : null, need = wire && sol?.routes.find(r => r.id === wire.id)?.needed;
   const tag = wire && (() => { const v = wire.l.filter(show), l = v.length ? v : wire.l, m = q.p(l[l.length >> 1][0], l[l.length >> 1][1]), s = need ? `${nm(wire.c.name)}, ${len(need)}` : nm(wire.c.name), w = chipW(s, 13 * k, false) / 2 + 4 * k; return { s, x: Math.min(q.W - w, Math.max(w, m[0])), y: m[1] < q.H * 0.8 ? m[1] + 28 * k : m[1] - 28 * k }; })();
@@ -117,7 +118,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     // a phone crops the drawing to the parts of the step, so the numbers keep to that strip
     /* a step with a cable has many numbers, so they get the whole width of the visible frame (as Plan computes it), not just the strip at the parts */ const half = p.cable ? 72 * kq : 0, mid = Math.min(q.W - half, Math.max(half, (x0 + x1) / 2)), left = Math.max(-6 * kq, Math.min(x0 - 24 * kq, p.cable ? mid - half : Infinity)), right = Math.min(q.W + 6 * kq, Math.max(x1 + 24 * kq, p.cable ? mid + half : -Infinity));
     const area = p.area ?? (q.turn ? { x: left, y: 0, w: right - left, h: q.H } : { x: -20 * kq, y: -30 * kq, w: q.W + 40 * kq, h: q.H + 34 * kq });
-    const busy: Box[] = [...devs.filter(x => seen(x.d.zone) && !ids.has(x.d.id)).map(x => ({ x: x.r.x, y: x.r.y, w: x.r.width, h: x.r.height })), ...sol.channels.filter(c => !ids.has(c.id)).flatMap(c => c.cells.map(v => cellBox(g, q, v))), ...(p.cable ? wires.filter(w => w.id === p.cable).flatMap(w => w.l.filter((_, i) => i % 4 === 0).map(v => { const c = q.p(v[0], v[1]); return { x: c[0] - 4, y: c[1] - 4, w: 8, h: 8 }; })) : [])];
+    const busy: Box[] = [...devs.filter(x => seen(x.d) && !ids.has(x.d.id)).map(x => ({ x: x.r.x, y: x.r.y, w: x.r.width, h: x.r.height })), ...sol.channels.filter(c => !ids.has(c.id)).flatMap(c => c.cells.map(v => cellBox(g, q, v))), ...(p.cable ? wires.filter(w => w.id === p.cable).flatMap(w => w.l.filter((_, i) => i % 4 === 0).map(v => { const c = q.p(v[0], v[1]); return { x: c[0] - 4, y: c[1] - 4, w: 8, h: 8 }; })) : [])];
     return placeTags(l, { holes: [...holes.screws, ...holes.snaps].map(dot), busy, area: p.area ? { x: area.x + pad, y: area.y + pad, w: area.w - 2 * pad, h: area.h - 2 * pad } : area, gap: (q.turn ? 2 : 4) * kq, far: q.turn && !p.area ? 44 * kq : undefined, /* a step with a cable lists the numbers in its text, so all of them must be there */ all: !!p.cable });
   }, [sol, p.marks, p.ids, q, g, kq, holes, big, p.area, p.ink, p.cable, devs, wires]);
   // Pictures and clickable areas do not depend on the zoom, so with the mouse wheel they stay unchanged. Only labels and dimensions are made again.
@@ -134,9 +135,9 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
   </>, [photo, p.mesh, p.ink, p.cable, D, pr.obstacles, sol, q, g, chans, reels, wires, paths, braids, /* new with the language, and the titles hold names */ len]);
   return <>
     {base}
-    {devs.filter(x => seen(x.d.zone)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{nm(d.name)}</title></g>)}
+    {devs.filter(x => seen(x.d)).map(({ d, a }) => <g key={d.id} data-h={`device:${d.id}`} className={photo ? 'hit' : 'dev'}><Body d={d} a={a} q={q} r={4} /><title>{nm(d.name)}</title></g>)}
     {p.bad && !q.bottom && <g className="clash">{p.bad.map((l, i) => <path key={i} d={line(l, q) + 'z'} />)}</g>}
-    {p.ghosts && devs.filter(x => !seen(x.d.zone) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > nm(d.name).length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{nm(d.name)}</text>}</g>)}
+    {p.ghosts && devs.filter(x => !seen(x.d) || x.d.zone === 'floor').map(({ d, a, r }) => <g key={d.id} className="ghost-dev"><Body d={d} a={a} q={q} r={4 * k} />{r.width > nm(d.name).length * 7 * k && <text x={r.x + r.width / 2} y={r.y + r.height / 2} fontSize={12 * k}>{nm(d.name)}</text>}</g>)}
     {p.marks && <g className="marks-g">
       {sol?.plates.filter(x => ids.has(x.id)).map(x => { const r = q.r({ x: g.ox + x.i * g.p, y: g.oy + x.j * g.p, w: x.spec.nx * g.p, d: x.spec.ny * g.p }), i = 1.5 * k; return <g key={x.id}><rect className="frame" x={r.x + i} y={r.y + i} width={r.width - 2 * i} height={r.height - 2 * i} rx={3 * k} /></g>; })}
       {[...chans, ...reels].filter(x => ids.has(x.c.id)).map(x => <path key={x.c.id} className="frame dark" d={x.line} />)}
@@ -149,7 +150,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
     </g>}
     {/* the cable name is already in the step title, and here it would cover part numbers */}
     {tag && !p.rats && !p.ink && !step && <Chip x={tag.x} y={tag.y} s={tag.s} k={k} size={13} dark mono={false} style={{ animation: 'fade .25s .15s backwards' }} />}
-    {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d.zone) && x.d.zone !== 'top').map(x => ({ id: x.d.id, name: nm(x.d.name), wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
+    {p.names && !p.cable && <Names q={q} k={k} list={devs.filter(x => seen(x.d) && seenFrom(pr, x.d) !== 'top').map(x => ({ id: x.d.id, name: nm(x.d.name), wall: x.d.zone === 'wall', r: x.r, at: [x.r.x + x.r.width * (x.d.zone === 'wall' ? 0.5 : 0.35), x.r.y + Math.min(x.r.height / 2, 24 * k)] }))} />}
     {p.desk && !target && <g className="dims">
       <Dim q={q} k={k} a={[0, H * 0.07]} b={[W, H * 0.07]} s={len(W)} /><Dim q={q} k={k} a={[clearX, 0]} b={[clearX, H]} s={len(H)} at={q.turn ? 0.3 : 0.36} />
       {q.bottom && L && <Dim q={q} k={k} a={[0, L.y + L.d * 0.7]} b={[L.x, L.y + L.d * 0.7]} s={len(L.x)} />}
@@ -163,7 +164,7 @@ export const Drawing = memo(function Drawing(p: DrawingProps) {
       return <g className="dims" key={d.id}><Slanted d={d} a={a} q={q} k={k} />{W / k > 420 && <><Dim q={q} k={k} a={P(0, -gap)} b={P(d.w, -gap)} s={len(d.w)} /><Dim q={q} k={k} a={P(d.w + gx, 0)} b={P(d.w + gx, d.d)} s={len(d.d)} /></>}
         {b.x > 20 * k && <Dim q={q} k={k} under={W / k <= 420} a={[0, W / k > 420 ? left[1] : b.y - 8 * k]} b={[b.x - 8 * k, W / k > 420 ? left[1] : b.y - 8 * k]} s={len(b.x)} />}{b.y > 50 * k && <Dim q={q} k={k} a={[low[0], 0]} b={[low[0], b.y - gap - 13 * k]} s={len(b.y)} />}</g>;
     })()}
-    {dev && seen(dev.d.zone) && !p.rats && <Turn d={dev.d} a={dev.a} q={q} k={k} label={p.angle ?? (dev.a.rot % 90 ? `${Math.round(dev.a.rot)}°` : null)} handle={!!p.spin} />}
+    {dev && seen(dev.d) && !p.rats && <Turn d={dev.d} a={dev.a} q={q} k={k} label={p.angle ?? (dev.a.rot % 90 ? `${Math.round(dev.a.rot)}°` : null)} handle={!!p.spin} />}
     {target && !(dev && dev.a.rot % 90) && !p.rats && (() => { const r = q.r(target), mx = target.x + target.w / 2, gap = 16 * k, /* phone: the text of the distance from the left would cover a small device, so the line runs along its front with the text below it */ small = W / k <= 420, my = small ? target.y - 10 * k : target.y + target.d / 2, front = Math.max(0, target.y), sideX = target.x + target.w + gap < W - 30 * k ? target.x + target.w + gap : target.x - gap; return <g className="dims" key={'id' in target ? String(target.id) : p.device}>
       {'id' in target && !isObstacle && pr.avoid.some(z => z.id === (target as { id?: string }).id) ? null : <Corners r={r} k={k} />}
       {/* in a small drawing (phone) only the distances stay, because the device dimensions would cover them */}

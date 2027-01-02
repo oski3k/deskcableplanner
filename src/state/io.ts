@@ -30,6 +30,8 @@ export function readProject(raw: unknown, lost: string[] = []): Project {
     return { id: uid(v.id, `d${i}`), name: str(v.name, `#${i + 1}`), template: str(v.template, 'custom'), zone: one(v.zone, zone, D.zone), x: num(v.x, 0), y: num(v.y, 0), z: num(v.z, D.z), rot: norm(num(v.rot, 0)),
       w: num(v.w, D.w, 5, 3000), d: num(v.d, D.d, 5, 3000), h: num(v.h, D.h, 2, 3000), weight: num(v.weight, D.weight, 0), pinned: typeof v.pinned === 'boolean' ? v.pinned : D.pinned, area: AREAS.find(a => a === v.area) ?? null, anyRot: v.anyRot !== false, mount: one(v.mount, ['holder', 'own'], D.mount),
       airGap: num(v.airGap, D.airGap, 0, 300), watts: num(v.watts, D.watts, 0), strip: typeof v.strip === 'boolean' ? v.strip : D.strip, stripMax: num(v.stripMax, D.stripMax, 0), lift: num(v.lift, 0, 0, 2000), fixed: v.fixed === true, round: v.round === true, curve: num(v.curve, 0, 0, 10000), arm: v.arm && typeof v.arm === 'object' ? { x: num(obj(v.arm).x, 0, -1000, 5000), w: num(obj(v.arm).w, ARM.w, 10, 400), d: num(obj(v.arm).d, ARM.d, 10, 400) } : null,
+      ...(v.upright === true ? { upright: true as const } : {}), ...(v.feeds === 2 ? { feeds: 2 as const } : {}),
+      ...(typeof v.out === 'number' ? { out: num(v.out, 0, 0, 1000) } : {}),
       ports: Array.isArray(v.ports) ? arr(v.ports).map((o, k) => ({ id: str(o.id, `p${k}`), name: str(o.name, `Port ${k + 1}`), kind: one(o.kind, kind, 'data'), dir: one(o.dir, ['in', 'out', 'both'], 'both'), side: one(o.side, ['left', 'right', 'front', 'back', 'bottom'], 'back'), offset: num(o.offset, 10, 0, 3000) })) : D.ports };
   });
   const system = Object.hasOwn(SYSTEMS, str(q.system, '')) ? str(q.system, '') : b.system, width = num(d.width, 1400, 100, 4000), depth = num(d.depth, 700, 100, 3000);

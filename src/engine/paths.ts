@@ -5,7 +5,7 @@ import { cords, type Cord } from './cords';
 import { add, filleted, prune, runs, tightest, unit, type Knot } from './curve';
 import { placedNow, portWorld, topLead, type Placement } from './devices';
 import { ductPaths } from './ducts';
-import { floorZ } from './ends';
+import { floorZ, isHigh, wallLead } from './heights';
 import type { Grid } from './grid';
 import { edgeOf, lanes, type Strand, type Well } from './lanes';
 import { freePath, isHop } from './lengths';
@@ -210,6 +210,7 @@ export function draftShapes(pr: Project, placed: Placement['placed'], g: Grid): 
       const d = pr.devices.find(o => o.id === e.device), port = d?.ports.find(o => o.id === e.port), at = d && placed.get(d.id); if (!d || !port || !at) return null;
       const w = portWorld(d, port, at.rect, at.rot), back = (x: number): P3[] => [[x, D.depth + 8, zu], [x, D.depth - 25, zu]];
       if (d.zone === 'under') return sketchUnder(pr, d, port, at, e === c.from ? c.plugA : c.plugB, zu);
+      if (isHigh(pr, d)) { const l = wallLead(pr, d, w), x = Math.min(D.width, Math.max(0, w.x)); return [...l, ...(l.length > 1 ? back(x) : back(x).slice(1))]; }
       if (d.zone !== 'top') { const x = Math.min(D.width, Math.max(0, w.x)), z = floorZ(pr) + (d.zone === 'wall' ? d.z : 0) + w.z; return w.y >= D.depth ? [[w.x, w.y, z], [x, D.depth + 8, z], ...back(x)] : [[w.x, w.y, z], [x, Math.max(0, w.y), zu]]; }
       const l = topLead(pr, d, w), [x, y] = l[l.length - 1], rear = Math.max(0, D.depth - y), hole = holes.map(o => ({ x: o.x + o.w / 2, y: o.y + o.d / 2 })).map(o => ({ ...o, far: Math.hypot(o.x - x, o.y - y) })).filter(o => o.far < rear + 200).sort((a, b) => a.far - b.far)[0];
       return hole ? [...l, [hole.x, hole.y, t + 5], [hole.x, hole.y, zu]] : [...l, [x, D.depth + 8, t + 5], ...back(x)];

@@ -6,6 +6,7 @@ import { makeChannels } from './channels';
 import { areaGap, clearLine, inArea, placeDevices, type Place, type Placement } from './devices';
 import { planDrops } from './drops';
 import { TOPSIDE, deviceName, directPath, endCands, lattice, sideExit, astray, type Direct } from './ends';
+import { isHigh, swing } from './heights';
 import { cableGroups, mixing, type Side3 } from './groups';
 import { buildGrid, cellRect, gridIssues, OBSTACLE, OK, type Grid } from './grid';
 import { busyCells, freePath, openLength, planCoils, planSpools, shortage } from './lengths';
@@ -423,16 +424,16 @@ function toRoutes(pr: Project, d: Draft, pack: SystemPack): CableRoute[] {
   const { mx, W } = d, P = W * pack.pitch;
   return pr.cables.flatMap((c): CableRoute[] => {
     const dp = d.direct.get(c.id);
-    if (dp) { const l = polyLen(dp.path); return [{ id: c.id, direct: true, why: dp.why, coil: null, nodes: [], startFree: dp.path, endFree: [], exitA: null, exitB: null, length: l, channelLength: 0, bends: 0, needed: l + 2 * pr.rules.slack }]; }
+    if (dp) { const l = polyLen(dp.path); return [{ id: c.id, direct: true, why: dp.why, coil: null, nodes: [], startFree: dp.path, endFree: [], exitA: null, exitB: null, length: l, channelLength: 0, bends: 0, needed: l + 2 * pr.rules.slack + swing(pr, c) }]; }
     const r = d.routes.get(c.id); if (!r) return [];
     if (r.hop) { // bez kanału: oba końce spotykają się w połowie drogi, a gdy coś stoi na wprost, w polu znalezionym przez router
       const A = r.a.path.slice(0, -1), B = r.b.path.slice(0, -1).reverse(), p = A[A.length - 1], q = B[0], rest = [...d.placement.placed.values()].flatMap(at => { const o = pr.devices.find(v => v.id === at.id)!; const own = [c.from, c.to].find(e => e.device === o.id); /* własny sprzęt też zagradza drogę, chyba że gniazdo jest od spodu */ return o.zone === 'under' && (!own || o.ports.find(v => v.id === own.port)?.side !== 'bottom') ? [{ d: o, at }] : []; });
       const m = clearLine(pr, rest)(p[0], p[1], q[0], q[1]) ? p.map((v, k) => (v + q[k]) / 2) as P3 : r.a.path[A.length], s = [...A, m], e = [m, ...B], l = polyLen(s) + polyLen(e);
-      return [{ id: c.id, direct: false, why: null, coil: null, nodes: [], startFree: s, endFree: e, exitA: null, exitB: null, length: l, channelLength: 0, bends: 0, needed: l + 2 * pr.rules.slack }];
+      return [{ id: c.id, direct: false, why: null, coil: null, nodes: [], startFree: s, endFree: e, exitA: null, exitB: null, length: l, channelLength: 0, bends: 0, needed: l + 2 * pr.rules.slack + swing(pr, c) }];
     }
     let bends = 0; for (let i = 1; i + 1 < r.nodes.length; i++) if (r.nodes[i] - r.nodes[i - 1] !== r.nodes[i + 1] - r.nodes[i]) bends++;
     const cl = (r.nodes.length - 1) * P, l = cl + polyLen(r.a.path) + polyLen(r.b.path), org = (n: number): Cell => [(n % mx) * W, ((n / mx) | 0) * W];
-    return [{ id: c.id, direct: false, why: null, coil: null, nodes: r.nodes.map(org), startFree: r.a.path, endFree: [...r.b.path].reverse(), exitA: org(r.nodes[0]), exitB: org(r.nodes[r.nodes.length - 1]), length: l, channelLength: cl, bends, needed: l + 2 * pr.rules.slack }];
+    return [{ id: c.id, direct: false, why: null, coil: null, nodes: r.nodes.map(org), startFree: r.a.path, endFree: [...r.b.path].reverse(), exitA: org(r.nodes[0]), exitB: org(r.nodes[r.nodes.length - 1]), length: l, channelLength: cl, bends, needed: l + 2 * pr.rules.slack + swing(pr, c) }];
   });
 }
 
@@ -503,7 +504,7 @@ function finish(pr: Project, g: Grid, pack: SystemPack, d: Draft, pref: Preferen
   const aside = routes.filter(r => sideExit(pr, r)).map(r => pr.cables.find(c => c.id === r.id)!);
   if (aside.length) issues.push({ level: 'info', code: 'side-exit', refs: aside.map(c => c.id), text: both(`Leaving over the side edge of the desk: ${aside.map(c => `${quo(c.name)}`).join(', ')}.`, `Schodzą przez boczną krawędź biurka: ${aside.map(c => `${quo(c.name)}`).join(', ')}.`), fix: both('If that side of the desk is against a wall, leave a gap the plug can pass through.', 'Jeśli ten bok biurka stoi przy ścianie, zostaw szparę, przez którą przejdzie wtyczka.') });
   // cables whose length does not allow a cover stay without one
-  const lone = !pr.rules.hide ? [] : routes.filter(r => { const c = pr.cables.find(q => q.id === r.id)!, off = [c.from, c.to].filter(e => { const z = pr.devices.find(q => q.id === e.device)?.zone; return z === 'floor' || z === 'wall'; }).length; return off === 1 && c.owned !== null && c.way !== 'free' && !drops.some(q => q.cables.includes(c.id)) && !bundles.some(q => q.way === 'floor' && q.cables.includes(c.id)) && [...r.startFree, ...r.endFree].some(p => p[2] < -300); }).map(r => pr.cables.find(c => c.id === r.id)!);
+  const lone = !pr.rules.hide ? [] : routes.filter(r => { const c = pr.cables.find(q => q.id === r.id)!, off = [c.from, c.to].filter(e => { const d = pr.devices.find(q => q.id === e.device); return d?.zone === 'floor' || (d?.zone === 'wall' && !isHigh(pr, d)); }).length; return off === 1 && c.owned !== null && c.way !== 'free' && !drops.some(q => q.cables.includes(c.id)) && !bundles.some(q => q.way === 'floor' && q.cables.includes(c.id)) && [...r.startFree, ...r.endFree].some(p => p[2] < -300); }).map(r => pr.cables.find(c => c.id === r.id)!);
   if (lone.length) issues.push({ level: 'info', code: 'drop-short', refs: lone.map(c => c.id), text: both(`No sleeve down to the floor for: ${lone.map(c => `${quo(c.name)}`).join(', ')}. These cables are too short for a shared sleeve, or there is no room for one.`, `Bez osłony przy zejściu do podłogi: ${lone.map(c => `${quo(c.name)}`).join(', ')}. Te kable są za krótkie na wspólną osłonę albo brakuje na nią miejsca.`), fix: both('With a longer cable they can be hidden.', 'Dłuższe kable dałoby się schować.') });
   if (skipped && !pr.rules.minimalGrid) issues.push({ level: 'info', code: 'skipped', text: both(`Skipped ${skipped} cells in narrow strips that cannot be screwed on.`, `Pominięte pola w wąskich paskach, których nie da się przykręcić: ${skipped}.`) });
   if (ch.tooBig) issues.push({ level: 'error', code: 'printer', text: both(`The printer is too small for ${quo(ch.tooBig)}.`, `Drukarka jest za mała na ${quo(ch.tooBig)}.`), fix: both('Check the bed size and margin, or pick a larger printer.', 'Sprawdź rozmiar stołu i margines albo wybierz większą drukarkę.') });

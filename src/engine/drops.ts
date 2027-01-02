@@ -1,7 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import { portWorld, type Placement } from './devices';
 import { OK, type Grid } from './grid';
-import { floorZ } from './heights';
+import { floorZ, isHigh } from './heights';
 import type { Cable, Cell, DropInst, Project, Rect } from './types';
 
 /** Side of the place under the desktop where the bunch turns down, in grid cells. */
@@ -26,7 +26,7 @@ export const beside = (a: Rect, b: Rect, p: number) => {
 export function planDrops(pr: Project, g: Grid, pack: SystemPack, pl: Placement, W: number, skip: Set<string>, compat: (a: string, b: string) => boolean): { drops: DropInst[]; used: Uint8Array } {
   const none = { drops: [], used: pl.used }; if (!pr.rules.hide) return none;
   const area = (c: Cable) => Math.PI * c.diameter ** 2 / 4, zc = -(pack.plate.thickness + pack.channel.standoff + pack.channel.floor + 5);
-  const list = pr.cables.flatMap(c => { if (skip.has(c.id) || c.way === 'free') return []; const [a, b] = ends(pr, pl, c); if (!a || !b || outside(a.d.zone) === outside(b.d.zone)) return []; const [lo, hi] = outside(a.d.zone) ? [a, b] : [b, a]; return [{ c, lo, hi, z: floorZ(pr) + (lo.d.zone === 'wall' ? lo.d.z : 0) + lo.w.z }]; });
+  const list = pr.cables.flatMap(c => { if (skip.has(c.id) || c.way === 'free') return []; const [a, b] = ends(pr, pl, c); if (!a || !b || isHigh(pr, a.d) || isHigh(pr, b.d) || outside(a.d.zone) === outside(b.d.zone)) return []; const [lo, hi] = outside(a.d.zone) ? [a, b] : [b, a]; return [{ c, lo, hi, z: floorZ(pr) + (lo.d.zone === 'wall' ? lo.d.z : 0) + lo.w.z }]; });
   const groups: (typeof list)[] = [];
   for (const m of list) {
     const q = groups.find(o => o.every(x => compat(x.c.id, m.c.id)));

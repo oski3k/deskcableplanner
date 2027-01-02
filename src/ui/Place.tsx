@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { freeOutlets, isMains, withOutlets, withoutStrip, withStrip } from '../data/connect';
 import { facing, turned } from '../engine/arrange';
+import { flush } from '../engine/heights';
 import { inArea, placedNow } from '../engine/devices';
 import { quarter } from '../engine/shape';
 import type { Area, Cable, Device, Project, Rect } from '../engine/types';
@@ -29,7 +30,7 @@ function AreaPick({ value, set }: { value: Area; set: (a: Area) => void }) {
 /** Rotation: in a holder under the desktop and on the wall every 90°, anywhere else by any angle. */
 export function Turn({ d, now, put }: { d: Device; now: number; put: (q: Partial<Device>, tag: string) => void }) {
   const pr = useStore(s => s.project), held = d.zone === 'under' && d.mount === 'holder';
-  if (held || d.zone === 'wall') return <><Seg label={tr('Rotation', 'Obrót')} value={quarter(now)} set={v => put(turned(d, v), 'r')} options={[[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']]} />{held && <p className="note">{tr('A printed holder has to line up with the grid, so it turns by 90°. “My own mounting” allows any angle.', 'Drukowany uchwyt musi pasować do siatki, więc obraca się co 90°. „Własne mocowanie” pozwala na dowolny kąt.')}</p>}</>;
+  if (held || flush(d)) return <><Seg label={tr('Rotation', 'Obrót')} value={quarter(now)} set={v => put(turned(d, v), 'r')} options={[[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']]} />{held && <p className="note">{tr('A printed holder has to line up with the grid, so it turns by 90°. “My own mounting” allows any angle.', 'Drukowany uchwyt musi pasować do siatki, więc obraca się co 90°. „Własne mocowanie” pozwala na dowolny kąt.')}</p>}</>;
   const me = facing(pr, d);
   return <div className="turnf"><Num label={tr('Rotation', 'Obrót')} unit="°" value={d.rot} min={-360} max={360} set={v => put(turned(d, v), 'r')} /><div className="kinds"><button aria-label={tr('Turn 45° left', 'Obróć o 45° w lewo')} onClick={() => put(turned(d, d.rot + 45), 'r+')}><Icon n="left" size={16} />45°</button><button aria-label={tr('Turn 45° right', 'Obróć o 45° w prawo')} onClick={() => put(turned(d, d.rot - 45), 'r-')}><Icon n="right" size={16} />45°</button>{d.zone === 'top' && <button aria-pressed={me === d.rot} onClick={() => put(turned(d, me), 'me')}>{tr('Face me', 'Przodem do mnie')}</button>}</div></div>;
 }

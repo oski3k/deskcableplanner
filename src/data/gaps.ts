@@ -20,7 +20,9 @@ export function gaps(p: Project): { device: string; text: string }[] {
     const say = (text: string) => out.push({ device: d.id, text }), n = `${quo(d.name)}`;
     // video: a video or USB-C cable from a computer or a dock
     if (d.template === 'monitor' || (d.template !== 'custom' && has(d, 'video', 'in') && !has(d, 'video', 'out'))) {
-      if (!cables(d).some(c => c.kind === 'video' || (c.kind === 'data' && sources.includes(peer(c, d)) && /USB-?C|laptop/i.test(port(c, peer(c, d))?.name ?? '')))) {
+      const pictures = cables(d).filter(c => c.kind === 'video' || (c.kind === 'data' && sources.includes(peer(c, d)) && /USB-?C|laptop/i.test(port(c, peer(c, d))?.name ?? ''))).length;
+      if (pictures === 1 && d.feeds === 2) say(both(`${n} has only one of its two video cables. Add the other one, or choose one cable in the Devices step.`, `${n} ma tylko jeden z dwóch kabli wideo. Dodaj drugi albo wybierz jeden kabel w kroku Urządzenia.`));
+      if (!pictures) {
         const free = sources.some(s => s.ports.some(o => o.kind === 'video' && o.dir !== 'in' && !cables(s).some(c => port(c, s)?.id === o.id)));
         if (!sources.length) say(both(`${n} has no picture: there is no computer to connect it to. Add a computer or a laptop.`, `${n} nie ma obrazu, bo nie ma komputera, do którego można go podłączyć. Dodaj komputer lub laptop.`));
         else if (free) say(both(`${n} gets no picture: it has no video cable. Add one from your computer.`, `${n} nie ma obrazu, bo brakuje kabla wideo. Dodaj kabel z komputera.`));

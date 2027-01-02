@@ -15,7 +15,7 @@ export function benchProject(): Project {
     device('strip', 'strip', 'Power strip', 600, 450), device('wall-power', 'wall', 'Wall outlet', 1050, 800),
     device('monitor', 'mon1', 'Left monitor', 170, 500), device('monitor', 'mon2', 'Right monitor', 820, 500),
     device('laptop', 'lap', 'Laptop', 1120, 150), device('psu', 'psu', 'Laptop charger', 900, 450, { watts: 0 }),
-    device('dock', 'dock', 'Dock', 600, 560), device('lamp', 'lamp', 'Lamp', 1430, 560),
+    device('dock', 'dock', 'Dock', 600, 560, { zone: 'top', pinned: true, airGap: 0 }), device('lamp', 'lamp', 'Lamp', 1430, 560),
   ];
   p.cables = [
     cable('strip-lead', 'k1', 'Strip lead', 'wall.o1', 'strip.in', { owned: 3000 }), cable('c13', 'k2', 'Monitor L power', 'strip.out1', 'mon1.ac', { owned: 1800 }),

@@ -4,6 +4,7 @@ import { bundleKey, channelKey, dropParts, holderKey, plateKey, spoolKey } from 
 import { placedNow, usedPorts } from '../engine/devices';
 import { baseZ, drawnAt, plugFit } from '../engine/plugs';
 import { monitorParts, toDesk } from '../engine/shape';
+import { seenFrom, standoff } from '../engine/heights';
 import { buildGrid, notchRect } from '../engine/grid';
 import { wired } from '../engine/outlets';
 import { screwFor } from '../engine/screws';
@@ -13,7 +14,7 @@ import type { BomRow, Cable, Cell, DropInst, P3, PlateInst, Project, Solution } 
 import type { SystemPack } from '../systems/types';
 import { cord, fdm, perItem, plain, wood } from './materials';
 import { plugObject } from './plug';
-import { deskGeometry, gear, monitorArm, obstacle, riser } from './gear';
+import { deskGeometry, gear, monitorArm, obstacle, riser, wallMount } from './gear';
 import { box, braidGeometry, channelGeometry, sleeveGeometry, hoseGeometry, edgeGeometry, holderGeometry, loft, nodeGeometry, nodeLite, ringGeometry, ringLite, screwGeometry, share, snapGeometry, kept, snapLite, spoolGeometry, weld, type V2 } from './shapes';
 
 const BOARD = 0x1b1c1e, WHITE = 0xf3f2ef, BRAID = 0x3a3c40;
@@ -103,7 +104,9 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
     // Devices on the floor are visible only in 3D from above (`World`), because in the view from below they would cover the desktop.
     const a = spot(d), under = d.zone === 'under'; if (!a || (under && !on(d.id))) continue;
     const used = new Set(usedPorts(pr, d.id).keys()), b = body(['gear', { ...d, id: '', name: '', x: 0, y: 0, rot: 0, pinned: false, fixed: false, lift: 0, ports: d.ports.map(p => ({ ...p, name: '' })) }, [...used]], () => gear(d, used)), q = new THREE.Group(), r = a.rect; b.position.set(-d.w / 2, -d.d / 2, 0); q.add(b); q.rotation.z = a.rot * Math.PI / 180;
-    q.position.set(r.x + r.w / 2, r.y + r.d / 2, baseZ(pr, d, hung)); add(q, { kind: 'device', device: d.id, zone: d.zone, rot: q.rotation.z });
+    q.position.set(r.x + r.w / 2, r.y + r.d / 2, baseZ(pr, d, hung)); add(q, { kind: 'device', device: d.id, zone: seenFrom(pr, d), rot: q.rotation.z });
+    // what holds a device on the wall stays square to the wall when the screen is turned; a camera sitting on a screen needs nothing
+    if (d.zone === 'wall' && !(d.template === 'webcam' && pr.devices.some(o => o.zone === 'wall' && o.template === 'monitor' && Math.abs(o.z + o.h - d.z) < 15 && o.x < d.x + d.w && d.x < o.x + o.w))) { const m = wallMount(d, r.d / 2 + standoff(d), a.rot); if (m) { m.position.copy(q.position); add(m, { kind: 'device', device: d.id, zone: seenFrom(pr, d), rot: 0 }); } }
     if (d.zone !== 'top') continue;
     if (d.arm) { const m = d.template === 'monitor' ? monitorParts(d).housing : d.d, arm = d.arm, make = (x: number, y: number, rot: number) => { const [X, Y] = toDesk(d, { x: x - r.w / 2, y: y - r.d / 2, w: r.w, d: r.d }, rot, d.w / 2, m + 18); return monitorArm(arm, D.depth, D.thickness, { x: X, y: Y, z: D.thickness + d.lift + h * 0.61, rot, low: d.lift + (d.template === 'monitor' ? monitorParts(d).zs : 0) }); }, h = d.h; add(make(r.x + r.w / 2, r.y + r.d / 2, a.rot), { kind: 'arm', arm: d.id, make, cx: r.x + r.w / 2, cy: r.y + r.d / 2, turn: a.rot }); }
     else if (d.lift > 12 && d.template !== 'webcam' && !onMonitor(pr, d)) { const s = riser(d, d.lift), k = new THREE.Group(); s.position.set(-d.w / 2, -d.d / 2, 0); k.add(s); k.rotation.z = q.rotation.z; k.position.set(r.x + r.w / 2, r.y + r.d / 2, D.thickness); add(k, { kind: 'device', device: d.id, zone: 'top', rot: k.rotation.z }); }
@@ -112,7 +115,7 @@ export function buildScene(pr: Project, s: Solution | null, pack: SystemPack, o:
   const plugs = (c: Cable) => { if (o.gear === false) return; for (const [e, plug] of [[c.from, c.plugA], [c.to, c.plugB]] as const) {
     const d = pr.devices.find(q => q.id === e.device), port = d?.ports.find(q => q.id === e.port), a = d && spot(d); if (!d || !port || !a || (d.zone === 'under' && !on(d.id))) continue;
     const f = plugFit(pr, d, port, { ...a, rot: 0, rect: { x: -d.w / 2, y: -d.d / 2, w: d.w, d: d.d } }, plug, hung), z = baseZ(pr, d, hung), q = new THREE.Group(), m = plugObject(c, plug, f, d, port), r = a.rect; m.position.set(f.p[0], f.p[1], f.p[2] - z); q.add(m);
-    q.rotation.z = a.rot * Math.PI / 180; q.position.set(r.x + r.w / 2, r.y + r.d / 2, z); add(q, { kind: 'plug', cable: c.id, at: d.id, zone: d.zone, rot: q.rotation.z });
+    q.rotation.z = a.rot * Math.PI / 180; q.position.set(r.x + r.w / 2, r.y + r.d / 2, z); add(q, { kind: 'plug', cable: c.id, at: d.id, zone: seenFrom(pr, d), rot: q.rotation.z });
   } };
   if (s) for (const [id, p] of cableShapes(pr, s, g, pack)) {
     if (o.cables && !o.cables.has(id)) continue; const c = pr.cables.find(q => q.id === id)!, line = new Poly(p); plugs(c);

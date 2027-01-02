@@ -6,7 +6,7 @@ export const PL: Record<string, string> = {
   // desks
   'Example desk': 'Przykładowe biurko', "Creator's desk": 'Biurko autora', 'Small desk': 'Małe biurko', 'New desk': 'Nowe biurko', 'My desk': 'Moje biurko',
   // devices
-  'Power strip': 'Listwa zasilająca', 'Power brick': 'Zasilacz', 'USB hub': 'Hub USB', 'Desktop PC on the floor': 'Komputer na podłodze', 'Mini PC under the desk': 'Mini PC pod blatem', 'Docking station': 'Stacja dokująca',
+  'Power strip': 'Listwa zasilająca', 'Power brick': 'Zasilacz', 'Desktop PC': 'Komputer stacjonarny', Webcam: 'Kamerka', 'USB hub': 'Hub USB', 'Desktop PC on the floor': 'Komputer na podłodze', 'Mini PC under the desk': 'Mini PC pod blatem', 'Docking station': 'Stacja dokująca', 'Laptop in a vertical stand': 'Laptop w pionowym stojaku', 'Super-ultrawide 49" monitor': 'Bardzo szeroki monitor 49"',
   Speaker: 'Głośnik', Lamp: 'Lampka', Charger: 'Ładowarka', 'Wall outlet': 'Gniazdko w ścianie', 'Network wall jack': 'Gniazdko sieciowe', 'Ultrawide curved monitor': 'Szeroki zakrzywiony monitor', 'Portrait monitor': 'Monitor pionowy',
   'Monitor on an arm': 'Monitor na ramieniu', 'Tablet on a stand': 'Tablet na podstawce', 'Desktop PC on the desk': 'Komputer na biurku', 'Game console': 'Konsola do gier', Keyboard: 'Klawiatura', Mouse: 'Myszka', 'Desk mat': 'Podkładka na biurko',
   'Subwoofer on the floor': 'Subwoofer na podłodze', Microphone: 'Mikrofon', 'Headphones on a stand': 'Słuchawki na stojaku', 'Webcam on the monitor': 'Kamerka na monitorze', 'UPS battery backup': 'Zasilacz awaryjny UPS', 'Network switch': 'Switch sieciowy',

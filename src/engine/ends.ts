@@ -2,7 +2,7 @@ import type { SystemPack } from '../systems/types';
 import { rearDoors, stopAt, wayAround, type Door } from './around';
 import { clearLine, entry, plugRect, portWorld, topLead, type Placement } from './devices';
 import { clamps, OBSTACLE, OFF, OK, type Grid } from './grid';
-import { floorZ } from './heights';
+import { behindY, floorZ, isHigh, wallLead } from './heights';
 import type { Cand } from './router';
 import { beside } from './drops';
 import { freePath } from './lengths';
@@ -33,8 +33,6 @@ const FAR = 4;
 export const SKEW = 60;
 /** Tak daleko w bok od obrysu sprzętu szukamy wolnego zejścia za tylną krawędzią, zanim uznamy ją za zasłoniętą i pozwolimy na boczną (założenie). */
 const REAR_REACH = 200;
-/** Linia za tylną krawędzią, którą kabel schodzi. Gdy sam opada z gniazda dalej za blatem, zostaje tam, dokąd pozwala ściana. */
-const behindY = (pr: Project, sy: number) => { const D = pr.desk.depth, gap = pr.desk.wallGap; return Math.max(D + Math.min(gap / 2, 10), Math.min(sy, D + gap - 5)); };
 const rearOk = (p: Plug, gap: number) => Math.min(p.w, p.h) + 2 <= gap;
 
 /** Whether the cable crosses a side edge of the desktop. */
@@ -145,6 +143,17 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
     if (!out.length) out.push(...jam);
     if (!out.length) return { cands: [], issue: noPass(pr, g, lat.W, pl, c, refs, any ? (tooSmall ? 'small' : 'full') : null, rear) };
   } else {
+    const high = isHigh(pr, dv);
+    if (high && ![c.plugA, c.plugB].some(p => rearOk(p, pr.desk.wallGap))) {
+      // no gap behind the desk: the cable comes down in front of the edge and goes through a grommet
+      const t = pr.desk.thickness, x0 = Math.min(pr.desk.width - 15, Math.max(15, w.x)), y0 = Math.min(pr.desk.depth - 15, w.y), z = floorZ(pr) + dv.z + w.z; let any: 'small' | 'full' | null = null;
+      for (const q of pr.desk.cutouts) if (q.kind === 'grommet') {
+        if (![c.plugA, c.plugB].some(p => plugFits(p, q))) { any ??= 'small'; continue; } any = 'full'; const m: [number, number] = [q.x + q.w / 2, q.y + q.d / 2], way = wayAround(pr, { p: [x0, y0] }, { p: m }); if (!way) continue;
+        for (let n = 0; n < N; n++) { if (!avail[n]) continue; const [x, y] = lat.mid(n), f = Math.hypot(x - m[0], y - m[1]); if (f > Math.max(q.w, q.d) / 2 + 110 || !free(m[0], m[1], x, y)) continue; out.push({ n, cost: way.len * VISIBLE + Math.abs(z) * 0.3 + f * LOOSE, top: Math.max(0, way.len - NEAR_HOLE), path: [[w.x, w.y, z], [x0, y0, t + 5], ...way.pts.map(([a, b]): P3 => [a, b, t + 5]), [m[0], m[1], t + 5], [m[0], m[1], zc], [x, y, zc]] }); }
+      }
+      return out.length ? { cands: out.sort((a, b) => a.cost - b.cost || a.n - b.n) } : { cands: [], issue: noPass(pr, g, lat.W, pl, c, refs, any, false) };
+    }
+    const lead = high ? wallLead(pr, dv, w) : null, wy = lead ? lead[lead.length - 1][1] : w.y;
     const fz = floorZ(pr) + (dv.zone === 'wall' ? dv.z : 0) + w.z, drop = Math.abs(fz - zc);
     const dr = pl.drops?.find(q => q.cables.includes(c.id));
     if (dr) {
@@ -158,8 +167,8 @@ function rawCands(pr: Project, g: Grid, pack: SystemPack, pl: Placement, lat: La
       if (!avail[n] || !rows.has((n / lat.mx) | 0)) continue;
       const [x, y] = lat.mid(n), h = Math.hypot(x - w.x, y - w.y);
       if (dv.zone === 'wall') {
-        if (!free(x, y, w.x, w.y)) continue;
-        out.push({ n, cost: Math.abs(x - w.x) * LOOSE + Math.abs(y - w.y) * 2 + drop * 0.3, path: [[w.x, w.y, fz], [w.x, w.y, zc], [x, y, zc]] });
+        if (!free(x, y, w.x, wy)) continue;
+        out.push({ n, cost: Math.abs(x - w.x) * LOOSE + Math.abs(y - wy) * 2 + drop * 0.3, path: [...(lead ?? [[w.x, w.y, fz]]), [w.x, wy, zc], [x, y, zc]] });
       } else out.push({ n, cost: h * 2.2 + drop * 0.3, path: [[w.x, w.y, fz], [x, y, fz], [x, y, zc]] });
     }
     if (!out.length) return { cands: [], issue: { level: 'error', code: 'no-start', refs, text: both(`There is no free cell under the desk from which ${quo(c.name)} could drop to ${quo(dv.name)}.`, `Pod biurkiem nie ma wolnego pola, z którego ${quo(c.name)} mógłby zejść do ${quo(dv.name)}.`), fix: both('Restore the grid near the back edge.', 'Przywróć siatkę przy tylnej krawędzi.') } };

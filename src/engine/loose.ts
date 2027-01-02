@@ -2,7 +2,7 @@ import { add, dot, filleted, measure, prune, runs, span, unit, widen, type Knot 
 import { deep } from './around';
 import { bodyPoly } from './devices';
 import { clamps, notchRect } from './grid';
-import { floorZ } from './heights';
+import { floorZ, flush } from './heights';
 import { edgeOf } from './lanes';
 import { bounds, placedSolids, rectPoly, segPoly, type Pt } from './shape';
 import type { Coil, Cutout, Device, P3, PlacedDevice, Project } from './types';
@@ -23,8 +23,8 @@ const HUMP = 14, UNDER = 45;
 export function space(pr: Project, at: (d: Device) => PlacedDevice | null | undefined, hung: number, /** zejścia do podłogi */ solid: { id: string; p: Pt[]; z0: number; z1: number }[] = []): Space {
   const { thickness: t, width: W, depth: D, wallGap: gap, cutouts } = pr.desk, floor = floorZ(pr), n = notchRect(pr), blocks: Block[] = [], put = (id: string, p: Pt[], z0: number, z1: number, low = false) => { const b = bounds(p); blocks.push({ id, p, x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.d, z0, z1, low }); };
   for (const d of pr.devices) {
-    const a = at(d); if (!a || d.zone === 'wall') continue;
-    if (d.zone === 'under') put(d.id, bodyPoly(d, a), hung - d.h, 0, true); else if (d.zone === 'floor' || d.h > MAT) for (const s of placedSolids(d, a.rect, a.rot)) put(d.id, s.p, (d.zone === 'top' ? t : floor) + s.z0, (d.zone === 'top' ? t : floor) + s.z1);
+    const a = at(d); if (!a || flush(d)) continue; const base = d.zone === 'top' ? t : d.zone === 'wall' ? floor + d.z : floor;
+    if (d.zone === 'under') put(d.id, bodyPoly(d, a), hung - d.h, 0, true); else if (d.zone !== 'top' || d.h > MAT) for (const s of placedSolids(d, a.rect, a.rot)) put(d.id, s.p, base + s.z0, base + s.z1);
   }
   for (const o of pr.obstacles) put(`!${o.id}`, rectPoly(o), -o.h, 0, true);
   for (const o of solid) put(o.id, o.p, o.z0, o.z1);

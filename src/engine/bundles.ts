@@ -3,7 +3,7 @@ import { deep, rearDoors, wayAround, type Stop } from './around';
 import { clearLine, portWorld, topLead, type Placement } from './devices';
 import { SKEW, channelZ, plugFits } from './ends';
 import { OK, type Grid } from './grid';
-import { floorZ } from './heights';
+import { floorZ, isHigh } from './heights';
 import { outline, toDesk } from './shape';
 import type { BundleInst, Cable, Cell, Device, P3, Project, Rect, Solution } from './types';
 import { polyLen } from './util';
@@ -64,8 +64,8 @@ export function planBundles(pr: Project, g: Grid, pack: SystemPack, pl: Placemen
       if (skip.has(tieKey(device, c.id))) { left.set(tieKey(device, c.id), 'route'); continue; }
       if (l.some(m => pr.rules.pairs.some(q => q.rule === 'apart' && ((q.a === c.id && q.b === m.c.id) || (q.b === c.id && q.a === m.c.id))))) { left.set(tieKey(device, c.id), 'apart'); continue; }
       const od = pr.devices.find(d => d.id === (c.from.device === device ? c.to.device : c.from.device))!, a = port(dv, c), b = port(od, c); if (!a || !b) { left.set(tieKey(device, c.id), 'route'); continue; }
-      const lock = pr.locks.find(q => q.kind === 'cable' && q.w === W && q.cables.includes(c.id)), far = od.zone === 'top';
-      l.push({ c, p0: top ? topLead(pr, dv, a.w)[0] : [a.w.x, a.w.y, floorZ(pr) + a.w.z], goal: [b.w.x, far ? D.depth : b.w.y], rest: far ? Math.max(0, D.depth - b.w.y) + t + b.w.z + 30 : od.zone === 'under' ? 0 : Math.abs(floorZ(pr) + (od.zone === 'wall' ? od.z : 0) + b.w.z - zc), lock: lock ? (c.from.device === device ? lock.cells[0] : lock.cells[lock.cells.length - 1]) : null });
+      const lock = pr.locks.find(q => q.kind === 'cable' && q.w === W && q.cables.includes(c.id)), far = od.zone === 'top' || isHigh(pr, od);
+      l.push({ c, p0: top ? topLead(pr, dv, a.w)[0] : [a.w.x, a.w.y, floorZ(pr) + a.w.z], goal: [b.w.x, far ? D.depth : b.w.y], rest: far ? Math.max(0, D.depth - b.w.y) + (od.zone === 'wall' ? floorZ(pr) + od.z : t) + b.w.z + 30 : od.zone === 'under' ? 0 : Math.abs(floorZ(pr) + (od.zone === 'wall' ? od.z : 0) + b.w.z - zc), lock: lock ? (c.from.device === device ? lock.cells[0] : lock.cells[lock.cells.length - 1]) : null });
     }
     /** The point behind the device where the cables gather: on the side most of them leave from. */
     const lead = (q: Member[]): P3[] => {

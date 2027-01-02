@@ -1,8 +1,10 @@
 
-import type { Cable, Device, Project } from '../engine/types';
+import type { Cable, Device, Project, Zone } from '../engine/types';
 import { addDevice, cableTemplate, connect, followNames, freeOutlets, guessCable, isMains, withStrip } from './connect';
 import { autowire, SOUND, USB } from './autowire';
-import { CABLES } from './presets';
+import { CABLES, DEVICES, STAND } from './presets';
+import { hang, keepCentre, onMonitor, settle } from '../engine/arrange';
+import { flush } from '../engine/heights';
 import { emptyProject } from './sample';
 import { both, quo } from '../i18n/both';
 
@@ -19,10 +21,13 @@ export const routable = (p: Project) => p.cables.length > 0 && ownGear(p).length
 
 export interface Added { project: Project; id: string; notes: string[] }
 /** Adds a device together with its typical cables. Everything the user did not choose is reported in notes. */
-export function addWired(p0: Project, template: string): Added {
+export function addWired(p0: Project, preset: string): Added {
+  // several presets are the same kind of device, such as a laptop open or in a stand
+  const template = DEVICES.find(d => d.id === preset)!.make().template;
   // what counts is a free source, not the device itself: one power brick cannot serve two laptops
   const spare = (t: string, f: (d: Device) => boolean) => p0.devices.some(d => d.template === t && f(d)), idle = (d: Device) => freeOutlets(p0, d).length > 0 && !p0.cables.some(c => c.from.device === d.id), dockFree = (d: Device) => d.ports.some(o => o.kind === 'data' && o.dir !== 'in' && /laptop/i.test(o.name) && !p0.cables.some(c => [c.from, c.to].some(e => e.device === d.id && e.port === o.id)));
-  const first = addDevice(p0, template), ids = [first.id], notes: string[] = []; let p = first.project;
+  const first = addDevice(p0, preset), ids = [first.id], notes: string[] = []; let p = first.project;
+  if (preset === 'monitor-49') notes.push(both('This monitor gets one video cable. If it shows two pictures side by side, choose two video cables under “More”.', 'Ten monitor dostaje jeden kabel wideo. Jeśli pokazuje dwa obrazy obok siebie, wybierz dwa kable wideo w sekcji „Więcej”.'));
   if (template === 'laptop' && !spare('dock', dockFree) && !spare('psu', idle) && !spare('charger', idle)) {
     const r = addDevice(p, 'psu'), base = 'Laptop charger', same = p.devices.filter(d => d.name.startsWith(base)).length; ids.push(r.id); p = { ...r.project, devices: r.project.devices.map(d => (d.id === r.id ? { ...d, name: base + (same ? ` ${same + 1}` : '') } : d)) };
     notes.push(both('A laptop charger was added too. Delete it from the list if you do not have one.', 'Dodano też zasilacz laptopa. Usuń go z listy, jeśli go nie masz.'));
@@ -53,11 +58,43 @@ export function addWired(p0: Project, template: string): Added {
   return { project: p, id: first.id, notes };
 }
 
+/** Opens a laptop or closes it in a vertical stand. The laptop keeps its size, and its ports move to the edge that faces the back, where the plugs usually are. */
+export function stood(d: Device, up: boolean): Device {
+  if (up === (d.upright === true)) return d;
+  if (up) return { ...d, ...keepCentre(d, { w: STAND, d: d.w, h: d.d + 10 }), upright: true, ports: d.ports.map((o, i) => ({ ...o, side: 'back', offset: Math.round((i + 1) * STAND / (d.ports.length + 1)) })) };
+  const { upright: _, ...flat } = d, tp = DEVICES.find(t => t.id === 'laptop')!.make(), w = d.d, depth = Math.max(5, d.h - 10);
+  return { ...flat, ...keepCentre(flat, { w, d: depth, h: tp.h }), ports: d.ports.map(o => { const t = tp.ports.find(q => q.id === o.id); return t ? { ...o, side: t.side, offset: Math.round(t.offset * depth / tp.d) } : { ...o, offset: Math.round(w / 2) }; }) };
+}
+/** From this weight on, a device under the desktop gets its own mounting instead of a printed holder. A cautious assumption: nobody has tested the load. */
+const HEAVY = 3000;
+/** Moves a device to another place: the wall hangs it above the desk, and under the desktop a heavy one is screwed on by the user. Says what the app chose by itself. */
+export function moveTo(p: Project, d0: Device, zone: Zone): { project: Project; notes: string[] } {
+  if (zone === d0.zone) return { project: p, notes: [] }; const d = zone === 'top' ? d0 : stood(d0, false), notes: string[] = [], { out: _, ...flat } = d, was = d.zone === 'wall'; let q: Device = { ...flat, zone, pinned: zone !== 'under' || d.pinned, z: 0, lift: 0, arm: null };
+  if (zone === 'wall') {
+    const held = d.template === 'webcam' ? p.devices.filter(o => o.zone === 'wall' && o.template === 'monitor') : [];
+    q = held.length ? settle({ ...p, devices: held }, q) : hang(p, { ...q, ...keepCentre(d, { rot: 0, zone }) }); if (d.template === 'monitor') notes.push(both('The monitor now hangs on a wall arm. Check its height above the floor.', 'Monitor wisi teraz na ramieniu ściennym. Sprawdź jego wysokość nad podłogą.'));
+  } else {
+    if (zone === 'under') { if (d.weight >= HEAVY && !d.strip) { q = { ...q, mount: 'own' }; notes.push(both(`${quo(d.name)} is heavy, so instead of a printed holder it has your own mounting, for example metal brackets.`, `${quo(d.name)} jest ciężki, dlatego zamiast drukowanego uchwytu ma własne mocowanie, na przykład metalowe wsporniki.`)); } if (d.watts > 0 && !d.airGap && d.template !== 'strip') q = { ...q, airGap: 25 }; }
+    q = was || zone === 'top' ? settle(p, q) : { ...q, ...keepCentre(d, { zone, mount: q.mount }) };
+  }
+  // a camera on the edge of the screen goes with it
+  const rides = (o: Device) => d0.template === 'monitor' && o.template === 'webcam' && (d0.zone === 'top' ? onMonitor({ ...p, devices: [d0] }, o) : o.zone === 'wall' && Math.abs(d0.z + d0.h - o.z) < 15 && o.x + o.w > d0.x && o.x < d0.x + d0.w);
+  const ride = (o: Device): Device => { const { out: __, ...c } = o; return settle({ ...p, devices: [q] }, { ...c, zone: 'top', z: 0, lift: 0 }); };
+  return { project: { ...p, devices: p.devices.map(o => (o.id === d.id ? q : rides(o) ? ride(o) : o)) }, notes };
+}
+/** One video cable to a monitor, or two when it shows two pictures side by side. Adds the missing cable or removes the spare one. */
+export function setFeeds(p: Project, id: string, n: 1 | 2): { project: Project; notes: string[] } {
+  const q = { ...p, devices: p.devices.map(d => { if (d.id !== id) return d; const { feeds: _, ...one } = d; return n === 2 ? { ...one, feeds: 2 as const } : one; }) };
+  if (n === 2) { const r = autowire(q, id); return { project: r.project, notes: r.notes }; }
+  const off = new Set(q.cables.filter(c => c.kind === 'video' && [c.from.device, c.to.device].includes(id)).slice(1).map(c => c.id)); if (!off.size) return { project: q, notes: [] };
+  return { project: { ...q, cables: q.cables.filter(c => !off.has(c.id)), locks: q.locks.filter(l => !l.cables.some(c => off.has(c))) }, notes: [both('The second video cable was removed.', 'Drugi kabel wideo został usunięty.')] };
+}
+
 /** Cables shown with a device. The strip shows only its own lead, because the rest are listed with the devices it powers. */
 export const cablesOf = (p: Project, d: Device): Cable[] => p.cables.filter(c => (c.to.device === d.id || (c.from.device === d.id && !d.strip)));
 /** Devices we ask about cables for. A wall outlet only when its cable is not listed with the other end. */
 export const wiredGear = (p: Project) => {
-  const zone = new Map(p.devices.map(d => [d.id, d.zone])), l = p.devices.filter(d => (d.zone === 'wall' ? p.cables.some(c => [c.from, c.to].some(e => e.device === d.id) && [c.from, c.to].every(e => zone.get(e.device) === 'wall')) : d.ports.length > 0 || p.cables.some(c => c.to.device === d.id || c.from.device === d.id)));
+  const set = new Map(p.devices.map(d => [d.id, flush(d)])), l = p.devices.filter(d => (flush(d) ? p.cables.some(c => [c.from, c.to].some(e => e.device === d.id) && [c.from, c.to].every(e => set.get(e.device) === true)) : d.ports.length > 0 || p.cables.some(c => c.to.device === d.id || c.from.device === d.id)));
   return [...l.filter(d => !d.strip), ...l.filter(d => d.strip)];
 };
 export const otherEnd = (c: Cable, d: string) => (c.from.device === d ? c.to.device : c.from.device);
@@ -82,7 +119,7 @@ export function fitting(a: Device, list: Device[], cable: string): [Device[], De
 
 /** Where a cable of the given kind can go from this device. */
 export function targets(p: Project, d: Device, power: boolean): Device[] {
-  return p.devices.filter(o => o.id !== d.id && o.template !== 'mat' && (power ? supplies(o) || (supplies(d) && o.zone !== 'wall') : !isMains(o)));
+  return p.devices.filter(o => o.id !== d.id && o.template !== 'mat' && (power ? supplies(o) || (supplies(d) && !flush(o)) : !isMains(o)));
 }
 
 export type Changed = { ok: true; project: Project; notes: string[] } | { ok: false; text: string };

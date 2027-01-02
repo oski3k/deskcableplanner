@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { flush } from '../engine/heights';
 import { LEDGE, socketOn } from '../engine/plugs';
-import { cosSin, monitorParts } from '../engine/shape';
+import { cosSin, isUpright, monitorParts, uprightParts } from '../engine/shape';
 import type { Device } from '../engine/types';
 import { plain } from './materials';
 import { sockets } from './plug';
@@ -9,7 +10,7 @@ import { kept, box, ext, loft, merge, rounded2, rrect, shape, type V2 } from './
 const ALU = 0xc3c5c8, INK = 0x17181b, WHITE = 0xe6e4df;
 /** Devices drawn from the user's dimensions. Origin in the front left corner, z=0 is the mounting surface; under the desktop the body goes down. */
 export function gear(d: Device, used: Set<string>): THREE.Group {
-  const g = shell(d), put = (geo: THREE.BufferGeometry | null, color: number, rough: number, metal = 0) => { if (geo) g.add(new THREE.Mesh(geo, plain(color, rough, metal))); }, screen = d.template === 'monitor' && d.zone === 'top';
+  const g = shell(d), put = (geo: THREE.BufferGeometry | null, color: number, rough: number, metal = 0) => { if (geo) g.add(new THREE.Mesh(geo, plain(color, rough, metal))); }, screen = d.template === 'monitor' && (d.zone === 'top' || (d.zone === 'wall' && !flush(d)));
   // the ports lie exactly where the cable plugs end
   const s = sockets(d, used, (p, geo) => { const q = socketOn(d, p), x = new THREE.Vector3(...q.w), z = new THREE.Vector3(...q.u); return geo.applyMatrix4(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z).setPosition(...q.p)); });
   put(s.rim, 0x2c2e33, 0.45); put(s.dark, 0x070708, 0.7); put(s.metal, 0xd4d6d9, 0.36, 0.55);
@@ -27,20 +28,30 @@ function rear(d: Device, z0: number): [THREE.BufferGeometry, THREE.BufferGeometr
 /** The case alone, without ports. */
 function shell(d: Device): THREE.Group {
   const g = new THREE.Group(), { w, d: D, h } = d, put = (geo: THREE.BufferGeometry, color: number, rough = 0.5, metal = 0) => { const m = new THREE.Mesh(geo, plain(color, rough, metal)); g.add(m); return m; };
-  if (d.zone === 'wall') { put(box(0, 0, 0, w, D, h, 3, 1), WHITE, 0.45); return g; }
+  if (flush(d)) { put(box(0, 0, 0, w, D, h, 3, 1), WHITE, 0.45); return g; }
   const under = d.zone === 'under', z0 = under ? -h : 0, z1 = under ? 0 : h, r = Math.min(11, w * 0.12, D * 0.16);
   if (d.strip || d.template === 'strip') { put(box(0, 0, z0, w, D, z1, 9, 2.2), 0x1d1e21, 0.45); return g; }
   if (d.template === 'monitor' && !under) {
     const m = monitorParts(d), cx = w / 2, { zs, foot } = m, arc = (x0: number, x1: number, a: number, b: number): V2[] => { const n = 28, l = Array.from({ length: n + 1 }, (_, i) => x0 + (x1 - x0) * i / n); return [...l.map((x): V2 => [x, a - m.sag(x)]), ...l.reverse().map((x): V2 => [x, b - m.sag(x)])]; };
-    if (!d.arm) put(merge([box(cx - foot.w / 2, D / 2 - foot.d / 2, 0, foot.w, foot.d, 7, 14, 1.5), box(cx - 27, D / 2 + 4, 7, 54, 30, h * 0.73, 8, 2)]), ALU, 0.42, 0.45);
+    if (!d.arm && d.zone !== 'wall') put(merge([box(cx - foot.w / 2, D / 2 - foot.d / 2, 0, foot.w, foot.d, 7, 14, 1.5), box(cx - 27, D / 2 + 4, 7, 54, 30, h * 0.73, 8, 2)]), ALU, 0.42, 0.45);
     if (d.curve) { put(ext(shape(arc(0, w, m.front, m.back)), zs, h, 1.2), 0x0b0c0e, 0.25); put(ext(shape(arc(4, w - 4, m.front - 0.6, m.front + 0.4)), zs + 13, h - 5), 0x050505, 0.35); } else { put(box(0, m.front, zs, w, 16, h, 3, 1.5), 0x0b0c0e, 0.25); put(box(4, m.front - 0.6, zs + 13, w - 8, 1, h - 5, 0.4, 0), 0x050505, 0.35); }
     put(box(w * 0.15, m.back - 2, h * 0.33, w * 0.7, m.housing - m.back + 2, h * 0.89, 12, 6), INK, 0.6); return g;
+  }
+  if (isUpright(d)) {
+    const u = uprightParts(d), side = (w - u.cheeks) / 2, t = (u.cheeks - u.body) / 2;
+    put(box(0, 0, 0, h - u.z0, D, u.body, r, 2).rotateY(-Math.PI / 2).translate((w + u.body) / 2, 0, u.z0), ALU, 0.42, 0.45);
+    put(merge([box(0, u.y, 0, w, u.base, u.z0, 10, 1.5), ...(t > 2 ? [side, w - side - t].map(x => box(x, u.y, u.z0 - 1, t, u.base, u.grip, 3, 1.2)) : [])]), INK, 0.55); return g;
   }
   if (d.template === 'laptop' && !under) {
     put(box(0, 0, 2, w, D, 16, r, 2), ALU, 0.42, 0.45); const n = 14, u = (w - 34) / n, kh = Math.min(13.2, D * 0.057), ky = D * 0.426, keys: THREE.BufferGeometry[] = [], key = (i: number, j: number, m: number) => keys.push(box(17 + i * u + 0.9, ky + j * (kh + 6) + 0.9, 15.6, u * m - 1.8, kh + 3.6, 17, 2, 0.3));
     for (let j = 0; j < 5; j++) for (let i = 0; i < n; i++) if (j || i < 2 || i > 8) key(i, j, 1); else if (i === 2) key(2, 0, 7);
     put(merge(keys), INK, 0.6); put(box(w / 2 - w * 0.19, D * 0.045, 15.8, w * 0.38, D * 0.34, 16.25, 5, 0.1), 0x9a9da1, 0.5, 0.6);
     const lid = new THREE.Group(); lid.add(new THREE.Mesh(box(0, 0, -5, w, D, 0, r, 1.5), plain(ALU, 0.42, 0.45)), new THREE.Mesh(box(5, 6, 0, w - 10, D - 12, 0.4, 7, 0.1), plain(0x0b0c0e, 0.25))); lid.position.set(0, D - 2, 14); lid.rotation.x = Math.PI * 0.42; g.add(lid); return g;
+  }
+  if (d.template === 'lamp' && d.zone === 'wall') {
+    const cx = w / 2, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), k = Math.min(1, w / 160), y = D * 0.1;
+    put(box(cx - 32, D - 24, 30, 64, 24, 130, 10, 3), WHITE, 0.45); put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(cx, D - 20, 90), V(cx, D * 0.62, 100), V(cx, D * 0.5, h * 0.6), V(cx, D * 0.4, h * 0.92), V(cx, y, h * 0.95)]), 50, 6.5, 12), 0xd4d6d9, 0.36, 0.55);
+    put(loft(48, [[14, 40], [22, 30], [62, 0], [60, 0], [20, 28], [0.01, 28]]).scale(k, k, 1).translate(cx, y, h * 0.885), WHITE, 0.45); return g;
   }
   if (d.template === 'lamp' && !under) {
     const R = Math.min(w, D) / 2 - 6, cx = w / 2, cy = D / 2, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), k = Math.min(1, w / 160); put(loft(64, [[R, 0], [R, 12], [R - 4, 16], [0.01, 16]]).translate(cx, cy, 0), WHITE, 0.45);
@@ -91,6 +102,25 @@ function shell(d: Device): THREE.Group {
 export function riser(d: Device, up: number): THREE.Group {
   const g = new THREE.Group(), t = Math.min(12, up * 0.3), m = 10, w = d.w + 2 * m, D = d.d + 2 * m, put = (geo: THREE.BufferGeometry) => g.add(new THREE.Mesh(geo, plain(0xe6e4df, 0.55)));
   put(box(-m, -m, up - t, w, D, up, 8, 1.5)); if (up - t > 4) put(merge([box(-m + 6, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1), box(w - m - 6 - t, -m + 6, 0, t, D - 12, up - t + 0.2, 3, 1)])); return g;
+}
+/** What holds a device on the wall. Origin in the middle of the device, z=0 is its bottom, `back` the distance to the wall. A screen gets a two-link arm, a camera a rod, other gear a shelf on two brackets; the cables go down between the shelf and the wall. */
+export function wallMount(d: Device, back: number, rot: number): THREE.Group | null {
+  if (flush(d) || d.strip || d.template === 'strip' || d.template === 'lamp') return null;
+  const g = new THREE.Group(), { w, d: D, h } = d, put = (geo: THREE.BufferGeometry, c = 0x2a2c30, r = 0.45, m = 0.35) => g.add(new THREE.Mesh(geo, plain(c, r, m)));
+  const bar = (a: V2, b: V2, z: number, wide: number) => { const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (n > 1) put(box(-wide / 2, -wide / 2, z - 15, n + wide, wide, z + 15, wide * 0.48, 4).rotateZ(Math.atan2(b[1] - a[1], b[0] - a[0])).translate(a[0], a[1], 0), 0xc3c5c8, 0.42, 0.45); };
+  if (d.template === 'monitor') {
+    const [c, s] = cosSin(rot), y = monitorParts(d).housing - D / 2, z = h * 0.61, head: V2 = [-s * (y + 26), c * (y + 26)], foot: V2 = [head[0], back - 24], far = foot[1] - head[1];
+    put(box(-50, y, z - 50, 100, 6, z + 50, 6, 1.5).rotateZ(rot * Math.PI / 180)); put(box(-13, y + 4, z - 16, 26, 22, z + 16, 5, 2).rotateZ(rot * Math.PI / 180));
+    put(box(foot[0] - 45, back - 10, z - 110, 90, 10, z + 110, 8, 2)); put(box(foot[0] - 16, back - 26, z - 34, 32, 18, z + 34, 5, 2));
+    // the elbow sits to the side, so the arm folds when the screen is close to the wall
+    if (far > 24) { const elbow: V2 = [head[0] + Math.min(w * 0.3, 130), (head[1] + foot[1]) / 2]; bar(foot, elbow, z - 16, 26); bar(elbow, head, z + 16, 26); for (const p of [foot, elbow, head]) put(new THREE.CylinderGeometry(14, 14, 68, 28).rotateX(Math.PI / 2).translate(p[0], p[1], z)); }
+    return g;
+  }
+  if (d.template === 'webcam') { put(box(-7, 0, 4, 14, back - 4, 14, 4, 2)); put(box(-22, back - 6, -14, 44, 6, 32, 6, 1.5)); return g; }
+  const x = Math.max(0, w / 2 - Math.min(40, w * 0.2)), m = 12, deep = D / 2, white = 0xe6e4df;
+  put(box(-w / 2 - m, -deep - m, -16, w + 2 * m, D + m, 0, 5, 1.5), white, 0.55, 0);
+  for (const k of [-x, x]) { put(box(k - 10, -deep + D * 0.1, -24, 20, back + deep - D * 0.1, -16, 2, 1)); put(box(k - 10, back - 6, -Math.min(190, (D + back) * 0.6), 20, 6, -16, 2, 1)); const H = Math.min(150, D * 0.45, back + deep); put(ext(shape([[back - 4, -20], [back - 4 - H, -20], [back - 4, -20 - H]] as V2[]), -2, 2, 0.4).applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))).translate(k, 0, 0)); }
+  return g;
 }
 /** A monitor arm: a jaw on the back edge, a low post, a link below the screen and another one that rises behind the screen. `low` is the height of the lower edge of the screen above the desktop. Desktop coordinates, z=0 is the underside of the desktop. */
 export function monitorArm(a: { x: number; w: number; d: number }, back: number, th: number, to: { x: number; y: number; z: number; rot: number; low: number }): THREE.Group {

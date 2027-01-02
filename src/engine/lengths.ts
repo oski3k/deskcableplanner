@@ -1,7 +1,7 @@
 import type { SystemPack } from '../systems/types';
 import { rearDoors, stopAt, wayAround, type Way } from './around';
 import { portWorld, topBlocked, topLead, type Placement } from './devices';
-import { floorZ } from './heights';
+import { floorZ, isHigh, swing, wallLead } from './heights';
 import { clamps, OBSTACLE, CUT, OFF, OK, type Grid } from './grid';
 import { COIL_FROM, placeSpool, spoolRect, spoolSets, spoolSpot, type Gap, type Spot } from './spools';
 import { cableSwaps } from './swap';
@@ -23,6 +23,12 @@ export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, r
   const [a, b] = ends; if (!a || !b || a.d.zone === 'under' || b.d.zone === 'under') return null;
   const t = pr.desk.thickness, D = pr.desk.depth, fz = floorZ(pr), z = (e: typeof a) => (e.d.zone === 'top' ? t : fz + (e.d.zone === 'wall' ? e.d.z : 0)) + e.w.z;
   const lead = (e: typeof a): P3[] => (e.d.zone === 'top' ? topLead(pr, e.d, e.w) : [[e.w.x, e.w.y, z(e)]]), la = lead(a), lb = lead(b), A = la[0], B = lb[0], topA = a.d.zone === 'top', topB = b.d.zone === 'top';
+  const hi = [a, b].map(e => isHigh(pr, e.d)), ha = hi[0] ? wallLead(pr, a.d, a.w) : [A], hb = hi[1] ? wallLead(pr, b.d, b.w) : [B];
+  if (!topA && !topB && hi.some(Boolean)) {
+    // along the wall, a little below the lower device; down to the floor only when the other one stands there
+    const p = ha[ha.length - 1], q = hb[hb.length - 1], wall = a.d.zone === 'wall' && b.d.zone === 'wall', low = wall ? Math.max(fz + 5, Math.min(p[2], q[2]) - 40) : fz + 5;
+    return [...ha, [p[0], p[1], low], [q[0], q[1], low], ...hb.reverse()];
+  }
   if (!topA && !topB) return [A, [A[0], A[1], fz + 5], [B[0], B[1], fz + 5], B];
   const flat = (l: Way['pts']) => l.map(([x, y]): P3 => [x, y, t + 5]), stop = (e: typeof a, l: P3[], p: Plug) => stopAt(e.d, e.w, l, c, p);
   /** Zejście za tylną krawędź najbliższe miejscu, do którego kabel dalej idzie. */
@@ -38,7 +44,7 @@ export function freePath(pr: Project, pl: Pick<Placement, 'placed'>, c: Cable, r
     if (way) return [...la, ...flat(way.pts), ...lb.reverse()];
     // przejścia nie ma: kabel idzie przy tylnej krawędzi
     const y = topBlocked(pr, pl.placed, [a.d.id, b.d.id])(p[0], near, q[0], near) ? D - 5 : near; return [...la, [p[0], y, t + 5], [q[0], y, t + 5], ...lb.reverse()]; }
-  if (!behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
+  if (!hi.some(Boolean) && !behind(c.plugA, pr.desk.wallGap) && !behind(c.plugB, pr.desk.wallGap)) return null;
   const [l, v] = topA ? [la, B] : [lb, A], yb = D + Math.min(pr.desk.wallGap / 2, 10), u = door(topA ? a : b, l, topA ? c.plugA : c.plugB, yb, v[0]), path: P3[] = [...l, ...flat(u.pts), [u.x, yb, t + 5], [u.x, yb, v[2]], v];
   return topA ? path : path.reverse();
 }
@@ -149,6 +155,8 @@ export function lengthIssues(pr: Project, routes: CableRoute[]): Issue[] {
     if (r.why === 'short' && onRim(pr, r)) out.push({ level: 'info', code: 'outside', refs: [c.id], text: both(`${quo(c.name)} is too short to go under the desk, so it runs along the rear edge.`, `${quo(c.name)} jest za krótki, by przejść pod biurkiem, więc biegnie wzdłuż tylnej krawędzi.`), fix: both('It does not lie on the desk, but clip it to the edge. A longer cable could be hidden in a channel.', 'Nie leży na blacie, ale przypnij go do krawędzi. Dłuższy kabel dałoby się schować w kanale.') });
     else if (r.why === 'short') out.push({ level: 'info', code: 'outside', refs: [c.id], text: both(`${quo(c.name)} is too short to go under the desk, so it runs outside the channels.`, `${quo(c.name)} jest za krótki, by przejść pod biurkiem, więc biegnie poza kanałami.`), fix: both('With a longer cable it could be hidden in a channel.', 'Dłuższy kabel dałoby się schować w kanale.') });
     if (r.why === 'nopass') out.push({ level: 'warn', code: 'outside', refs: [c.id], text: both(`${quo(c.name)} has no way to get under the desk, so it runs on top.`, `${quo(c.name)} nie ma jak zejść pod biurko, więc biegnie po blacie.`), fix: both('To hide it, add a grommet, or leave a gap to the wall and some free grid at the rear edge.', 'Żeby go schować, dodaj przelotkę albo zostaw szparę przy ścianie i trochę wolnej siatki przy tylnej krawędzi.') });
+    const more = swing(pr, c);
+    if (k < 2 && more && c.owned !== null && c.owned < r.length + more) { out.push({ level: 'warn', code: 'tight', refs: [c.id], text: both(`${quo(c.name)} is too short for the lowest position of the desk: the device on the wall does not move with it.`, `${quo(c.name)} jest za krótki dla najniższej pozycji biurka, bo urządzenie na ścianie nie jeździ razem z nim.`), fix: both(`Use a cable at least ${mm(shopLength(r.length + more + pr.rules.slack))} long.`, `Użyj kabla o długości co najmniej ${mm(shopLength(r.length + more + pr.rules.slack))}.`) }); continue; }
     if (!k) continue;
     const swap = swaps.get(c.id);
     const off = [zone(c.from.device), zone(c.to.device)].filter(z => z === 'floor' || z === 'wall').length === 1, reach = pr.desk.heightMax - (r.length - c.owned!), low = pr.desk.sitStand && off && k === 2 && reach >= pr.desk.heightMin;

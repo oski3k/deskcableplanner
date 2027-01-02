@@ -3,7 +3,7 @@ import { bundleable, liveBundles } from '../engine/bundles';
 import { buildGrid, OFF } from '../engine/grid';
 import type { Cable, Device, End, Lock, Port, Project } from '../engine/types';
 import { getSystem } from '../systems';
-import { place } from '../engine/arrange';
+import { place, wallY } from '../engine/arrange';
 import { CABLES, DEVICES, newCable, type CableTemplate } from './presets';
 import { both, quo } from '../i18n/both';
 
@@ -11,6 +11,8 @@ import { both, quo } from '../i18n/both';
 export const fresh = (pre: string, taken: { id: string }[]) => { let n = taken.length + 1; while (taken.some(q => q.id === `${pre}${n}`)) n++; return `${pre}${n}`; };
 /** A 230 V source: a power strip or a wall outlet. */
 export const isMains = (d: Device) => d.strip || (d.zone === 'wall' && d.ports.some(p => p.kind === 'power' && p.dir === 'out'));
+/** A wall outlet, unlike a power strip screwed to the wall. */
+export const isOutletWall = (d: Device) => d.zone === 'wall' && !d.strip && isMains(d);
 const outs = (d: Device) => d.ports.filter(p => p.kind === 'power' && p.dir === 'out');
 const taken = (p: Project, d: string, o: string) => p.cables.some(c => (c.from.device === d && c.from.port === o) || (c.to.device === d && c.to.port === o));
 export const freeOutlets = (p: Project, d: Device) => outs(d).filter(o => !taken(p, d.id, o.id));
@@ -58,7 +60,7 @@ export function connect(p: Project, q: { from: string; to: string; cable: string
   let A: Port | undefined, B: Port | undefined;
   if (tp.kind === 'power') {
     // power flows from the outlet through the strip to the devices, so the order of selection does not matter
-    const rank = (d: Device) => (d.zone === 'wall' ? 3 : d.strip ? 2 : outs(d).length ? 1 : 0); if (rank(b) > rank(a)) [a, b] = [b, a];
+    const rank = (d: Device) => (d.strip ? 2 : !outs(d).length ? 0 : d.zone === 'wall' ? 3 : 1); if (rank(b) > rank(a)) [a, b] = [b, a];
     if (!outs(a).length) return { ok: false, text: both(`Neither ${quo(a.name)} nor ${quo(b.name)} supplies power. Plug the device into a strip, an outlet or a power brick.`, `Ani ${quo(a.name)}, ani ${quo(b.name)} nie daje zasilania. Podłącz urządzenie do listwy, gniazdka lub zasilacza.`) };
     A = freeOutlets(p, a)[0];
     if (!A) return { ok: false, text: isMains(a) ? both(`${quo(a.name)} has no free socket. Correct the number of sockets in the Devices step, or add another strip or outlet.`, `${quo(a.name)} nie ma wolnego gniazda. Popraw liczbę gniazd w kroku Urządzenia albo dodaj drugą listwę lub gniazdko.`) : both(`The power output of ${quo(a.name)} is already in use.`, `Wyjście zasilania w ${quo(a.name)} jest już zajęte.`) };
@@ -90,7 +92,7 @@ export function followNames(old: Project, p: Project): Project {
 }
 
 /** Outlets and devices on the wall stay on the wall, also when the desktop depth or the gap behind it changes. */
-export const onWall = (p: Project): Project => { const y = p.desk.depth + p.desk.wallGap; return p.devices.some(d => d.zone === 'wall' && d.y !== y) ? { ...p, devices: p.devices.map(d => (d.zone === 'wall' ? { ...d, y } : d)) } : p; };
+export const onWall = (p: Project): Project => { const off = (d: Device) => d.zone === 'wall' && d.y !== wallY(p, d); return p.devices.some(off) ? { ...p, devices: p.devices.map(d => (off(d) ? { ...d, y: wallY(p, d) } : d)) } : p; };
 
 /** Removes ports added by the app that have just lost their last cable. */
 function unadd(old: Project, p: Project): Project {
@@ -159,14 +161,14 @@ export function withoutStrip(p0: Project): Rewired {
 }
 /** Adds a strip, moves the cables from the wall outlets to it and adds a strip lead of unknown length. */
 export function withStrip(p0: Project): Rewired {
-  const wall = new Set(p0.devices.filter(d => d.zone === 'wall' && isMains(d)).map(d => d.id)), moved = p0.cables.filter(c => c.kind === 'power' && wall.has(c.from.device)), ids = new Set(moved.map(c => c.id)), notes: string[] = [];
+  const wall = new Set(p0.devices.filter(isOutletWall).map(d => d.id)), moved = p0.cables.filter(c => c.kind === 'power' && wall.has(c.from.device)), ids = new Set(moved.map(c => c.id)), notes: string[] = [];
   let r = addDevice(p0, 'strip'), p: Project = { ...r.project, cables: p0.cables.filter(c => !ids.has(c.id)) }; const strip = r.id;
   if (!wall.size) { r = addDevice(p, 'wall-power'); p = r.project; notes.push(both('A wall outlet was added. Enter its real position.', 'Dodano gniazdko w ścianie. Podaj jego prawdziwe położenie.')); }
   const have = outs(p.devices.find(d => d.id === strip)!).length;
   if (moved.length > have) { p = { ...p, devices: p.devices.map(d => (d.id === strip ? withOutlets(p, d, moved.length) : d)) }; notes.push(both(`The strip has ${moved.length} sockets because that many cables were in the wall. Correct the count and size if yours differs.`, `Listwa ma tyle gniazd, ile kabli było w ścianie: ${moved.length}. Popraw ich liczbę i wymiary, jeśli Twoja jest inna.`)); }
   for (const c of moved) { const d = p.devices.find(q => q.id === strip)!; p = { ...p, cables: [...p.cables, { ...c, from: { device: strip, port: freeOutlets(p, d)[0].id } }] }; }
   const order = new Map(p0.cables.map((c, i) => [c.id, i])); p = { ...p, cables: [...p.cables].sort((a, b) => order.get(a.id)! - order.get(b.id)!) };
-  const from = p.devices.find(d => d.zone === 'wall' && isMains(d))!.id, j = connect(p, { from, to: strip, cable: 'strip-lead', owned: null });
+  const from = p.devices.find(isOutletWall)!.id, j = connect(p, { from, to: strip, cable: 'strip-lead', owned: null });
   if (j.ok) { p = j.project; notes.push(both('A lead for the strip was added. Enter its length in the Cables step.', 'Dodano przewód listwy. Wpisz jego długość w kroku Kable.')); }
   return { project: freed(p, ids), notes };
 }

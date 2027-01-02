@@ -3,7 +3,7 @@ import { autowire } from '../data/autowire';
 import { addDevice, cableTemplate, connect, guessCable, guessPorts } from '../data/connect';
 import { gaps } from '../data/gaps';
 import { cablesOf, fitting, otherEnd, ownGear, rewire, targets, wiredGear } from '../data/guide';
-import { CABLES, DEVICES } from '../data/presets';
+import { CABLES, OFFERED } from '../data/presets';
 import { portIn } from '../engine/outlets';
 import type { Cable, CableKind, Device, Project } from '../engine/types';
 import { useSolution, useStale, useStore } from '../state/store';
@@ -23,7 +23,7 @@ function useEnds() {
   const pr = useStore(s => s.project);
   return (d: Device, cable: string, now?: string): [string, string, string?][] => {
     const power = kindOf(cable) === 'power', l = targets(pr, d, power), cur = pr.devices.find(o => o.id === now), here = tr('You have', 'Masz'), more = tr('Add new', 'Dodaj nowe'), other = tr('Something else', 'Coś innego');
-    const [good, rest] = fitting(d, l, cable), fresh = DEVICES.filter(x => x.id !== 'mat' && (x.group === 'power') === power).map((x): Device => ({ ...x.make(), id: `+${x.id}`, name: x.name, x: 0, y: 0 })), [add, never] = fitting(d, fresh, cable);
+    const [good, rest] = fitting(d, l, cable), fresh = OFFERED.filter(x => x.id !== 'mat' && (x.group === 'power') === power).map((x): Device => ({ ...x.make(), id: `+${x.id}`, name: x.name, x: 0, y: 0 })), [add, never] = fitting(d, fresh, cable);
     const opt = (list: Device[], group: string, pre = '') => list.map((o): [string, string, string] => [o.id, pre + nm(o.name), group]);
     return [...opt(cur && !good.includes(cur) ? [cur, ...good] : good, here), ...opt(add, more), ...opt(rest.filter(o => o !== cur), other), ...opt(never, other, tr('New: ', 'Nowe: '))];
   };

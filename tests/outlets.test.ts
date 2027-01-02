@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addWired, freshProject } from '../src/data/guide';
+import { addWired, freshProject, moveTo } from '../src/data/guide';
 import { placeDevices } from '../src/engine/devices';
 import { buildGrid } from '../src/engine/grid';
 import { assign, openOutlets, wired } from '../src/engine/outlets';
@@ -12,7 +12,7 @@ import { multiboard as pack } from '../src/systems/multiboard';
 
 /** A strip in the middle, a lamp on the right in the leftmost socket and a router on the left in the rightmost one: this is how cables plugged in one by one cross. */
 const desk = (): Project => {
-  const p = ['laptop', 'monitor', 'monitor', 'dock', 'lamp', 'router'].reduce((q, t) => addWired(q, t).project, freshProject()), W = p.desk.width, D = p.desk.depth;
+  const add = (q: Project, t: string) => { const n = addWired(q, t).project; return t === 'dock' ? moveTo(n, n.devices.find(d => d.template === 'dock')!, 'top').project : n; }, p = ['laptop', 'monitor', 'monitor', 'dock', 'lamp', 'router'].reduce(add, freshProject()), W = p.desk.width, D = p.desk.depth;
   const q: Project = { ...p, devices: p.devices.map(d => (d.strip ? { ...d, pinned: true, rot: 0, x: 420, y: 455 } : d.template === 'lamp' ? { ...d, x: W - d.w - 40, y: D - d.d - 40 } : d.template === 'router' ? { ...d, x: 40, y: D - d.d - 40 } : d)) };
   const l = strip(q).ports.filter(o => o.dir === 'out').sort((a, b) => a.offset - b.offset), put = (q: Project, t: string, port: string): Project => { const c = to(q, t); return { ...q, cables: q.cables.map(o => (o.id === c.id ? { ...o, from: { ...o.from, port } } : o.from.device === c.from.device && o.from.port === port ? { ...o, from: { ...c.from } } : o)) }; };
   return put(put(q, 'lamp', l[0].id), 'router', l[l.length - 1].id);

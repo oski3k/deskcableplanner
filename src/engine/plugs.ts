@@ -1,6 +1,6 @@
 import { placedNow, portWorld } from './devices';
-import { floorZ } from './heights';
-import { cosSin, monitorParts, toDesk } from './shape';
+import { floorZ, flush, isHigh } from './heights';
+import { cosSin, isUpright, monitorParts, toDesk, uprightPort } from './shape';
 import type { BundleInst, Cable, Device, End, P3, PlacedDevice, Plug, Port, Project, Solution } from './types';
 
 /**
@@ -14,7 +14,7 @@ export interface Fit extends Socket { /** the end of the plug the cable leaves f
 export const isOutlet = (d: Pick<Device, 'strip' | 'template'>, p: Pick<Port, 'kind' | 'dir'>) => p.kind === 'power' && p.dir === 'out' && (d.strip || ['strip', 'wall-power', 'ups'].includes(d.template));
 /** How far the bar with downward-facing ports sticks out from the monitor case. */
 export const LEDGE = 16;
-const isScreen = (d: Device) => d.template === 'monitor' && d.zone === 'top';
+const isScreen = (d: Device) => d.template === 'monitor' && (d.zone === 'top' || (d.zone === 'wall' && !flush(d)));
 /** A plug in a downward-facing port: how much of it sticks out below the device. The engine uses the same number (`rawCands`). */
 const LOW = 30;
 /** The underside of the grid as computed by the engine; the model passes the exact height from the pack. */
@@ -22,8 +22,10 @@ const HUNG = -6;
 
 /** A port in device coordinates: front left corner, z = 0 on the mounting surface (under the desktop the body goes down). The height is an assumption, as in `portWorld`. */
 export function socketOn(d: Device, port: Port): Socket {
-  const { w, d: D, h, template: tp } = d, o = port.offset, s = port.side, top = d.zone === 'top';
+  const { w, d: D, h, template: tp } = d, o = port.offset, s = port.side, top = d.zone === 'top' || (d.zone === 'wall' && !flush(d));
   if (isScreen(d) && s === 'back') { const m = monitorParts(d); return { p: [Math.min(w * 0.83, Math.max(w * 0.17, o)), m.housing + LEDGE / 2, h * 0.44], u: [0, 0, -1], w: [1, 0, 0] }; }
+  if (isUpright(d)) { const k = s === 'front' || s === 'left' ? -1 : 1, p = uprightPort(d, port); return s === 'bottom' ? { p, u: [0, 0, -1], w: [1, 0, 0] } : s === 'left' || s === 'right' ? { p, u: [k, 0, 0], w: [0, 1, 0] } : { p, u: [0, k, 0], w: [0, 0, 1] }; }
+  if (tp === 'lamp' && d.zone === 'wall') return { p: [o, D - 12, 30], u: [0, 0, -1], w: [1, 0, 0] };
   if (s === 'bottom') return { p: [o, D / 2, d.zone === 'under' ? -h : 0], u: [0, 0, -1], w: [1, 0, 0] };
   const low = top && ['mic', 'lamp', 'headphones'].includes(tp), z = d.zone === 'under' ? -h / 2 : !top ? h / 2 : low ? 6 : tp === 'laptop' ? 9 : ['console', 'keyboard', 'mouse'].includes(tp) ? h * 0.3 : tp === 'webcam' ? h * 0.67 : tp === 'tablet' && s !== 'back' && s !== 'front' ? Math.min(h - 15, Math.max(15, 5 + (o - D * 0.2) * 2.7)) : Math.min(h / 2, 60);
   const along = s === 'front' || s === 'back', k = s === 'front' || s === 'left' ? -1 : 1, u: P3 = along ? [0, k, 0] : [k, 0, 0], c = along ? w / 2 : D / 2, half = along ? D / 2 : w / 2; let far = half;
@@ -33,7 +35,7 @@ export function socketOn(d: Device, port: Port): Socket {
   const m = half + k * far; return { p: along ? [o, m, z] : [m, o, z], u, w: along ? [1, 0, 0] : [0, 1, 0] };
 }
 /** Height of the surface a device stands on or hangs from. */
-export const baseZ = (pr: Project, d: Device, hung = HUNG) => (d.zone === 'under' ? hung : d.zone === 'top' ? pr.desk.thickness + d.lift : d.zone === 'wall' ? Math.min(-40, floorZ(pr) + d.z) : floorZ(pr));
+export const baseZ = (pr: Project, d: Device, hung = HUNG) => (d.zone === 'under' ? hung : d.zone === 'top' ? pr.desk.thickness + d.lift : d.zone === 'wall' ? floorZ(pr) + d.z : floorZ(pr));
 /** The plug of a cable in its port, in desktop coordinates. */
 export function plugFit(pr: Project, d: Device, port: Port, at: PlacedDevice, plug: Plug, hung = HUNG): Fit {
   const s = socketOn(d, port), z = baseZ(pr, d, hung), [c, n] = cosSin(at.rot), turn = (v: P3): P3 => [v[0] * c - v[1] * n, v[0] * n + v[1] * c, v[2]], [x, y] = toDesk(d, at.rect, at.rot, s.p[0], s.p[1]);
@@ -75,6 +77,8 @@ export function plugged(pr: Project, s: Pick<Solution, 'devices'>, l: P3[], e: E
   const q = find(pr, e), at = s.devices.find(o => o.id === e.device); if (!q || !at || l.length < 2) return null;
   const { d, port } = q, f = plugFit(pr, d, port, at, plug, hung), { tip, u } = f, h = (k: P3[], n: number): Head => ({ p: f.p, tip, u, k, n }); if (d.zone === 'under') return h([], 2);
   const x = tip[0] + u[0] * R, y = tip[1] + u[1] * R, /** punkt w stronę q, na wysokości z, tym dalej, im wyżej kabel zaczyna */ down = (q: P3, z: number, most: number): P3[] => { const far = Math.hypot(q[0] - x, q[1] - y), k = Math.min(far * most, Math.max(R, (tip[2] - z) * 0.5)); return far < 25 ? [] : [[x + (q[0] - x) * k / far, y + (q[1] - y) * k / far, z]]; };
+  // from above the desk the cable comes down behind it, never through the wall
+  if (isHigh(pr, d)) return same(l[0], l[1]) ? h([[x, Math.min(y, pr.desk.depth + pr.desk.wallGap - r - 1), l[1][2]]], 2) : h([], 1);
   if (d.zone !== 'top') {
     if (!same(l[0], l[1])) return h(d.zone === 'floor' ? down(l[1], floor, 0.45) : [], 1);
     // od razu w górę, pod blat, albo po podłodze

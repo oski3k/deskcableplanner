@@ -1,10 +1,10 @@
 import type { SystemPack } from '../systems/types';
 import { fallAt, wayAround } from './around';
 import { cellMid, clamps, OK, type Grid } from './grid';
-import { floorZ } from './heights';
+import { floorZ, wallPort } from './heights';
 import { assign, openOutlets, wired } from './outlets';
 import type { Area, BundleInst, Cable, Device, DropInst, HolderPlan, Issue, P3, PlacedDevice, Port, Project, Rect, Side, Solution } from './types';
-import { cosSin, monitorParts, outline, polyHit, quarter, rectPoly, rotOf, segPoly, toDesk, type Pt } from './shape';
+import { cosSin, isUpright, monitorParts, outline, polyHit, quarter, rectPoly, rotOf, segPoly, toDesk, uprightPort, type Pt } from './shape';
 import { DX, DY, fits, grow, overlap, polyLen, rng, segHits, SIDES } from './util';
 import { both, quo } from '../i18n/both';
 
@@ -20,7 +20,7 @@ export const rotSide = (s: Side, r: Rot): Side => s === 'bottom' ? s : SIDES[(SI
 export const footprint = (dv: Pick<Device, 'w' | 'd' | 'rot' | 'zone' | 'mount'>, r = rotOf(dv)) => { if (r % 90) { const [c, s] = cosSin(r).map(Math.abs); return { w: dv.w * c + dv.d * s, d: dv.w * s + dv.d * c }; } return r % 180 ? { w: dv.d, d: dv.w } : { w: dv.w, d: dv.d }; };
 
 function localPort(dv: Device, p: Port): [number, number] {
-  const o = p.offset;
+  const o = p.offset; if (isUpright(dv)) { const [x, y] = uprightPort(dv, p); return [x, y]; }
   switch (p.side) {
     case 'front': return [o, 0]; case 'back': return [o, dv.d]; case 'left': return [0, o]; case 'right': return [dv.w, o]; case 'bottom': return [o, dv.d / 2];
   }
@@ -37,7 +37,7 @@ export interface PortAt { x: number; y: number; /** the nearest side of the desk
 export function portWorld(dv: Device, port: Port, rect: Rect, rot: Rot): PortAt {
   const [lx, ly] = localPort(dv, port), s = rotSide(port.side, rot), [x, y] = rot % 90 ? toDesk(dv, { ...rect, x: 0, y: 0 }, rot, lx, ly) : rotPt(lx, ly, dv.w, dv.d, rot);
   // The port height above the desktop is an assumption: a monitor has it in its back, small things on the desk just above their base.
-  const z = dv.zone === 'under' ? -(6 + (s === 'bottom' ? dv.h : dv.h / 2)) : dv.zone !== 'top' ? dv.h / 2 : dv.lift + (dv.template === 'monitor' ? dv.h * 0.44 : Math.min(dv.h / 2, 60));
+  const z = dv.zone === 'under' ? -(6 + (s === 'bottom' ? dv.h : dv.h / 2)) : dv.zone === 'wall' ? wallPort(dv) : dv.zone !== 'top' ? dv.h / 2 : dv.lift + (isUpright(dv) ? uprightPort(dv, port)[2] : dv.template === 'monitor' ? dv.h * 0.44 : Math.min(dv.h / 2, 60));
   return { x: rect.x + x, y: rect.y + y, dir: s === 'bottom' ? null : SIDES.indexOf(s), u: s === 'bottom' ? null : cosSin(SIDES.indexOf(port.side) * 90 + rot), z };
 }
 export const usedPorts = (pr: Project, id: string) => {

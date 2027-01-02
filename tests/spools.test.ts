@@ -15,7 +15,7 @@ import { randomProject, strictProject } from './helpers/random-desks';
 
 /** A single cable between devices at the two ends of the desktop. */
 function one(type: string, owned: number, f: (p: Project) => void = () => {}): Project {
-  const p = emptyProject(); p.devices.push(device('dock', 'a', 'Dock', 60, 600), device('monitor', 'b', 'Monitor', 750, 500));
+  const p = emptyProject(); p.devices.push(device('dock', 'a', 'Dock', 60, 600, { zone: 'top', pinned: true, airGap: 0 }), device('monitor', 'b', 'Monitor', 750, 500));
   p.cables.push({ ...cable(type, 'k', 'Cable', 'a.host', 'b.usb'), owned }); f(p); return p;
 }
 const best = (p: Project): Solution => { const r = solve(p, undefined, 2); for (const s of r.solutions) expect(validate(p, s, pack)).toEqual([]); return r.solutions[0]; };

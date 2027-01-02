@@ -49,7 +49,7 @@ describe('rules', () => {
   const both = (mode: Project['rules']['mode']) => {
     const p = emptyProject(); p.desk.width = 1500; p.desk.depth = 700; p.rules.mode = mode;
     p.desk.cutouts = [{ id: 'g', name: 'G', kind: 'grommet', round: false, x: 1300, y: 300, w: 80, d: 100 }]; p.desk.wallGap = 5;
-    p.devices = [device('hub', 'hub', 'Hub', 200, 300, { pinned: true, rot: 90 }), device('dock', 'a', 'Dok', 1000, 420)];
+    p.devices = [device('hub', 'hub', 'Hub', 200, 300, { pinned: true, rot: 90 }), device('dock', 'a', 'Dok', 1000, 420, { zone: 'top', pinned: true, airGap: 0 })];
     p.cables = [cable('usbc', 'c1', 'A', 'hub.p1', 'a.host'), cable('usbc', 'c2', 'B', 'hub.p2', 'a.lan')];
     return p;
   };

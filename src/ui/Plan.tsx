@@ -6,6 +6,7 @@ import { CABLES, KIND_COLORS } from '../data/presets';
 import { clashParts, facing, magnet, seatOf, turned } from '../engine/arrange';
 import { placedNow, placeDevices } from '../engine/devices';
 import { buildGrid, cellAt, gridKey, OK } from '../engine/grid';
+import { flush, seenFrom } from '../engine/heights';
 import { instructions } from '../engine/instructions';
 import { draftShapes } from '../engine/paths';
 import { norm, quarter, type Pt } from '../engine/shape';
@@ -140,7 +141,7 @@ export default function Plan({ turn = false, bar = true }: { turn?: boolean; bar
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof Element && e.target.closest('input,select,textarea,dialog,[contenteditable]'))) return; const d = held(chosen.id); if (!d) return;
       const s = e.shiftKey ? 1 : 5, m = bottom ? -1 : 1, by: Record<string, [number, number]> = { ArrowLeft: [-s * m, 0], ArrowRight: [s * m, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }, v = by[e.key];
       if (v) { e.preventDefault(); put(d.id, { pinned: true, rot: d.rot, x: d.x + v[0], ...(d.zone === 'wall' ? {} : { y: d.y + v[1] }) }, `key${d.id}`); }
-      else if ((e.key === '[' || e.key === ']') && d.zone !== 'wall') { e.preventDefault(); const q0 = d.zone === 'under' && d.mount === 'holder' ? 90 : 15; put(d.id, { pinned: true, ...turned(d, d.rot + (e.key === '[' ? q0 : -q0)) }, `turn${d.id}`); }
+      else if ((e.key === '[' || e.key === ']') && (d.zone !== 'wall' || (!flush(d) && d.template === 'monitor'))) { e.preventDefault(); const q0 = d.zone === 'under' && d.mount === 'holder' ? 90 : 15; put(d.id, { pinned: true, ...turned(d, d.rot + (e.key === '[' ? q0 : -q0)) }, `turn${d.id}`); }
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   });
@@ -246,8 +247,8 @@ function DeviceNames({ pr, q, k, skip }: { pr: Project; q: ReturnType<typeof pro
     const g = own.current!, keep = [...g.ownerSVGElement!.querySelectorAll('.dim .chip rect, .turn .chip rect, .spin .knob')].map(e => e.getBoundingClientRect());
     for (const c of g.querySelectorAll<SVGGElement>(':scope > .chip')) { c.style.display = ''; const b = c.getBoundingClientRect(); if (keep.some(o => o.left < b.right && b.left < o.right && o.top < b.bottom && b.top < o.bottom)) c.style.display = 'none'; }
   });
-  const size = 12, done: { x: number; y: number; w: number }[] = pr.devices.filter(d => d.zone === 'wall').map(d => { const r = q.r(placedNow(d, null)!.rect), w = nm(d.name).length * 13 * 0.56 * k; return { x: r.x + r.width + 8 * k + w / 2, y: r.y + r.height / 2, w }; });
-  return <g ref={own} style={{ pointerEvents: 'none' }}>{pr.devices.filter(d => d.zone === 'top' && d.id !== skip && /* small drawing: a label only where it fits on the device, the list names the rest */ (q.W / k > 520 || nm(d.name).length * size * 0.56 + size <= q.r(placedNow(d, null)!.rect).width / k)).map(d => {
+  const size = 12, done: { x: number; y: number; w: number }[] = pr.devices.filter(d => seenFrom(pr, d) === 'wall').map(d => { const r = q.r(placedNow(d, null)!.rect), w = nm(d.name).length * 13 * 0.56 * k; return { x: r.x + r.width + 8 * k + w / 2, y: r.y + r.height / 2, w }; });
+  return <g ref={own} style={{ pointerEvents: 'none' }}>{pr.devices.filter(d => seenFrom(pr, d) === 'top' && d.id !== skip && /* small drawing: a label only where it fits on the device, the list names the rest */ (q.W / k > 520 || nm(d.name).length * size * 0.56 + size <= q.r(placedNow(d, null)!.rect).width / k)).map(d => {
     const a = placedNow(d, null); if (!a) return null; const [x, y0] = q.p(a.rect.x + a.rect.w / 2, a.rect.y + a.rect.d / 2), w = nm(d.name).length * size * 0.56 * k + size * k; let y = y0;
     // the nearest free place: once higher, once lower, so that a label does not drift away from its device
     for (let n = 1; done.some(o => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - y) < size * 1.8 * k); n++) y = y0 + (n % 2 ? -(n + 1) / 2 : n / 2) * size * 1.8 * k;

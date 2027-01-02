@@ -1,6 +1,6 @@
 
 import type { Cable, Device, Port, Project } from '../engine/types';
-import { cableTemplate, connect, freeOutlets, guessCable, isMains, withOutlets } from './connect';
+import { cableTemplate, connect, freeOutlets, guessCable, isMains, isOutletWall, withOutlets } from './connect';
 import { both, quo } from '../i18n/both';
 
 
@@ -40,11 +40,14 @@ export function autowire(p0: Project, only?: string): Wired {
   // video: every monitor without a cable gets the first free output
   const laptops = all(d => d.template === 'laptop'), idle = (id: string) => dev(id).template === 'dock' && !laptops.length && free(id, 'data', 'out', /laptop/i).length > 0;
   const feeds = all(d => has(d, 'video', 'out')).filter(id => !idle(id)).sort((a, b) => rank(a) - rank(b));
-  for (const m of all(d => has(d, 'video', 'in'))) {
-    const old = p.cables.filter(c => c.kind === 'video' && (c.to.device === m || c.from.device === m)), dead = old.filter(c => idle(c.from.device === m ? c.to.device : c.from.device)); if (old.length > dead.length) continue;
+  // a monitor with two inputs in use gets its second cable only after every monitor has its first one
+  const screens = all(d => has(d, 'video', 'in')), viaUsb = (m: string) => p.cables.filter(c => c.kind === 'data' && [c.from, c.to].some(e => e.device === m) && [c.from, c.to].some(e => e.device !== m && SOURCES.includes(dev(e.device).template) && /USB-?C/i.test(dev(e.device).ports.find(o => o.id === e.port)?.name ?? ''))).length;
+  for (const [m, second] of [...screens.map(m => [m, false] as const), ...screens.filter(m => dev(m).feeds === 2).map(m => [m, true] as const)]) {
+    const two = dev(m).feeds === 2, old = p.cables.filter(c => c.kind === 'video' && (c.to.device === m || c.from.device === m)), dead = old.filter(c => idle(c.from.device === m ? c.to.device : c.from.device)); const live = old.length - dead.length; if (second ? live + viaUsb(m) > 1 || !live && !viaUsb(m) : live) continue;
     const s = feeds.find(id => id !== m && ours(id, m) && free(id, 'video', 'out').length);
+    if (!s && second) { if (!dead.length && ours(m, ...feeds)) say(both(`${quo(dev(m).name)} has only one of its two video cables because no device has a free video output left.`, `${quo(dev(m).name)} ma tylko jeden z dwóch kabli wideo, bo żadne urządzenie nie ma już wolnego wyjścia wideo.`)); continue; }
     if (!s) { if (!old.length && ours(m, ...feeds)) say(feeds.length ? both(`${quo(dev(m).name)} gets no picture because no device has a free video output left.`, `${quo(dev(m).name)} nie ma obrazu, bo żadne urządzenie nie ma już wolnego wyjścia wideo.`) : both(`${quo(dev(m).name)} has no video source. Add a computer.`, `${quo(dev(m).name)} nie ma źródła obrazu. Dodaj komputer.`)); continue; }
-    const kind = guessCable(dev(s), dev(m)), was = dead[0], gone = new Set(dead.map(c => c.id)), dock = was && dev(was.from.device === m ? was.to.device : was.from.device), back = p;
+    const kind = guessCable(dev(s), dev(m)), was = dead[0], gone = new Set((two && !second ? dead.slice(0, 1) : dead).map(c => c.id)), dock = was && dev(was.from.device === m ? was.to.device : was.from.device), back = p;
     p = { ...p, cables: p.cables.filter(c => !gone.has(c.id)), locks: p.locks.filter(l => !l.cables.some(c => gone.has(c))) };
     if (!join(s, m, kind, was && cableTemplate(was)?.id === kind ? was.owned : null)) { p = back; continue; }
     if (dock) { moved++; say(both(`No laptop is connected to ${quo(dock.name)}, so the monitors now go straight to ${quo(dev(s).name)}. Delete the dock if you no longer need it.`, `Do ${quo(dock.name)} nie jest podłączony żaden laptop, więc monitory są teraz wpięte prosto w ${quo(dev(s).name)}. Usuń stację, jeśli nie jest już potrzebna.`)); }
@@ -76,7 +79,7 @@ export function autowire(p0: Project, only?: string): Wired {
   const fed = (id: string) => p.cables.some(c => (c.kind === 'power' && c.to.device === id) || (dev(id).template === 'laptop' && ['charger', 'dock', 'psu'].some(k => all(d => d.template === k).some(s => joins(c, id, s)))));
   const lacks = (id: string) => !fed(id) && free(id, 'power', 'in').length > 0;
   for (const s of all(d => d.strip)) if (lacks(s)) {
-    const walls = all(d => d.zone === 'wall' && isMains(d)), w = walls.find(id => freeOutlets(p, dev(id)).length);
+    const walls = all(isOutletWall), w = walls.find(id => freeOutlets(p, dev(id)).length);
     if (w) { if (ours(s, w)) join(w, s); } else if (walls.length && ours(s, walls[0])) { p = grown(p, dev(walls[0])); say(both(`Sockets ran out, so ${quo(dev(walls[0]).name)} now has one more. Correct this if your wall differs.`, `Zabrakło gniazd, więc ${quo(dev(walls[0]).name)} ma teraz o jedno więcej. Popraw to, jeśli u Ciebie jest inaczej.`)); join(walls[0], s); } else if (ours(s)) say(both(`${quo(dev(s).name)} has no wall outlet. Add one in the Devices step.`, `${quo(dev(s).name)} nie ma gniazdka w ścianie. Dodaj je w kroku Urządzenia.`));
   }
   for (const l of laptops) if (lacks(l)) {
