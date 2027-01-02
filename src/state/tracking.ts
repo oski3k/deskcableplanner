@@ -53,7 +53,7 @@ function labelOf(el: Element): string {
   if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) { const l = el.labels?.[0]; return l ? mask(textOf(l)) : el.tagName.toLowerCase(); }
   return mask(textOf(el) || english(el.getAttribute('title') ?? '') || el.tagName.toLowerCase());
 }
-const AREAS: [string, string][] = [['dialog', 'dialog'], ['.pop', 'project menu'], ['.toast', 'message'], ['header', 'header'], ['.tabbar', 'stages'], ['.foot', 'bottom buttons'], ['aside', 'side panel'], ['.ph-panel', 'side panel'], ['main', 'main view']];
+const AREAS: [string, string][] = [['dialog', 'dialog'], ['.tour', 'tour'], ['.pop', 'project menu'], ['.toast', 'message'], ['header', 'header'], ['.tabbar', 'stages'], ['.foot', 'bottom buttons'], ['aside', 'side panel'], ['.ph-panel', 'side panel'], ['main', 'main view']];
 
 /** Controls whose use is worth seeing as an event of its own. */
 const ACTIONS: Record<string, string> = {
@@ -73,13 +73,14 @@ function clicked(e: MouseEvent) {
   if (link && el.closest('.gets')) track('part_files_opened', { link: link.slice(0, 100) });
 }
 
-/** Devices and cables added by hand: not a whole desk being opened, and not Redo. */
-function added(now: Project, was: Project) {
-  const fresh = <T extends { id: string }>(a: T[], b: T[]) => (b.every(o => a.some(q => q.id === o.id)) ? a.filter(o => !b.some(q => q.id === o.id)) : []);
-  const devices = fresh(now.devices, was.devices);
-  if (devices.length > 1) return; // a whole desk was opened
-  if (devices.length) track('device_added', { device_type: devices[0].template });
-  for (const c of fresh(now.cables, was.cables).slice(0, 8)) track('cable_added', { cable_kind: c.kind });
+/** Devices and cables added by hand, not with a whole desk being opened: that one brings its own desktop object. The first new device is the one that was clicked; the rest (a laptop's charger) came with it. A device may also replace something (a dock takes the charger away), so only new ids count. */
+export function additions(now: Project, was: Project): [string, Params][] {
+  if (now.desk !== was.desk) return [];
+  const fresh = <T extends { id: string }>(a: T[], b: T[]) => a.filter(o => !b.some(q => q.id === o.id));
+  const [first, ...more] = fresh(now.devices, was.devices);
+  // without a new device, a cable that only takes the place of another was changed, not added
+  const cables = first || was.cables.every(c => now.cables.some(q => q.id === c.id)) ? fresh(now.cables, was.cables) : [];
+  return [...(first ? [['device_added', { device_type: first.template, came_with: more.length }] as [string, Params]] : []), ...cables.slice(0, 8).map((c): [string, Params] => ['cable_added', { cable_kind: c.kind }])];
 }
 
 export function startTracking(): void {
@@ -88,7 +89,7 @@ export function startTracking(): void {
   visit();
   useStore.subscribe((s, o) => {
     if (s.step !== o.step || s.intro !== o.intro) visit();
-    if (s.project !== o.project && s.past !== o.past && !s.future.length && s.past[s.past.length - 1] === o.project) added(s.project, o.project);
+    if (s.project !== o.project && s.past !== o.past && !s.future.length && s.past[s.past.length - 1] === o.project) for (const [name, params] of additions(s.project, o.project)) track(name, params);
     if (s.result && s.result !== o.result) {
       const sol = s.result.solutions[s.variant], size = { devices: s.project.devices.length, cables: s.project.cables.length };
       if (sol) track('layout_computed', { ...size, parts: sol.metrics.parts, unrouted: sol.failed.length, errors: sol.issues.filter(i => i.level === 'error').length });
